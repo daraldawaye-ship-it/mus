@@ -14,7 +14,7 @@ type Row = {
   composition: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
   hasImage: boolean; updatedAt: string; archived: boolean; revision: number;
   medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null;
-  agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null;
+  agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null; manufacturerMedicines: number | null;
 };
 type Column = Exclude<keyof Row, "archived" | "revision" | "medicineImage" | "agentId" | "agentRevision" | "agentImage">;
 type Results = { items: Row[]; total: number; page: number; pageSize: number };
@@ -61,6 +61,7 @@ const columns: InteractiveTableColumn<Row, Column>[] = [
   {key:"agentMedicines", label:"أصناف الوكيل", width:125, sortable:true, cell: row => showCount(row.agentMedicines)},
   {key:"agentManufacturers", label:"مصنّعو الوكيل", width:135, sortable:true, cell: row => showCount(row.agentManufacturers)},
   {key:"manufacturer", label:"الشركة المصنّعة", width:190, sortable:true, cell: row => show(row.manufacturer)},
+  {key:"manufacturerMedicines", label:"أصناف الشركة المصنّعة", width:175, sortable:true, cell: row => showCount(row.manufacturerMedicines)},
   {key:"manufacturerAgent", label:"وكيل المصنّع", width:190, sortable:true, cell: row => show(row.manufacturerAgent)},
   {key:"hasImage", label:"الصورة", width:102, sortable:true, cell: row => <MedicineIcon row={row}/>},
   {key:"updatedAt", label:"آخر تعديل", width:130, sortable:true, cell: row => <bdi>{showDate(row.updatedAt)}</bdi>},

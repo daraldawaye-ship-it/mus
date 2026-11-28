@@ -30,7 +30,7 @@ import { currentActor } from "./policies/access.ts";
 import { deny, HttpError, missing } from "./errors.ts";
 
 const marketMedicineAdminQuery = z.object({
-  sort: z.enum(["id","name","englishName","dosageForm","composition","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerAgent"]).default("updatedAt"),
+  sort: z.enum(["id","name","englishName","dosageForm","composition","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerMedicines","manufacturerAgent"]).default("updatedAt"),
   direction: z.enum(["asc","desc"]).default("desc"),
   image: z.enum(["all","present","missing"]).default("all"),
   agentLink: z.enum(["all","present","missing"]).default("all"),
@@ -790,10 +790,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const hasImage = `${imageRef("c")} IS NOT NULL`;
     // Reuse the same relation totals that power the linked market cards.
     const statistics = stagingIsolated
-      ? " LEFT JOIN market_card_statistics ast ON ast.card_id=a.id LEFT JOIN market_card_statistics pst ON pst.card_id=p.id"
+      ? " LEFT JOIN market_card_statistics ast ON ast.card_id=a.id LEFT JOIN market_card_statistics pst ON pst.card_id=p.id LEFT JOIN market_card_statistics mst ON mst.card_id=m.id"
       : "";
-    const relationTotal = (alias: "a" | "p", key: "medicines" | "manufacturers", kind: "medicine" | "manufacturer", field: "agentId" | "compositionId") => {
-      const statistic = alias === "a" ? "ast" : "pst";
+    const relationTotal = (alias: "a" | "p" | "m", key: "medicines" | "manufacturers", kind: "medicine" | "manufacturer", field: "agentId" | "compositionId" | "manufacturerId") => {
+      const statistic = {a:"ast",p:"pst",m:"mst"}[alias];
       const count = stagingIsolated
         ? `COALESCE((${statistic}.relations->>'${key}')::int,(market_relation_counts(${alias}.id)->>'${key}')::int,0)`
         : `(SELECT count(*)::int FROM medicine_market_cards counted WHERE counted.kind='${kind}'
@@ -803,11 +803,12 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const agentMedicines = relationTotal("a","medicines","medicine","agentId");
     const agentManufacturers = relationTotal("a","manufacturers","manufacturer","agentId");
     const compositionMedicines = relationTotal("p","medicines","medicine","compositionId");
+    const manufacturerMedicines = relationTotal("m","medicines","medicine","manufacturerId");
     const order = {
       id: "c.id", name: "c.normalized_name", englishName: "lower(" + english + ")",
       dosageForm: "f.normalized_name", composition: "p.normalized_name",
       agent: "a.normalized_name", manufacturer: "m.normalized_name",
-      manufacturerAgent: "ma.normalized_name", hasImage, updatedAt: "c.updated_at", agentMedicines, agentManufacturers, compositionMedicines,
+      manufacturerAgent: "ma.normalized_name", hasImage, updatedAt: "c.updated_at", agentMedicines, agentManufacturers, compositionMedicines, manufacturerMedicines,
     }[sort];
     const relation = (alias: string, kind: string, key: string, source: "c" | "m" = "c") => `
       LEFT JOIN medicine_market_cards ${alias}
@@ -849,7 +850,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         c.revision,${imageRef("c")} AS "medicineImage",
         a.id AS "agentId",a.revision AS "agentRevision",${imageRef("a")} AS "agentImage",
         ${agentMedicines} AS "agentMedicines",${agentManufacturers} AS "agentManufacturers",
-        ${compositionMedicines} AS "compositionMedicines"${from}${statistics}${where}
+        ${compositionMedicines} AS "compositionMedicines", ${manufacturerMedicines} AS "manufacturerMedicines"${from}${statistics}${where}
         ORDER BY ${order} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST,c.id DESC
         LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args,v.pageSize,v.offset]),
       pool.query("SELECT count(*)::int AS total" + from + where, args),

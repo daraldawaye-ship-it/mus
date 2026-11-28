@@ -34,7 +34,7 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   const b = await add("medicine", "بندول أقراص", {agentId,manufacturerId,compositionId,dosageFormId,englishName:"Panadol",imageUrl:"/test-image"});
   const a = await add("medicine", "اكسامول أقراص", {agentId:"not-a-reference",manufacturerId,compositionId});
   const archived = await add("medicine", "صنف مؤرشف", {agentId,compositionId}, true);
-  await add("medicine", "صنف معلق", {}, false, "pending");
+  await add("medicine", "صنف معلق", {manufacturerId}, false, "pending");
 
   const app = express();
   app.use(express.json());
@@ -79,6 +79,8 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   assert.equal(second.items[0].agentMedicines,1);
   assert.equal(second.items[0].agentManufacturers,1);
   assert.equal(second.items[0].compositionMedicines,2);
+  assert.equal(second.items[0].manufacturerMedicines,2);
+  assert.equal(page.items[0].manufacturerMedicines,2);
   assert.equal(second.items[0].manufacturerAgent,"وكيل المصنع الاختباري");
   assert.equal(page.items[0].agentMedicines,null);
   assert.equal(page.items[0].manufacturerAgent,"وكيل المصنع الاختباري");
@@ -91,6 +93,7 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
     const fallback = await (await get("pageSize=1&sort=agentManufacturers")).json();
     assert.equal(fallback.items[0].agentManufacturers,1);
     assert.equal(fallback.items[0].compositionMedicines,2);
+    assert.equal(fallback.items[0].manufacturerMedicines,2);
   }
   for (const q of ["الرازي الطبية", "Panadol الرازي", String(b)]) {
     const data = await (await get(new URLSearchParams({q,image:"present"}).toString())).json();
@@ -106,6 +109,7 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   assert.deepEqual(manufacturerAgentOnly.items.map((x:{id:number}) => x.id),[a]);
   const archivedWithoutManufacturer = await (await get("archived=true&manufacturerLink=missing")).json();
   assert.equal(archivedWithoutManufacturer.items[0].id,archived);
+  assert.equal(archivedWithoutManufacturer.items[0].manufacturerMedicines,null);
   assert.equal((await get("agentLink=unexpected")).status,400);
   assert.equal((await get("sort=unexpected")).status,400);
   const blank = await add("medicine","صنف مؤهل لتعريف الوكيل",{manufacturerId});
@@ -181,4 +185,14 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
     .map(id=>guarded.rows.find(r=>r.id===id)?.agent),[agentId,manufacturerAgentId,null,null,null,null,agentId,null]);
   assert.equal((await db.query("SELECT 1 FROM audit_events WHERE target_id=$1 AND action='medicine-market.contribute'",[oneMaker])).rowCount,1);
 
+  // Counts ignore list filters and excluded cards; global order precedes pagination.
+  const countMaker = await add("manufacturer","مصنع وحيد للاختبار");
+  const single = await add("medicine","صنف وحيد للاختبار",{manufacturerId:countMaker});
+  await add("medicine","مؤرشف للمصنع الوحيد",{manufacturerId:countMaker},true);
+  const matched = await (await get("q="+single)).json();
+  assert.equal(matched.items[0].manufacturerMedicines,1);
+  const asc = await (await get("sort=manufacturerMedicines&direction=asc&pageSize=1&q="+encodeURIComponent("مصنع وحيد للاختبار"))).json();
+  assert.equal(asc.items[0].id,single);
+  const tops = await (await get("sort=manufacturerMedicines&direction=desc&pageSize=1")).json();
+  assert.ok(tops.items[0].manufacturerMedicines > 1);
 });
