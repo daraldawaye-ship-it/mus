@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, sessionRequiresLogin } from "./api";
+import { api, hasVerifiedSyncSession, sessionRequiresLogin } from "./api";
 import { applyItemChanges, itemChangeCursor, offlineChanged, offlineUser, pendingForUser, rememberRead, syncPending, type ItemChangeCursor } from "./offline-storage";
 import { Button, Notice } from "./ui";
 import { isAppWindow } from "./app-install";
@@ -13,9 +13,8 @@ import { refreshSharedCompositions, refreshSharedQuestions } from "./offline-sha
 import { readSharedItemProgress, saveSharedItemBatch, refreshSharedItemCards } from "./offline-shared-items";
 import { migrateExistingCatalog } from "./offline-shared-migrate";
 
-// A restored network does not authorize sending another employee\'s drafts.
-// Only a fresh server login for the currently selected user enables sync.
-function offlineForSession() { return isOfflineNow() || sessionRequiresLogin(); }
+// Transport can recover before the employee's server session is verified.
+function offlineForSession() { return isOfflineNow() || sessionRequiresLogin() || !hasVerifiedSyncSession(); }
 type DeviceProps = { userId: number; companyId?: number };
 export function OfflineStatus({ userId, companyId }: DeviceProps) {
   const holder = useRef<HTMLDivElement>(null);

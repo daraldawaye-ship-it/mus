@@ -1,5 +1,5 @@
 import { SlipMovementsPage } from "./pages/SlipMovementsPage";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   NavLink,
   Link,
@@ -47,6 +47,7 @@ import type {
   CompanyPage,
 } from "../../../packages/contracts/src/index";
 import { api, SessionProvider, useSession } from "./api";
+import { connectionSnapshot, subscribeConnection } from "./connection-mode";
 import { useCompanyLogo, useCompanyLogoFavicon } from "./CompanyLogo";
 import {stopEmployeePreview} from "./employee-preview-mode";
 import {
@@ -1194,6 +1195,7 @@ function Workspace() {
     acknowledgeLogoutRedirect,
     requiresOnlineLogin,
   } = useSession();
+  const connection = useSyncExternalStore(subscribeConnection, connectionSnapshot, () => "online");
   const match = useMatch("/companies/:companyId/*");
   const companyId = Number(match?.params.companyId);
   const inCompany = Number.isSafeInteger(companyId) && companyId > 0;
@@ -1522,7 +1524,9 @@ function Workspace() {
             {sessionError && inCompany && <Notice tone="error">{sessionError}</Notice>}
             {logoutError && <Notice tone="error">{logoutError}</Notice>}
             {requiresOnlineLogin && inCompany && (
-              <Notice tone="warning">هذا الموظف دخل دون إنترنت. عند توفر الاتصال، <Link to="/login">سجّل دخوله مجددًا</Link> لإرسال عملياته المحفوظة باسمه؛ لن تُستخدم جلسة الموظف السابق.</Notice>
+              <Notice tone="warning">{connection === "online" ? <>
+                الاتصال بالخادم متاح. إذا لم تُستعد جلستك تلقائيًا، <Link to="/login">سجّل دخولك بنفس حساب الموظف</Link> لمزامنة عملياته المحفوظة.
+              </> : <>الخادم غير متاح الآن. عمليات هذا الموظف تبقى محفوظة على الجهاز.</>}</Notice>
             )}
             <Routes>
               <Route path="/" element={marketLanding} />

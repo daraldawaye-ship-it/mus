@@ -20,6 +20,8 @@ import {createRoot} from 'react-dom/client';
 import {BrowserRouter} from 'react-router-dom';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {SessionProvider,useSession,api} from './src/api';
+import {OfflineStatus} from './src/OfflineStatus';
+import {pendingForUser,queueOfflineOperation} from './src/offline-storage';
 import {getMarketCacheScope,getMarketReadStatus} from './src/market-offline';
 import {returnToOnline} from './src/connection-mode';
 import {prepareInstall} from './src/app-install';
@@ -31,7 +33,7 @@ function Fixture(){
  const session=useSession();
  useEffect(()=>{window.marketOfflineTest={api,scope:getMarketCacheScope,status:getMarketReadStatus,
   reloadSession:session.reloadSession,logout:session.logout,returnToOnline,
-  loginWithPassword:session.loginWithPassword,
+  loginWithPassword:session.loginWithPassword, pendingForUser, queueOfflineOperation,
   session:()=>({userId:session.user?.id??null,visitorOnly:!!session.visitorOnly,
    offlineMode:session.offlineMode,requiresOnlineLogin:session.requiresOnlineLogin,
    loading:session.loading,error:session.error}),
@@ -49,7 +51,7 @@ function Fixture(){
   <button onClick={()=>command('owner')}>دخول مالك الاختبار</button>
   <button onClick={()=>session.logout()}>خروج حساب الاختبار</button>
   <button onClick={()=>command('deny')}>حجب قراءة الاختبار</button>
- </details><MedicineMarketPage/></>;
+ </details>{session.user && <OfflineStatus userId={session.user.id}/>}<MedicineMarketPage/></>;
 }
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><BrowserRouter><SessionProvider><Fixture/></SessionProvider></BrowserRouter></QueryClientProvider>);
 `;
@@ -77,6 +79,7 @@ let currentVisitorOnly = false;
 let sessionRequests = 0;
 let sessionResponse: { kind: "transport" } | { kind: "html" | "json"; status: number } | null = null;
 let denyMarket = false;
+let heldSession: Promise<void> | null = null;
 let heldCardResponse: Promise<void> | null = null;
 const responses: { path: string; status: number; conditional: boolean }[] = [];
 const app = express();
@@ -97,7 +100,7 @@ app.post('/_offline_test/:command', (req, res) => {
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 const liveSession = () => ({ user: currentUser, csrf: currentUser ? "test-csrf" : null,
   visitorOnly: !!currentUser && currentVisitorOnly });
-app.get("/api/auth/session", (req, res) => {
+app.get("/api/auth/session", async (req, res) => {
   sessionRequests++;
   if (sessionResponse?.kind === "transport") { req.socket.destroy(); return; }
   if (sessionResponse?.kind === "html") {
@@ -106,6 +109,7 @@ app.get("/api/auth/session", (req, res) => {
   if (sessionResponse?.kind === "json") {
     res.status(sessionResponse.status).json({ error: { code: "forbidden", message: "انتهى تفويض الجلسة" } }); return;
   }
+  if (heldSession) await heldSession;
   res.json(liveSession());
 });
 app.post("/api/auth/login", (req, res) => {
@@ -120,6 +124,14 @@ app.post("/api/auth/logout", (_req, res) => {
   currentUser = null;
   currentVisitorOnly = false;
   res.json({ ok: true });
+});
+const postedInvoices: { userId: number; key: string }[] = [];
+app.post("/api/companies/2/invoices", (req, res) => {
+  if (!currentUser || req.header("X-CSRF-Token") !== "test-csrf") {
+    res.status(403).json({ error: { message: "no verified session" } }); return;
+  }
+  postedInvoices.push({ userId: currentUser.id, key: req.body.idempotencyKey });
+  res.json({ id: 1 });
 });
 app.use("/api/medicine-market", async (req, res) => {
   if (denyMarket) { res.status(403).json({ error: { code: "forbidden", message: "السوق غير متاح لهذا الحساب" } }); return; }
@@ -357,10 +369,11 @@ try {
   assert.equal(((await api(page, "/medicine-market/cards/145")) as { card: MarketCard }).card.data.accountingMappings, undefined);
   console.log("PASS visitor-only identity and cache scope survive an offline reload without private fields");
 
-  currentVisitorOnly = false;
   await context.setOffline(false);
   await page.evaluate(() => (window as any).marketOfflineTest.returnToOnline());
-  await sessionReady(page, { userId: owner.id, visitorOnly: false, offlineMode: false });
+  await sessionReady(page, { userId: owner.id, visitorOnly: true, offlineMode: false });
+  // Changing from visitor to a full employee scope is an explicit sign-in.
+  await signInOwner(page);
   await api(page, "/medicine-market/cards/145", true);
   await page.evaluate(() => (window as any).marketOfflineTest.logout());
   await sessionReady(page, { userId: null });
@@ -382,6 +395,51 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await sessionReady(page, { userId: null });
   console.log("PASS explicit offline logout stays signed out after reload and reconnect");
+
+  await signInOwner(page);
+  await context.setOffline(true);
+  await page.evaluate(() => (window as any).marketOfflineTest.loginWithPassword("offline@example.test", "offline-test-password"));
+  await sessionReady(page, { userId: owner.id, offlineMode: true, requiresOnlineLogin: true });
+  const invoiceKey = "ab123456-1234-4234-8234-123456789abc";
+  await page.evaluate(({ userId, key }) => (window as any).marketOfflineTest.queueOfflineOperation(
+    userId, 2, "invoice", "/companies/2/invoices", { idempotencyKey: key }
+  ), { userId: owner.id, key: invoiceKey });
+  // A different employee's valid cookie cannot be used to send this invoice.
+  currentUser = { ...owner, id: owner.id + 1 };
+  const requestsBeforeDifferentUser = sessionRequests;
+  await context.setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
+  await page.waitForTimeout(750);
+  assert.ok(sessionRequests > requestsBeforeDifferentUser);
+  await sessionReady(page, { userId: owner.id, requiresOnlineLogin: true });
+  assert.equal(postedInvoices.length, 0);
+  assert.equal(await page.evaluate(userId => (window as any).marketOfflineTest.pendingForUser(userId).then((r: unknown[]) => r.length), owner.id), 1);
+  for (const reply of [null, owner]) {
+    currentUser = reply;
+    currentVisitorOnly = !!reply;
+    const before = sessionRequests;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    for (let i=0; i<20 && sessionRequests===before; i++) await page.waitForTimeout(50);
+    assert.ok(sessionRequests > before);
+    await page.waitForTimeout(250);
+    await sessionReady(page, { userId: owner.id, offlineMode: true, requiresOnlineLogin: true });
+    assert.equal(postedInvoices.length, 0);
+  }
+  currentUser = owner;
+  currentVisitorOnly = false;
+  let releaseSession!: () => void;
+  heldSession = new Promise<void>(resolve => { releaseSession = resolve; });
+  const requestsBeforeDelayedSession = sessionRequests;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  for (let i=0; i<20 && sessionRequests===requestsBeforeDelayedSession; i++) await page.waitForTimeout(50);
+  assert.ok(sessionRequests > requestsBeforeDelayedSession);
+  assert.equal(postedInvoices.length, 0);
+  heldSession = null;
+  releaseSession();
+  await sessionReady(page, { userId: owner.id, offlineMode: false, requiresOnlineLogin: false });
+  await page.waitForFunction(userId => (window as any).marketOfflineTest.pendingForUser(userId).then((r: unknown[]) => r.length === 0), owner.id);
+  assert.deepEqual(postedInvoices, [{ userId: owner.id, key: invoiceKey }]);
+  console.log("PASS automatic reconnect keeps wrong employee locked, then syncs invoice once under matching authenticated employee");
 
   for (const denial of [{ kind: "json", status: 401 }, { kind: "html", status: 403 }] as const) {
     sessionResponse = null;

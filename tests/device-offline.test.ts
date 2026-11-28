@@ -162,7 +162,7 @@ test("offline bootstrap never trusts a denied server session or caches credentia
   assert.match(api,/restoreOfflineSharedGrants\(user\.id\)/);
   assert.match(api,/error\.status === 401 \|\| error\.status === 403/);
   assert.match(api,/clearOfflineSession\(\)/);
-  assert.match(api,/window\.addEventListener\("online", reconnect\)/);
+  assert.match(api,/window\.addEventListener\("alraesy-network-restored", onReturn\)/);
   assert.match(store,/offline-session/);
   assert.match(store,/OFFLINE_SESSION_MAX_AGE_MS = 7/);
   assert.match(store,/page-catalog/);
@@ -192,10 +192,11 @@ test("multiple employees can sign out and authenticate locally without leaking s
   assert.match(session,/await setOfflineLoginRequired\(!serverSignedOut,true\)/);
   assert.match(session,/await authenticateOfflineAccount\(identity,password\)/);
   assert.match(session,/await saveOfflineSession\(offlineUserRecord\)/);
-  assert.match(session,/freshOnlineLoginRequired && path !== "\/auth\/login"/);
+  assert.match(session,/freshOnlineLoginRequired && !anonymousMarketRead &&\s*path !== "\/auth\/login"/);
   assert.match(session,/if \(freshOnlineLoginRequired\) throw new Error/);
-  assert.match(session,/if \(!freshOnlineLoginRequired\) void reloadSession/);
-  assert.match(status,/function offlineForSession\(\) \{ return isOfflineNow\(\) \|\| sessionRequiresLogin\(\); \}/);
+  assert.match(session,/const response = await fetch\("\/api\/auth\/session"/);
+  assert.match(session,/result\?\.user\?\.id !== activeUserId \|\| !result\.csrf/);
+  assert.match(status,/function offlineForSession\(\) \{ return isOfflineNow\(\) \|\| sessionRequiresLogin\(\) \|\| !hasVerifiedSyncSession\(\); \}/);
   assert.match(status,/if \(!offlineForSession\(\)\) void syncPending/);
   assert.match(status,/alraesy-auth-restored/);
   assert.match(login,/await loginWithPassword\(loginId,draft\.password\)/);

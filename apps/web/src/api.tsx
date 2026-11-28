@@ -42,8 +42,16 @@ export class ApiFailure extends Error {
   }
 }
 let csrf: string | null = null;
+let verifiedEmployeeId: number | null = null;
 let freshOnlineLoginRequired = false;
 export function sessionRequiresLogin(): boolean { return freshOnlineLoginRequired; }
+export function hasVerifiedSyncSession(): boolean {
+  return !!csrf && verifiedEmployeeId !== null && offlineUser() === verifiedEmployeeId && !freshOnlineLoginRequired;
+}
+
+function notifyAuthRestored() {
+  window.dispatchEvent(new Event("alraesy-auth-restored"));
+}
 const marketReads = new Map<string, Promise<unknown>>();
 /** Read-only market data has its own scoped cache, independent of money APIs. */
 async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; marketFresh?: boolean }): Promise<T> {
@@ -323,6 +331,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function applyLiveSession(result: SessionResponse, request: number) {
     if (epoch.current !== request) return;
     csrf = result.csrf;
+    verifiedEmployeeId = result.visitorOnly ? null : result.user?.id ?? null;
     if (result.user) await saveOfflineSession(result.user, !!result.visitorOnly).catch(() => {});
     else {
       const prior=offlineUser();
@@ -399,6 +408,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const result = await api<SessionResponse>("/auth/session");
       await applyLiveSession(await restoreVisitorOnThisDevice(result), request);
+      if (epoch.current === request && hasVerifiedSyncSession()) notifyAuthRestored();
     } catch (error) {
       if (!(await recoverOffline(error, request))) throw error;
     }
@@ -412,7 +422,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (locked) {
         // An old local offline-login lock must not trap an existing public
         // visitor behind an employee-password screen.
-        if(!isOfflineNow()){
+        const last = await readOfflineSession().catch(() => null);
+        if (controller.signal.aborted || epoch.current !== request) return;
+        if (!last && !isOfflineNow()) {
           const recovered=await restoreVisitorOnThisDevice({user:null,csrf:null});
           if(recovered.user && recovered.csrf) {
             await setOfflineLoginRequired(false).catch(()=>{});
@@ -422,8 +434,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           }
         }
         freshOnlineLoginRequired = true;
-        const last = await readOfflineSession().catch(() => null);
-        if (controller.signal.aborted || epoch.current !== request) return;
         csrf = null;
         setOfflineUser(last?.id ?? null);
         sharedIdentity(last?.id ?? null);
@@ -454,18 +464,83 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ++epoch.current;
     };
   }, []);
+  const activeUserId = session.user?.id;
   useEffect(() => {
-    if (!offlineMode) return;
-    const reconnect = () => {
-      if (!freshOnlineLoginRequired) void reloadSession().catch(() => {});
+    if (!offlineMode || !activeUserId) return;
+    const controller = new AbortController();
+    let checking = false;
+    let needsPassword = false;
+    const reconnect = async (retryAfterMismatch = false) => {
+      if (isOfflineNow() || checking || (needsPassword && !retryAfterMismatch)) return;
+      checking = true;
+      try {
+        // This single read does not adopt another employee or cache any data.
+        // Never let the ordinary API through the lock until the server has
+        // confirmed this exact locally authenticated employee.
+        const attempt = epoch.current;
+        const requirePassword = () => {
+          if (controller.signal.aborted || epoch.current !== attempt || offlineUser() !== activeUserId) return;
+          needsPassword = true;
+          csrf = null;
+          verifiedEmployeeId = null;
+          freshOnlineLoginRequired = true;
+          void setOfflineLoginRequired(true).catch(() => {});
+          setRequiresOnlineLogin(true);
+        };
+        const response = await fetch("/api/auth/session", {
+          credentials: "same-origin", cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+          headers: { Accept: "application/json", "X-Alraesy-Device": currentDeviceKind() },
+        });
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) requirePassword();
+          return;
+        }
+        const result = await readApiJson(response) as SessionResponse;
+        if (result?.user?.id !== activeUserId || !result.csrf ||
+          !!result.visitorOnly !== !!session.visitorOnly || result.user.suspended || result.user.archived) {
+          requirePassword();
+          return;
+        }
+        const stillCurrent = () => !controller.signal.aborted && epoch.current === attempt &&
+          offlineUser() === activeUserId && !isOfflineNow();
+        if (!stillCurrent()) return;
+        // Persist the same identity before releasing the in-memory lock.
+        await saveOfflineSession(result.user, !!result.visitorOnly).catch(() => {});
+        if (!stillCurrent()) return;
+        const unlocking = setOfflineLoginRequired(false).catch(() => {});
+        freshOnlineLoginRequired = false;
+        csrf = result.csrf;
+        verifiedEmployeeId = result.visitorOnly ? null : activeUserId;
+        setMarketCacheSession(result.user, !!result.visitorOnly);
+        setSession({ ...result, pendingLogoutRedirect: false });
+        setRequiresOnlineLogin(false);
+        setOfflineMode(false);
+        setError(null);
+        setLoading(false);
+        notifyAuthRestored();
+        void client.invalidateQueries({ refetchType: "active" });
+        await unlocking;
+      } catch { /* Keep local operations intact; retry temporary failures. */ }
+      finally { checking = false; }
     };
-    window.addEventListener("online", reconnect);
-    window.addEventListener("alraesy-network-restored", reconnect);
+    const onReturn = () => { void reconnect(true); };
+    const onFocus = () => { if (document.visibilityState !== "hidden") void reconnect(true); };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") void reconnect();
+    }, 5000);
+    window.addEventListener("alraesy-network-restored", onReturn);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    void reconnect();
     return () => {
-      window.removeEventListener("online", reconnect);
-      window.removeEventListener("alraesy-network-restored", reconnect);
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("alraesy-network-restored", onReturn);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [offlineMode]);
+  }, [offlineMode, activeUserId, session.visitorOnly, client]);
   async function adoptLiveAuthentication(result: SessionResponse): Promise<void> {
     if (!result.user || !result.csrf) throw new Error("لم يؤكد الخادم جلسة المستخدم");
     const request=++epoch.current;
@@ -479,7 +554,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     freshOnlineLoginRequired=false;
     if (epoch.current !== request) return;
     await applyLiveSession(result,request);
-    window.dispatchEvent(new Event("alraesy-auth-restored"));
+    if (epoch.current === request) notifyAuthRestored();
   }
   const acceptRegistration = async (result: SessionResponse) => {
     await adoptLiveAuthentication(result);

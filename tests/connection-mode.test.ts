@@ -18,9 +18,12 @@ test("manual offline mode keeps current work local until server-confirmed return
     globalThis.fetch=async()=>({ok:false,status:503} as Response);
     assert.equal(await mode.returnToOnline(),false);
     assert.equal(mode.connectionSnapshot(),"manual-offline");
+    globalThis.fetch=async()=>new Response("<html>maintenance</html>",{status:200});
+    assert.equal(await mode.returnToOnline(),false);
+    assert.equal(mode.connectionSnapshot(),"manual-offline");
     globalThis.fetch=async(input)=> {
       assert.equal(input,"/api/health");
-      return {ok:true,status:200} as Response;
+      return Response.json({ok:true});
     };
     assert.equal(await mode.returnToOnline(),true);
     assert.equal(mode.connectionSnapshot(),"online");
