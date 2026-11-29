@@ -1,3 +1,4 @@
+import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import { Router } from "express";
 import { randomUUID, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
@@ -86,6 +87,7 @@ export function publicRoutes(pool: Pool): Router {
       );
       const newUser = userDTO(result.rows[0]);
       await audit(client, owner, "user.register", "user", newUser.id, null, newUser);
+      await notifyOwnerNewUser(client, newUser.id, newUser.displayName);
       return newUser;
     });
     res.status(201).json({ user: created });

@@ -3,6 +3,7 @@ import type {
   NotificationRecord,
   NotificationTemplate,
 } from "../../../../packages/contracts/src/index.ts";
+import { isOwnerOnlyNotice, ownerNoticeCodes } from "./owner-notice-codes.ts";
 import { audit } from "./audit.ts";
 import { HttpError } from "../errors.ts";
 import { memoFollowerSql } from "./memo-followers.ts";
@@ -12,6 +13,7 @@ export const memoNotificationCodes = ["MEMO_RECEIVED", "MEMO_REPLY", "MEMO_APPRO
 
 export const companyExternalDesktopActivityCode = "COMPANY_EXTERNAL_DESKTOP_ACTIVITY";
 export const pendingCashboxCodes = ["CASHBOX_ELECTRONIC_TRANSFER", "CASHBOX_POUCH_TRANSFER", "CASHBOX_CLOSED"];
+const ownerNoticeCodesSql = ownerNoticeCodes.map(code => "'" + code + "'").join(",");
 const cashboxCodesSql = "('CASHBOX_ELECTRONIC_TRANSFER','CASHBOX_POUCH_TRANSFER','CASHBOX_CLOSED')";
 const groupChatCodes = ["CHAT_GROUP_GLOBAL", "CHAT_GROUP_COMPANY"];
 const groupChatCodesSql = "('CHAT_GROUP_GLOBAL','CHAT_GROUP_COMPANY')";
@@ -45,8 +47,8 @@ export const templateQuery = `SELECT t.*,s.id AS setting_id,s.revision,
  COALESCE(s.importance,t.default_importance) AS importance,COALESCE(s.enabled,t.implemented) AS enabled,
  COALESCE(s.can_snooze,true) AS can_snooze,COALESCE(s.allow_repeat,false) AS allow_repeat,
  COALESCE(s.repeat_interval,'none') AS repeat_interval,COALESCE(s.notify_managers,t.default_notify_managers) AS notify_managers,
- COALESCE(s.notify_owner,false) AS notify_owner,COALESCE(s.reviewed,false) AS reviewed,
- COALESCE(s.notify_subject,t.code NOT IN ('CASHBOX_ELECTRONIC_TRANSFER','CASHBOX_POUCH_TRANSFER','CASHBOX_CLOSED','ATTENDANCE_APPROVAL_REJECTED')) AS notify_subject,
+ CASE WHEN t.code IN (${ownerNoticeCodesSql}) THEN true ELSE COALESCE(s.notify_owner,false) END AS notify_owner,COALESCE(s.reviewed,false) AS reviewed,
+ CASE WHEN t.code IN (${ownerNoticeCodesSql}) THEN false ELSE COALESCE(s.notify_subject,t.code NOT IN ('CASHBOX_ELECTRONIC_TRANSFER','CASHBOX_POUCH_TRANSFER','CASHBOX_CLOSED','ATTENDANCE_APPROVAL_REJECTED')) END AS notify_subject,
  COALESCE(s.position_keys,t.default_position_keys) AS position_keys,CASE WHEN s.id IS NULL THEN t.default_min_interval_hours ELSE s.min_interval_hours END AS min_interval_hours,COALESCE(s.latest_only,t.default_latest_only) AS latest_only,COALESCE(s.employee_ids,'{}'::integer[]) AS employee_ids,
  ${completeOnClickSetting} AS complete_on_click
  FROM notification_templates t LEFT JOIN notification_settings s ON s.code=t.code AND s.company_id IS NOT DISTINCT FROM $1::integer`;
@@ -111,6 +113,10 @@ export const inboxFilter = `n.recipient_user_id=$1 AND ${nonLegacyNegativeStockN
          AND reviewer.active AND reviewer.id=$3::integer
          AND 'sales-supervisor'=ANY(reviewer.position_keys)))
  OR ${selectedEmployee})
+ AND (n.code NOT IN (${ownerNoticeCodesSql}) OR EXISTS(
+ SELECT 1 FROM users owner_recipient WHERE owner_recipient.id=$1
+ AND owner_recipient.owner AND NOT owner_recipient.archived AND NOT owner_recipient.suspended
+ ))
  AND ${currentNotification}
  AND (n.code NOT IN ('MEMO_RECEIVED','MEMO_REPLY','MEMO_APPROVAL','MEMO_COMPLETED','MEMO_FOLLOW','MEMO_DUE') OR n.subject_employee_id=$3::integer OR $4::boolean)
  AND (n.code<>'MEMO_DUE' OR EXISTS(
@@ -284,8 +290,11 @@ export async function emitNotification(
   // from notification settings or delivery polling.
   const deviceActivity = input.code === companyExternalDesktopActivityCode;
   const latestOnly = template.latestOnly || groupedSummary || deviceActivity;
+  const ownerOnlyEvent = isOwnerOnlyNotice(input.code);
   let recipients: number[] = [];
-  if (input.companyId !== null) {
+  if (ownerOnlyEvent) {
+    recipients = (await client.query("SELECT id FROM users WHERE owner AND NOT archived AND NOT suspended ORDER BY id")).rows.map(r => r.id);
+  } else if (input.companyId !== null) {
     if (
       input.subjectEmployeeId &&
       !(
@@ -367,6 +376,10 @@ export async function emitNotification(
   for (const userId of recipients) {
     if (latestOnly || template.minIntervalHours)
       await lockDelivery(client, input.companyId, input.code, userId);
+    if (ownerOnlyEvent && latestOnly && (await client.query(
+      "SELECT 1 FROM notifications WHERE company_id IS NULL AND recipient_user_id=$1 AND event_key=$2",
+      [userId, input.eventKey],
+    )).rowCount) continue;
     // For grouped stock reports, one durable per-company scan lock already
     // enforces the card's hour interval. Avoid an additional delivery window
     // that could silently suppress the notification by milliseconds.

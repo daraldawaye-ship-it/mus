@@ -1,3 +1,4 @@
+import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import {directoryEntries} from "./services/pages.ts";
 import { initializeCompanyAccounts } from "./routes-accounts.ts";
 import { initializeCompanyCurrencies } from "./routes-currencies.ts";
@@ -567,6 +568,7 @@ export function companyRoutes(pool: Pool): Router {
           targetUserId = createdUser.rows[0].id;
           await audit(client, user, "user.register", "user", targetUserId, null,
             userDTO(createdUser.rows[0]));
+          await notifyOwnerNewUser(client, targetUserId, createdUser.rows[0].display_name);
         } else {
           if (!target.rows[0]) missing("المستخدم غير موجود");
           if (target.rows[0].archived) deny("لا يمكن ربط حساب مؤرشف");

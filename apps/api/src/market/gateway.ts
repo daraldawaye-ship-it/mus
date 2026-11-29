@@ -1,3 +1,5 @@
+import { transaction } from "../db.ts";
+import { notifyOwnerMarketReferral } from "../services/owner-notices.ts";
 import { Router, type RequestHandler, type Request } from "express";
 import type { Pool } from "pg";
 import { currentActor } from "../policies/access.ts";
@@ -47,6 +49,7 @@ export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
   const router = Router();
   router.use("/medicine-market", admission);
   router.use("/medicine-market", handler(async (req, res) => {
+    const friendReferral = req.method === "POST" && /^\/friend-referrals\/?$/.test(req.path);
     const body = ["GET", "HEAD"].includes(req.method) ? "" : JSON.stringify(req.body ?? {});
     const ownerImageBatch=req.method==="POST" && /^\/owner\/images-batch\/?$/.test(req.path);
     const imageUpload=ownerImageBatch || (req.method==="POST" && (/^\/cards\/[1-9]\d*\/images$/.test(req.url) || req.url==="/prescriptions" || req.url==="/staging/image-filenames" || req.url==="/staging/preview-images" || /^\/staging\/[1-9]\d*\/append$/.test(req.url)));
@@ -105,7 +108,25 @@ export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
         res.status(response.status).set("Cache-Control",response.headers.get("cache-control")??"no-store")
           .set("Content-Security-Policy","default-src 'none'; sandbox")
           .type("image/webp").send(Buffer.concat(chunks));
-      } else res.status(response.status).json(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } else {
+        const result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (friendReferral && response.ok && marketUser) {
+          const referralId = result?.id;
+          if (!Number.isSafeInteger(referralId) || referralId <= 0) throw unavailable();
+          // The remote write has committed. A retry returns the same referral ID;
+          // the core notification's unique event key makes that safe.
+          try {
+            await transaction(pool, client => notifyOwnerMarketReferral(client, referralId, marketUser.displayName));
+          } catch {
+            // A core inbox failure must not open the market's circuit breaker.
+            console.error("MARKET_REFERRAL_NOTICE_PENDING", referralId);
+            res.status(503).json({ error: { code: "market_referral_notice_pending",
+              message: "حُفظ التعريف، لكن تنبيه المالك لم يكتمل؛ أعد المحاولة دون تغيير البيانات." } });
+            return;
+          }
+        }
+        res.status(response.status).json(result);
+      }
     } catch (error) {
       // Report only the transport error category, never URL, signed headers or user data.
       const cause = error instanceof Error ? error.cause : undefined;

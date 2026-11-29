@@ -1,3 +1,4 @@
+import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from "node:crypto";
 import type { KeyObject, JsonWebKey } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -248,6 +249,7 @@ export function socialAuthRoutes(pool:Pool,origin:string,production:boolean):Rou
           );
           user=inserted.rows[0];
           await audit(db,userDTO(user),"user.register","user",user.id,null,userDTO(user));
+          await notifyOwnerNewUser(db, user.id, user.display_name);
           await db.query(
             "INSERT INTO social_identities(provider,subject,user_id,email_at_link) VALUES($1,$2,$3,$4)",
             [provider,identity.sub,user.id,identity.email],

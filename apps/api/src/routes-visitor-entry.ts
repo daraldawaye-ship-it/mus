@@ -1,3 +1,4 @@
+import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import type { Request, Response } from "express";
@@ -111,6 +112,7 @@ export function visitorEntryRoutes(pool:Pool,secure:boolean):Router {
           );
           const newcomer=userDTO(row);
           await audit(db,newcomer,"user.register","user",newcomer.id,null,newcomer);
+          await notifyOwnerNewUser(db, newcomer.id, newcomer.displayName);
         }
       }
       const status=await visitorAccountStatus(db,row);

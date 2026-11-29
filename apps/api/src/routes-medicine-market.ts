@@ -1,3 +1,4 @@
+import { notifyOwnerMarketReferral } from "./services/owner-notices.ts";
 import { hasMarketAdmin1 } from "./market/admin1.ts";
 import type { MarketViewer } from "./market/transport.ts";
 import { marketCardCoverage } from "./market/card-coverage.ts";
@@ -1251,7 +1252,11 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         "SELECT id FROM market_friend_referrals WHERE referred_by=$1 AND idempotency_key=$2",
         [u.id,input.idempotencyKey],
       );
-      if(existing.rows[0])return {id:Number(existing.rows[0].id),duplicate:true};
+      if(existing.rows[0]){
+        const id = Number(existing.rows[0].id);
+        if (!stagingIsolated) await notifyOwnerMarketReferral(db, id, u.displayName);
+        return {id,duplicate:true};
+      }
       let cardName:string|null=null;
       if(input.cardId!==null){
         const card=await db.query(
@@ -1269,7 +1274,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       );
       await auditMarket(db,u,"friend-referral",null,null,
         {referralId:Number(saved.rows[0].id),category:input.category,cardId:input.cardId});
-      return {id:Number(saved.rows[0].id),duplicate:false};
+      const id = Number(saved.rows[0].id);
+      if (!stagingIsolated) await notifyOwnerMarketReferral(db, id, u.displayName);
+      return {id,duplicate:false};
     });
     res.status(result.duplicate?200:201).json(result);
   }));

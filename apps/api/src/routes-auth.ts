@@ -1,3 +1,4 @@
+import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import { Router } from "express";
 import type { Pool } from "pg";
 import {
@@ -94,6 +95,7 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
         );
         const user = userDTO(inserted.rows[0]);
         await audit(client, user, "user.register", "user", user.id, null, user);
+          await notifyOwnerNewUser(client, user.id, user.displayName);
         if (req.auth)
           await client.query("DELETE FROM sessions WHERE token_hash=$1", [
             req.auth.tokenHash,
