@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import type { PoolClient } from "pg";
 import { PGlite } from "@electric-sql/pglite";
 import { findPharmacyLinkMatches } from "../apps/api/src/market/pharmacy-link-matches.ts";
@@ -37,6 +38,9 @@ test("uses the saved prior-system sales count, ranks globally, keeps links and e
         (103,'medicine','published',true,'Alpha 500 mg 20 tablets','{}'),
         (104,'medicine','draft',false,'Alpha 500 mg 20 tablets','{}');
     `);
+    await db.exec("BEGIN");
+    await db.exec(await readFile(new URL("../apps/api/market-migrations/20261129_pharmacy_link_lookup_indexes.sql",import.meta.url),"utf8"));
+    await db.exec("COMMIT");
     const client = db as unknown as PoolClient;
     const page = await rankPharmacyItems(client,0,1);
     assert.equal(page.sourceItems,8);

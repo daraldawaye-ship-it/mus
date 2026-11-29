@@ -23,15 +23,24 @@ export const titleDigest = (value: string) => {
     THEN ${fingerprint("title", name)} END`;
 };
 
-export async function findPharmacyLinkMatches(db: Database, keys: string[]) {
+const marketFilter = "kind='medicine' AND status='published' AND NOT archived";
+export const marketMatchExpressions = (indexed = true) => {
+  const hash = indexed
+    ? (prefix: string, value: string) => `market_pharmacy_link_hash('${prefix}:'||${value})`
+    : fingerprint;
+  return [hash("barcode", "btrim(data->>'barcode')"), hash("title", normalized("name")),
+    hash("title", normalized("data->>'englishName'"))];
+};
+export async function findPharmacyLinkMatches(db: Database, keys: string[], indexed = true) {
   if (!keys.length) return { matches: [] };
+  // Match exact indexed counterparts; dose/pack/barcode validation is already
+  // done before the source hashes are formed. Separate branches let the
+  // market use the corresponding partial index instead of scanning all cards.
+  const lookup = marketMatchExpressions(indexed).map(expression => `
+    SELECT id,${expression} AS key FROM medicine_market_cards
+    WHERE ${marketFilter} AND ${expression}=ANY($1::text[])`).join(" UNION ALL ");
   const result = await db.query<{key: string; cardId: number | null}>(`
-    SELECT candidate.key,CASE WHEN count(DISTINCT c.id)=1 THEN min(c.id) END AS "cardId"
-    FROM medicine_market_cards c
-    CROSS JOIN LATERAL (VALUES (${barcodeDigest("c.data->>'barcode'")}),
-      (${titleDigest("c.name")}),(${titleDigest("c.data->>'englishName'")})) candidate(key)
-    WHERE c.kind='medicine' AND c.status='published' AND NOT c.archived
-      AND candidate.key=ANY($1::text[])
-    GROUP BY candidate.key`, [keys]);
+    SELECT key,CASE WHEN count(DISTINCT id)=1 THEN min(id) END AS "cardId"
+    FROM (${lookup}) AS matches GROUP BY key`, [keys]);
   return { matches: result.rows };
 }

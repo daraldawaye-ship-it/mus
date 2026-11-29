@@ -82,7 +82,7 @@ export function pharmacyMarketLinkRoutes(pool: Pool, market?: MarketGatewayOptio
         } catch {
           throw new HttpError(503,"market_unavailable","تعذر التحقق من بطاقات السوق؛ لم تُحفظ هذه الدفعة");
         }
-      } else if (keys.length) found = await findPharmacyLinkMatches(client,keys);
+      } else if (keys.length) found = await findPharmacyLinkMatches(client,keys,false);
       const matches = new Map(found.matches.map(m => [m.key,m.cardId]));
       let matched = 0, linked = 0, conflicts = 0, unresolved = 0;
       for (const row of open) {
