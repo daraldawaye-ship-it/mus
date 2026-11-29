@@ -541,6 +541,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [offlineMode, activeUserId, session.visitorOnly, client]);
+  // An installed app may stay open for weeks. Refresh quietly on actual
+  // foreground use even if it never navigates through the initial session load.
+  // This read never replaces the active identity or unlocks offline operations.
+  useEffect(() => {
+    if (offlineMode || !activeUserId || !session.csrf || session.visitorOnly) return;
+    const controller = new AbortController();
+    let nextCheck = Date.now() + 12 * 60 * 60 * 1000;
+    const touchSession = () => {
+      if (Date.now() < nextCheck || isOfflineNow() ||
+          document.visibilityState === "hidden" || !hasVerifiedSyncSession()) return;
+      nextCheck = Date.now() + 12 * 60 * 60 * 1000;
+      void fetch("/api/auth/session", {
+        credentials: "same-origin", cache: "no-store",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        headers: { Accept: "application/json", "X-Alraesy-Device": currentDeviceKind() },
+      }).then(response => {
+        if (response.status >= 500) nextCheck = Date.now() + 60 * 1000;
+        return response.body?.cancel();
+      }).catch(() => { nextCheck = Date.now() + 60 * 1000; });
+    };
+    window.addEventListener("pointerdown", touchSession, { passive: true });
+    window.addEventListener("keydown", touchSession);
+    window.addEventListener("focus", touchSession);
+    return () => {
+      controller.abort();
+      window.removeEventListener("pointerdown", touchSession);
+      window.removeEventListener("keydown", touchSession);
+      window.removeEventListener("focus", touchSession);
+    };
+  }, [offlineMode, activeUserId, session.csrf, session.visitorOnly]);
   async function adoptLiveAuthentication(result: SessionResponse): Promise<void> {
     if (!result.user || !result.csrf) throw new Error("لم يؤكد الخادم جلسة المستخدم");
     const request=++epoch.current;

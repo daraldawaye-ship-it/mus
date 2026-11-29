@@ -49,6 +49,26 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
           .find(v=>v.startsWith("tijara_session="))?.slice("tijara_session=".length);
         if (token) setSessionCookie(res,token,secure,true);
       }
+      // Refresh an active employee/owner session near expiry, not as a new
+      // login. A deployment or an ordinary reload must not age out an active
+      // account. Never revive a session that expired or was explicitly revoked.
+      if (req.auth && !req.auth.visitorOnly && !req.auth.user.suspended &&
+          !req.auth.user.archived && [undefined, "same-origin"].includes(req.get("Sec-Fetch-Site"))) {
+        const token = (req.headers.cookie ?? "").split(";").map(v => v.trim())
+          .find(v => v.startsWith("tijara_session="))?.slice("tijara_session=".length);
+        if (token) {
+          // Keep DB and cookie expiry aligned. A transient renewal failure is
+          // not a logout: the current authenticated response remains usable.
+          const renewed = await pool.query(
+            "UPDATE sessions SET expires_at=now()+interval '30 days' " +
+            "WHERE token_hash=$1 AND NOT visitor_only AND expires_at>now() " +
+            "AND expires_at<=now()+interval '7 days' " +
+            "AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND NOT archived AND NOT suspended)",
+            [req.auth.tokenHash],
+          ).catch(() => null);
+          if (renewed?.rowCount === 1) setSessionCookie(res, token, secure);
+        }
+      }
       res.setHeader("Cache-Control","no-store");
       res.json({ user: req.auth?.visitorOnly && req.auth.user ? publicVisitorUser(req.auth.user) : (req.auth?.user ?? null), csrf: req.auth?.csrf ?? null, visitorOnly: Boolean(req.auth?.visitorOnly) });
     }),
