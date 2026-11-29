@@ -26,7 +26,15 @@ import {
   expectedCardCreateSchema, expectedCardLifecycleSchema, expectedMovementPatchSchema, expectedMovementCompleteSchema,
 } from "../../../../packages/contracts/src/expected.ts";
 
+// Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
+const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  "GET /audit": {
+    source:"routes-public.ts", queryFields:auditQueryFields, pathParams:[],
+  },
+  "GET /companies/:companyId/audit": {
+    source:"routes-companies.ts", queryFields:auditQueryFields, pathParams:["companyId"],
+  },
   "GET /interest-events/storage/status": {
     source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
   },

@@ -534,6 +534,10 @@ export async function auditPage(
   queryInput: Record<string, unknown>,
   companyId: number | null,
 ) {
+  // These reversed aliases previously produced an unfiltered audit scan.
+  // Fail before any query so an apparent date window is never silently widened.
+  if (queryInput.fromDate !== undefined || queryInput.toDate !== undefined)
+    throw new HttpError(400,"invalid_query","استخدم dateFrom وdateTo لتحديد تاريخ سجل التدقيق");
   const query = listQuery(
     queryInput,
     {
