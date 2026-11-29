@@ -8,18 +8,21 @@ const identity = z.object({
   id: z.number().int().positive(), displayName: z.string().max(300),
   kind: z.enum(["admin", "supervisor", "member"]), owner: z.boolean(),
   archived: z.boolean(), suspended: z.boolean(), editor: z.boolean(), monitor: z.boolean(),
+  marketAdmin1: z.literal(true).optional(),
 }).strict();
 export const contextSchema = z.object({
   user: identity.nullable(), disabledPages: z.array(z.enum(marketPages)).max(4),
   issuedAt: z.number().int(), nonce: z.string().uuid(),
 }).strict();
 export type MarketContext = z.infer<typeof contextSchema>;
-export function marketIdentity(user: User | null): MarketContext["user"] {
+export type MarketViewer = User & { marketAdmin1?: boolean };
+export function marketIdentity(user: MarketViewer | null): MarketContext["user"] {
   if (!user) return null;
   const { id, displayName, kind, owner, archived, suspended, editor, monitor } = user;
-  return { id, displayName, kind, owner, archived, suspended, editor, monitor };
+  return { id, displayName, kind, owner, archived, suspended, editor, monitor,
+    ...(user.marketAdmin1 ? { marketAdmin1: true as const } : {}) };
 }
-export function asUser(user: NonNullable<MarketContext["user"]>): User {
+export function asUser(user: NonNullable<MarketContext["user"]>): MarketViewer {
   return { ...user, name: user.displayName, email: "", phone: "", image: "", createdAt: "" };
 }
 export function requireMarketSecret(secret: string): void {
@@ -28,7 +31,7 @@ export function requireMarketSecret(secret: string): void {
 function signature(secret: string, method: string, path: string, context: string, body: string) {
   return createHmac("sha256", secret).update(JSON.stringify([method, path, context, body])).digest("hex");
 }
-export function signMarketRequest(secret: string, method: string, path: string, user: User | null, disabledPages: MarketContext["disabledPages"], body: string) {
+export function signMarketRequest(secret: string, method: string, path: string, user: MarketViewer | null, disabledPages: MarketContext["disabledPages"], body: string) {
   const context = Buffer.from(JSON.stringify({ user: marketIdentity(user), disabledPages, issuedAt: Date.now(), nonce: randomUUID() })).toString("base64url");
   return { "x-market-context": context, "x-market-signature": signature(secret, method, path, context, body) };
 }

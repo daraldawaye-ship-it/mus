@@ -221,6 +221,39 @@ function receivedCards(data: unknown): MarketCard[] {
   return card(value.card) ? [value.card] :
     Array.isArray(value.items) ? value.items.filter(card) : [];
 }
+// Never keep administrative order values or their history in offline storage:
+// a site trait may be revoked without changing the local session identity.
+function marketOfflineSnapshot(data: unknown): unknown {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  const body = data as Record<string, unknown>;
+  const strip = (value: unknown) => {
+    if (!card(value) || !Object.hasOwn(value.data, "displayOrder")) return value;
+    const { displayOrder: _, ...fields } = value.data;
+    return { ...value, data: fields };
+  };
+  let snapshot = body;
+  const replace = (key: string, value: unknown) => {
+    if (snapshot === body) snapshot = { ...body };
+    snapshot[key] = value;
+  };
+  const safeCard = strip(body.card);
+  if (safeCard !== body.card) replace("card", safeCard);
+  if (Array.isArray(body.items)) {
+    const items = body.items.map(strip);
+    if (items.some((item, i) => item !== (body.items as unknown[])[i])) replace("items", items);
+  }
+  if (Array.isArray(body.contributions)) {
+    const history = body.contributions.filter(entry => entry?.fieldKey !== "displayOrder");
+    if (history.length !== body.contributions.length) replace("contributions", history);
+  }
+  if (body.permissions && typeof body.permissions === "object" &&
+      "canManageDisplayOrder" in body.permissions && body.permissions.canManageDisplayOrder === true) {
+    replace("permissions", { ...body.permissions, canManageDisplayOrder: false });
+    if (Array.isArray(body.types)) replace("types", body.types.map(type =>
+      ({ ...type, fields: type.fields.filter((field: { key: string }) => field.key !== "displayOrder") })));
+  }
+  return snapshot;
+}
 function cardFingerprint(value: MarketCard) {
   const { englishName: _derivedName, ...body } = value as MarketCard & { englishName?: string | null };
   return JSON.stringify(body);
@@ -278,7 +311,8 @@ export async function saveMarketRead(context: MarketCacheContext, path: string, 
   if (!isCurrentMarketCacheContext(context) || !isMarketCachePath(path)) return false;
   path = normalizeMarketPath(path);
   const now = Date.now();
-  const entry = makeEntry(context, path, data, etag, requestedAt, now);
+  const snapshot = marketOfflineSnapshot(data);
+  const entry = makeEntry(context, path, snapshot, snapshot === data ? etag : null, requestedAt, now);
   const db = await database();
   if (!isCurrentMarketCacheContext(context)) return false;
   const tx = db.transaction(["entries", "metadata"], "readwrite");
@@ -294,7 +328,7 @@ export async function saveMarketRead(context: MarketCacheContext, path: string, 
       persisted = true;
     };
   }
-  for (const value of receivedCards(data)) {
+  for (const value of receivedCards(snapshot)) {
     const incoming = makeEntry(context, `${ROOT}/cards/${value.id}`, value, null, requestedAt, now, "card");
     if (!incoming) continue;
     const previous = tx.objectStore("entries").get(incoming.key);

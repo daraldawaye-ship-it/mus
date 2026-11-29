@@ -4,6 +4,7 @@ import { currentActor } from "../policies/access.ts";
 import { actor, handler } from "../http.ts";
 import { HttpError } from "../errors.ts";
 import { assertRequestPagesEnabled } from "../services/pages.ts";
+import { hasMarketAdmin1 } from "./admin1.ts";
 import { marketPages, requireMarketSecret, signMarketRequest } from "./transport.ts";
 
 export interface MarketGatewayOptions { url: string; secret: string; concurrency?: number; timeoutMs?: number; }
@@ -58,7 +59,8 @@ export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
     const settings = await pool.query("SELECT page_key FROM page_settings WHERE company_id IS NULL AND page_key=ANY($1::text[]) AND NOT enabled", [marketPages]);
     const path = "/api/medicine-market" + req.url;
     const marketUser = req.auth?.visitorOnly && user
-      ? { ...user, owner: false, kind: "member" as const, editor: false, monitor: false } : user;
+      ? { ...user, owner: false, kind: "member" as const, editor: false, monitor: false }
+      : user && { ...user, marketAdmin1: await hasMarketAdmin1(pool, user) };
     const headers = signMarketRequest(options.secret, req.method, path, marketUser, settings.rows.map(r => r.page_key), body);
     // Conditional validators affect transfer size only. Authority and page access
     // above are checked anew even when the remote result is unchanged.

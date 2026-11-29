@@ -1,3 +1,5 @@
+import { hasMarketAdmin1 } from "./market/admin1.ts";
+import type { MarketViewer } from "./market/transport.ts";
 import { marketCardCoverage } from "./market/card-coverage.ts";
 import { marketNotModified, sendMarketRead } from "./market/conditional-read.ts";
 import { marketStagingRoutes } from "./routes-market-staging.ts";
@@ -45,6 +47,12 @@ const marketDefineAgentsBatchSchema = z.object({
 }).strict();
 
 const root = "/medicine-market";
+// Unset values sort last. Only validated signed integers can participate.
+const displayOrder = (alias: string) =>
+  `COALESCE(CASE WHEN ${alias}.data->>'displayOrder' ~ '^-?[0-9]{1,10}$' THEN
+    CASE WHEN (${alias}.data->>'displayOrder')::bigint BETWEEN -2147483648 AND 2147483647
+      THEN (${alias}.data->>'displayOrder')::bigint END END, 2147483648::bigint)`;
+
 const json = (v: unknown) => JSON.stringify(v ?? null);
 const norm = (s: string) =>
   s
@@ -74,18 +82,20 @@ const trusted = (u: User | null) =>
     u.kind === "supervisor" ||
     u.editor ||
     u.monitor);
-const perms = (u: User | null): MarketPermissions => ({
+const perms = (u: MarketViewer | null): MarketPermissions => ({
   canContribute: !!u && !u.suspended,
   canModerate: !!u && !u.suspended && (u.owner || u.kind === "admin"),
   canConfigure: !!u && !u.suspended && (u.owner || u.kind === "admin"),
   canArchive: !!u && !u.suspended && (u.owner || u.kind === "admin"),
   canSeeMinistry: !!u && (u.owner || u.kind === "admin" || u.monitor),
   canSeeAccounting: !!u && u.owner,
+  canManageDisplayOrder: !!u && !u.suspended && !u.archived && (u.owner || u.marketAdmin1 === true),
 });
 const canField = (field: MarketField, p: MarketPermissions) =>
   field.visibility === "public" ||
   (field.visibility === "ministry" && p.canSeeMinistry) ||
-  (field.visibility === "accounting" && p.canSeeAccounting);
+  (field.visibility === "accounting" && p.canSeeAccounting) ||
+  (field.visibility === "admin1" && p.canManageDisplayOrder === true);
 /** Hide obsolete catalog fields without deleting historical source data. */
 const medicineHiddenKeys = ["countryCode","governorateCode","cityCode","currency","barcode"] as const;
 const placeKinds = ["pharmacy","wholesaler","agent","doctor","hospital","clinic","college"] as const;
@@ -196,6 +206,14 @@ function normalizeValue(field: MarketField, value: unknown): unknown {
       return parse(z.string().trim().max(5000), value);
     case "boolean":
       return parse(z.boolean(), value);
+    case "integer": {
+      const digits = typeof value === "string" ? value.trim().normalize("NFKC")
+        .replace(/[٠-٩]/g, c => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)))
+        .replace(/[۰-۹]/g, c => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)))
+        .replace(/^−/, "-") : value;
+      const integer = z.number().int().min(-2147483648).max(2147483647);
+      return parse(z.union([integer, z.string().regex(/^-?\d{1,10}$/).transform(Number).pipe(integer)]), digits);
+    }
     case "decimal":
       return parse(decimal, value);
     case "percent":
@@ -345,13 +363,13 @@ async function defaultViewer(
   db: Database,
   req: Request,
   write = false,
-): Promise<User | null> {
+): Promise<MarketViewer | null> {
   const u = req.auth ? await currentActor(db, actor(req), write) : null;
   if (write && (!u || u.suspended)) {
     if (!u) actor(req);
     deny("الحساب موقوف عن المشاركة");
   }
-  return u;
+  return u && !req.auth?.visitorOnly ? { ...u, marketAdmin1: await hasMarketAdmin1(db, u) } : u;
 }
 async function auditMarket(
   db: Database,
@@ -744,7 +762,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   const viewer: typeof defaultViewer = async (db, req, write = false) => {
     const u = await baseViewer(db, req, write);
     return u && req.auth?.visitorOnly
-      ? { ...u, owner: false, kind: "member" as const, editor: false, monitor: false }
+      ? { ...u, owner: false, kind: "member" as const, editor: false, monitor: false, marketAdmin1: false }
       : u;
   };
   const enabled = access?.enabled ?? defaultEnabled;
@@ -1402,8 +1420,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       );
       const linkedManufacturers = card.kind === "agent"
         ? (await pool.query<{ id: number; name: string }>(stagingIsolated
-          ? "SELECT id,name FROM market_agent_manufacturers($1) ORDER BY name,id"
-          : "SELECT id,name FROM medicine_market_cards WHERE kind='manufacturer' AND status='published' AND NOT archived AND data->>'agentId'=$1::text ORDER BY name,id",
+          ? `SELECT c.id,c.name FROM market_agent_manufacturers($1) m
+               JOIN medicine_market_cards c ON c.id=m.id ORDER BY ${displayOrder("c")},c.name,c.id`
+          : `SELECT c.id,c.name FROM medicine_market_cards c WHERE c.kind='manufacturer' AND c.status='published'
+               AND NOT c.archived AND c.data->>'agentId'=$1::text ORDER BY ${displayOrder("c")},c.name,c.id`,
           [card.id])).rows
         : undefined;
       const detailCard = cardOutput(card, p);
@@ -1441,10 +1461,18 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const relationFilter = stagingIsolated
         ? `market_ref(${relation})=$2::integer` : `${relation}=$2::text`;
       const pageSize = 20;
+      const ordered = source.kind === "agent" || source.kind === "manufacturer";
+      // Preserve the public numeric cursor and the previous ID order as the tie-breaker.
+      const seek = ordered
+        ? `(${displayOrder("c")}, -c.id) > (
+            COALESCE((SELECT ${displayOrder("prev")} FROM medicine_market_cards prev WHERE prev.id=$4), 2147483648::bigint), -$4::integer
+          )`
+        : "c.id<$4";
+      const order = ordered ? `${displayOrder("c")}, c.id DESC` : "c.id DESC";
       const { rows } = await pool.query(
         `${cardSelect} WHERE c.kind='medicine' AND c.status='published' AND NOT c.archived
-          AND ${relationFilter} AND c.id<>$3 AND ($4::integer IS NULL OR c.id<$4)
-          ORDER BY c.id DESC LIMIT $5`,
+          AND ${relationFilter} AND c.id<>$3 AND ($4::integer IS NULL OR ${seek})
+          ORDER BY ${order} LIMIT $5`,
         [user?.id ?? null, relationId, source.id, cursor, pageSize + 1],
       );
       const items = rows.slice(0, pageSize).map(row => {
@@ -1533,7 +1561,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     res.status(201).json(result);
   }));
   async function saveContribution(
-    db: Database, req: Request, u: User, cardId: number,
+    db: Database, req: Request, u: MarketViewer, cardId: number,
     input: z.infer<typeof contributionSchema>,
   ) {
     const p = perms(u),
@@ -1588,11 +1616,11 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       (field.key === "image" || field.key === "prescriptionLines") &&
       (card.created_by === u.id || p.canModerate);
     const published = pendingPrescriptionDraft ||
-      (trusted(u) && (u.owner || !field.price) && card.status === "published" &&
+      ((trusted(u) || field.visibility === "admin1") && (u.owner || !field.price) && card.status === "published" &&
        !(card.kind==="prescription" && field.key==="image"));
     // Owner's published contributions are final immediately, not queued for review.
     // Prescription images and pending prescription publication retain photo checks.
-    const ownerApproved = u.owner && published &&
+    const ownerApproved = (u.owner || field.visibility === "admin1") && published &&
       !(card.kind==="prescription" && field.key==="image");
     const contribution = (
       await db.query(
@@ -1609,7 +1637,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           published,
           ownerApproved ? "approved" : "pending",
           ownerApproved ? u.id : null,
-          ownerApproved ? "مساهمة المالك معتمدة تلقائيًا" : "",
+          ownerApproved ? (field.visibility === "admin1" ? "ترتيب إداري معتمد" : "مساهمة المالك معتمدة تلقائيًا") : "",
         ],
       )
     ).rows[0];
@@ -2029,7 +2057,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         const u = (await viewer(db, req, true))!;
         if (!perms(u).canConfigure) deny();
         await enabled(db, req, "medicine-market-points", true);
-        findField(input.kind, input.fieldKey);
+        const field = findField(input.kind, input.fieldKey);
+        if (field.visibility === "admin1" && !perms(u).canManageDisplayOrder) deny();
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
           `medicine-market-policy:${input.kind}:${input.fieldKey}`,
         ]);

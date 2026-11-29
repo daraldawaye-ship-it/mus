@@ -841,6 +841,7 @@ function FieldEditor({
       }
       inputMode={
         field.type === "mobile-phone" || field.type === "landline-phone" ? "numeric" :
+        field.type === "integer" ? "text" :
         field.type === "decimal" || field.type === "percent" ? "decimal" : undefined
       }
       dir={
@@ -848,6 +849,7 @@ function FieldEditor({
         field.type === "mobile-phone" ||
         field.type === "landline-phone" ||
         field.type === "decimal" ||
+        field.type === "integer" ||
         field.type === "percent"
           ? "ltr"
           : undefined
@@ -856,6 +858,7 @@ function FieldEditor({
       hint={
         field.type === "mobile-phone" ? "رقم موبايل واحد: يبدأ بـ7 ويتكون من 9 أرقام، دون مفتاح دولي" :
         field.type === "landline-phone" ? "رقم ثابت واحد: يبدأ بـ0 ويتكون من 8 أرقام، مثل 01371007" :
+        field.type === "integer" ? "عدد صحيح؛ الأصغر يظهر أولًا ويمكن تكرار الرقم." :
         field.type === "url"
           ? "رابط HTTPS للصورة أو الصفحة حسب اسم الحقل"
           : field.type === "percent"

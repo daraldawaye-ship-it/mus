@@ -28,11 +28,12 @@ export interface MarketReferenceEntry {
   name: string;
   parentCode: string | null;
 }
-export type MarketVisibility = "public" | "ministry" | "accounting";
+export type MarketVisibility = "public" | "ministry" | "accounting" | "admin1";
 export type MarketFieldType =
   | "text"
   | "textarea"
   | "boolean"
+  | "integer"
   | "decimal"
   | "percent"
   | "date"
@@ -95,6 +96,7 @@ export const marketTypes: MarketType[] = [
     fields: [
       f("name", "اسم الصنف بالعربي"),
       f("englishName", "اسم الصنف بالإنجليزي"),
+      f("displayOrder", "ترتيب الصنف", "integer", { visibility: "admin1" }),
       ...locationRelations,
       f("dosageFormId", "الشكل الصيدلاني", "relation", {
         relationKind: "dosage-form",
@@ -181,6 +183,7 @@ export const marketTypes: MarketType[] = [
     label: "الشركات المصنّعة",
     fields: [
       name,
+      f("displayOrder", "ترتيب الشركة المصنّعة", "integer", { visibility: "admin1" }),
       f("country", "البلد"),
       f("countryCode", "الدولة (المرجع الإداري)", "reference"),
       f("agentId", "الوكيل", "relation", { relationKind: "agent" }),
@@ -203,6 +206,7 @@ export interface MarketPermissions {
   canConfigure: boolean;
   canSeeMinistry: boolean;
   canSeeAccounting: boolean;
+  canManageDisplayOrder?: boolean;
   canArchive: boolean;
 }
 export interface MarketFieldMeta extends MarketField {
