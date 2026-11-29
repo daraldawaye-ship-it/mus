@@ -180,3 +180,5 @@
   box-shadow:inset 9px 0 9px -9px var(--muted);
   pointer-events:none;
 }
+
+.design-tutorial-video { display:block; max-inline-size:100%; block-size:auto; background:#111; border-radius:8px; }

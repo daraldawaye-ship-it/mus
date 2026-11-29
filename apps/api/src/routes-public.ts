@@ -35,6 +35,16 @@ import { recordDeviceActivity, recordReportedPushPermission, requestDevice } fro
 
 export function publicRoutes(pool: Pool): Router {
   const router = Router();
+  // The actual tutorial is private deployment media, never a public bundle asset.
+  router.get("/design-library/notification-tutorial.webm", handler(async (req, res) => {
+    ownerOnly(actor(req));
+    const encoded = process.env.DESIGN_NOTIFICATION_TUTORIAL_WEBM;
+    if (!encoded || encoded.length > 90000) missing();
+    const video = Buffer.from(encoded, "base64");
+    if (!video.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) missing();
+    res.set("Cache-Control", "private, no-store");
+    res.type("video/webm").send(video);
+  }));
   // Lightweight foreground activity signal; never infer attendance from it.
   router.post("/presence/heartbeat", handler(async (req, res) => {
     const user = actor(req);
