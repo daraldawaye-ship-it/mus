@@ -31,6 +31,8 @@ import { pledgeRoutes } from "./routes-pledges.ts";
 import { AUTOMATIONS_PAUSED } from "./automation-control.ts";
 import { createMarketGateway, marketGatewayOptions, marketMaintenance } from "./market/gateway.ts";
 import { pushRoutes } from "./routes-push.ts";
+import { createInterestStorage } from "./services/interest-storage.ts";
+import { interestStorageRoutes } from "./routes-interest-storage.ts";
 
 export async function createApp(options: AppOptions = {}) {
   const config = configuration(options),
@@ -99,11 +101,13 @@ export async function createApp(options: AppOptions = {}) {
       (req.method==="POST" && (/^\/cards\/[1-9]\d*\/images$/.test(req.path) || req.path==="/prescriptions" || req.path==="/staging/image-filenames" || req.path==="/staging/preview-images" || /^\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/owner\/images-batch\/?$/.test(req.path))
        ?imageMarketBody:smallMarketBody)(req,res,next));
   }
-  const business = businessRoutes(pool, market?.router);
+  const interestStorage = createInterestStorage(pool, marketOptions, config.schema);
+  const business = businessRoutes(pool, market?.router, interestStorage);
   // Publish the existing owner-only database reports through the authenticated MCP router.
   // Keep runtime and provider diagnostics outside this connector.
   const monitor = systemMonitorRoutes(pool);
   const mcpBusiness = express.Router();
+  mcpBusiness.use(interestStorageRoutes(pool, interestStorage));
   mcpBusiness.get(["/system-monitor/main", "/system-monitor/main/count"], monitor);
   if (market) {
     // The signed gateway forwards these paths to the isolated market database.

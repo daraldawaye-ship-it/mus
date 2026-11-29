@@ -17,6 +17,7 @@ import { centralPermissionAssignmentSchema } from "../routes-central-access.ts";
 import type { User } from "../../../../packages/contracts/src/index.ts";
 import {ownerSqlMcpPreviewSchema,ownerSqlMcpExecuteSchema} from "./owner-sql-mcp.ts";
 import {productLinkBatchSchema} from "../market/product-market-link.ts";
+import {interestMigrationSchema} from "../routes-interest-storage.ts";
 
 import { aiTaskInput, aiTaskArchiveInput, aiTaskCompanyScheduleInput, aiTaskCadenceInput } from "../routes-ai-tasks.ts";
 
@@ -26,6 +27,13 @@ import {
 } from "../../../../packages/contracts/src/expected.ts";
 
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  "GET /interest-events/storage/status": {
+    source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
+  },
+  "POST /interest-events/storage/migrate": {
+    source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
+    bodyContract:"interestMigrationSchema",bodySchema:z.toJSONSchema(interestMigrationSchema,{io:"input"}),
+  },
   ["POST "+pharmacyMarketLinkPath]: {
     source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId"],
     bodyContract:"pharmacyMarketLinkSchema", bodySchema:z.toJSONSchema(pharmacyMarketLinkSchema,{io:"input"}),

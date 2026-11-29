@@ -2,6 +2,7 @@ import { slipReceiptRoutes } from "./routes-slip-receipts.ts";
 import { marketMaintenance } from "./market/gateway.ts";
 import { Router } from "express";
 import { interestEventRoutes } from "./routes-interest-events.ts";
+import type { InterestStorage } from "./services/interest-storage.ts";
 import type { Pool } from "pg";
 import { publicRoutes } from "./routes-public.ts";
 import { companyRoutes } from "./routes-companies.ts";
@@ -65,7 +66,7 @@ import { legacyImportRunRoutes } from "./routes-legacy-import-runs.ts";
 import { importSourceDateRoutes } from "./routes-import-source-dates.ts";
 
 /** Shared by browser and OAuth MCP: one set of domain policies and transactions. */
-export function businessRoutes(pool: Pool, marketGateway?: Router): Router {
+export function businessRoutes(pool: Pool, marketGateway?: Router, interestStorage?: InterestStorage): Router {
   const router = Router();
   router.use("/medicine-market", marketMaintenance);
   if (marketGateway) router.use(marketGateway);
@@ -80,7 +81,7 @@ export function businessRoutes(pool: Pool, marketGateway?: Router): Router {
     importSourceDateRoutes(pool),
     pageAvailabilityGate(pool),
     publicRoutes(pool),
-    interestEventRoutes(pool),
+    interestEventRoutes(pool, interestStorage),
     companyRoutes(pool),
     companyDeviceRoutes(pool),
     attendanceRoutes(pool),

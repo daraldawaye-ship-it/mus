@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Pool } from "pg";
+import type { User } from "../../../packages/contracts/src/index.ts";
 import { z } from "zod";
 import { transaction } from "./db.ts";
 import { actor, handler, parse } from "./http.ts";
@@ -8,8 +9,10 @@ import {
   isOperatorSearchAllowed, normalizeOperatorSearchText, operatorActivityDetailLabels,
 } from "../../../packages/contracts/src/operator-activity.ts";
 import { pageByKey } from "../../../packages/contracts/src/pages.ts";
-import { deny } from "./errors.ts";
+import { deny, HttpError } from "./errors.ts";
 import { currentActor, ownerOnly } from "./policies/access.ts";
+import { appendInterestEvents, type InterestEventInput } from "./services/interest-store.ts";
+import type { InterestStorage } from "./services/interest-storage.ts";
 
 const interestAction = z.enum(["page_view", "click", "card_open", "search"]);
 const eventSchema = z.object({
@@ -129,109 +132,169 @@ export const interestActivitySql=`
    ORDER BY identified.occurred_at DESC,identified.id DESC
    LIMIT $10`;
 
+type IdentityRow = {
+  actorId?: number | null;
+  actor_id?: number | null;
+  employeeId?: number | string | null;
+  companyId?: number | null;
+  subject_key?: string;
+  [key: string]: unknown;
+};
+
+function identityId(value: unknown): number | null {
+  const id = typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : value;
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
+}
+function rowActorId(row: IdentityRow): number | null {
+  return identityId(row.actorId ?? row.actor_id ?? /^u:([1-9]\d*)$/.exec(row.subject_key ?? "")?.[1]);
+}
+
+/** Resolve current display names for a bounded page/report, never the event history. */
+async function identityNames(pool: Pool, rows: IdentityRow[]) {
+  const actorIds = [...new Set(rows.map(rowActorId).filter((id): id is number => id !== null))];
+  const employeePairs = new Map<string, { companyId: number; employeeId: number }>();
+  for (const row of rows) {
+    const companyId = identityId(row.companyId), employeeId = identityId(row.employeeId);
+    if (companyId !== null && employeeId !== null)
+      employeePairs.set(`${companyId}:${employeeId}`, { companyId, employeeId });
+  }
+  const [users, employees] = await Promise.all([
+    actorIds.length ? pool.query<{ id: number; name: string | null }>(`
+      SELECT id,COALESCE(NULLIF(display_name,''),name) AS name
+        FROM users WHERE id=ANY($1::integer[])`, [actorIds]) : Promise.resolve({ rows: [] }),
+    employeePairs.size ? pool.query<{ company_id: number; id: number; name: string }>(`
+      SELECT e.company_id,e.id,e.name FROM employees e
+      JOIN jsonb_to_recordset($1::jsonb) AS wanted("companyId" integer,"employeeId" integer)
+        ON e.company_id=wanted."companyId" AND e.id=wanted."employeeId"`,
+      [JSON.stringify([...employeePairs.values()])]) : Promise.resolve({ rows: [] }),
+  ]);
+  const names = new Map(users.rows.map(row => [row.id, row.name]));
+  const employeeNames = new Map(employees.rows.map(row => [`${row.company_id}:${row.id}`, row.name]));
+  return {
+    actorName: (row: IdentityRow) => names.get(rowActorId(row) ?? 0) ?? null,
+    employeeName: (row: IdentityRow) => employeeNames.get(`${row.companyId}:${row.employeeId}`) ?? null,
+  };
+}
+
+/** Name filtering must happen before the remote cursor/limit is applied. */
+async function identityFilters(pool: Pool, query: z.infer<typeof activityQuerySchema>) {
+  const limit = 10000;
+  const [users, employees] = await Promise.all([
+    query.user ? pool.query<{ id: number }>(`
+      SELECT id FROM users
+      WHERE strpos(lower(COALESCE(NULLIF(display_name,''),name,'')),lower($1))>0
+      ORDER BY id LIMIT $2`, [query.user, limit + 1]) : Promise.resolve(undefined),
+    query.employee ? pool.query<{ companyId: number; employeeId: number }>(`
+      SELECT company_id AS "companyId",id AS "employeeId" FROM employees
+      WHERE strpos(lower(COALESCE(name,'')),lower($1))>0
+      ORDER BY company_id,id LIMIT $2`, [query.employee, limit + 1]) : Promise.resolve(undefined),
+  ]);
+  if ((users?.rows.length ?? 0) > limit || (employees?.rows.length ?? 0) > limit)
+    throw new HttpError(400, "interest_filter_too_broad", "طابق البحث أسماء كثيرة؛ اكتب جزءًا أطول من الاسم.");
+  return {
+    ...(users ? { actorIds: users.rows.map(row => row.id) } : {}),
+    ...(employees ? { employees: employees.rows } : {}),
+  };
+}
+
 /** Public visitor/event ingestion plus a strictly owner-only analytics report.
  * The only accepted identity of a logged-in user is the server session. */
-export function interestEventRoutes(pool: Pool): Router {
+export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Router {
   const router = Router();
   router.post("/interest-events", handler(async (req, res) => {
     const input = parse(batchSchema,req.body);
     const actorId = req.auth?.user.id ?? null;
     const visitorId = actorId === null ? input.visitorId : null;
     const subject = actorId === null ? `v:${input.visitorId}` : `u:${actorId}`;
-    let saved = 0;
-    await transaction(pool,async db => {
-      const memberships = new Map<number, { employee_id: number | null } | undefined>();
-      for (const item of input.events) {
-        if ("surface" in item) {
-          // The expected client actor only prevents cross-account queue replay;
-          // the persisted actor and employee are derived on the server.
-          if (actorId === null || item.actorId !== actorId) continue;
-          if (item.pageKey.startsWith("company.") !== (item.companyId !== null)) continue;
-          const searchText = item.surface === "operator_search"
-            && isOperatorSearchAllowed(item.actionKey,item.pageKey) ? normalizeOperatorSearchText(item.searchText) : null;
-          if (item.surface === "operator_search" && !searchText) continue;
-          const detailKey = item.surface === "avatar_menu" ? item.detailKey ?? null : null;
-          let employeeId: number | null = null;
-          if (item.companyId !== null) {
-            if (!memberships.has(item.companyId)) {
-              const access = await db.query<{ employee_id: number | null }>(`
-                SELECT e.id AS employee_id FROM companies c
-                JOIN users u ON u.id=$2 AND NOT u.archived
-                LEFT JOIN employees e ON e.company_id=c.id AND e.user_id=u.id AND e.active
-                WHERE c.id=$1 AND (u.owner OR e.id IS NOT NULL)
-                ORDER BY e.id LIMIT 1`,[item.companyId,actorId]);
-              memberships.set(item.companyId,access.rows[0]);
-            }
-            const membership = memberships.get(item.companyId);
-            if (!membership) continue;
-            employeeId = membership.employee_id;
+    const occurredAt = new Date().toISOString();
+    const events: InterestEventInput[] = [];
+    const memberships = new Map<number, { employee_id: number | null } | undefined>();
+    for (const item of input.events) {
+      if ("surface" in item) {
+        // The expected client actor only prevents cross-account queue replay;
+        // the persisted actor and employee are derived on the server.
+        if (actorId === null || item.actorId !== actorId) continue;
+        if (item.pageKey.startsWith("company.") !== (item.companyId !== null)) continue;
+        if (req.auth?.visitorOnly && item.companyId !== null) continue;
+        const searchText = item.surface === "operator_search"
+          && isOperatorSearchAllowed(item.actionKey,item.pageKey) ? normalizeOperatorSearchText(item.searchText) : null;
+        if (item.surface === "operator_search" && !searchText) continue;
+        const detailKey = item.surface === "avatar_menu" ? item.detailKey ?? null : null;
+        let employeeId: number | null = null;
+        if (item.companyId !== null) {
+          if (!memberships.has(item.companyId)) {
+            const access = await pool.query<{ employee_id: number | null }>(`
+              SELECT e.id AS employee_id FROM companies c
+              JOIN users u ON u.id=$2 AND NOT u.archived
+              LEFT JOIN employees e ON e.company_id=c.id AND e.user_id=u.id AND e.active
+              WHERE c.id=$1 AND (u.owner OR e.id IS NOT NULL)
+              ORDER BY e.id LIMIT 1`,[item.companyId,actorId]);
+            memberships.set(item.companyId,access.rows[0]);
           }
-          // Tagged activity is raw-only; employee ID is an event-time
-          // snapshot. No tagged row goes into indefinite aggregate storage.
-          const inserted = await db.query(`
-            INSERT INTO interest_events(event_uuid,subject_key,actor_id,action,
-              target_type,target_id,dimension_text,label,pathname)
-            VALUES($1,$2,$3,'operator_activity',$4,$5,$6,$7,$8)
-            ON CONFLICT(event_uuid) DO NOTHING`,[
-            item.id,subject,actorId,item.surface,item.companyId ?? 0,
-            item.actionKey,JSON.stringify({employeeId,detailKey,searchText}),item.pageKey,
-          ]);
-          saved += inserted.rowCount ?? 0;
-          continue;
+          const membership = memberships.get(item.companyId);
+          if (!membership) continue;
+          employeeId = membership.employee_id;
         }
-        const pathname = item.path.split(/[?#]/,1)[0].slice(0,200);
-        // Legacy builds could classify almost any text field as a search.
-        // Only keep anonymous catalog searches here; named searches are explicit above.
-        if (item.action === "search" && (!(pathname === "/" || pathname === "/medicine-market") ||
-          !normalizeOperatorSearchText(item.text))) continue;
-        const dimension = item.action === "search" ? publicText(item.text,120) :
-          item.action === "click" ? publicText(item.label,100) : "";
-        const label = item.action === "card_open" ? publicText(item.label,120) : "";
-        if (item.action === "search" && !dimension) continue;
-        const inserted = await db.query(`
-          INSERT INTO interest_events(
-            event_uuid,subject_key,actor_id,visitor_id,action,target_type,
-            target_id,dimension_text,label,pathname)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-          ON CONFLICT(event_uuid) DO NOTHING
-          RETURNING occurred_at`,[
-          item.id,subject,actorId,visitorId,item.action,item.targetType,
-          item.targetId,dimension,label,pathname,
-        ]);
-        if (!inserted.rowCount) continue;
-        saved++;
-        const at = inserted.rows[0].occurred_at;
-        await db.query(`
-          INSERT INTO interest_totals(
-            subject_key,action,target_type,target_id,dimension_text,pathname,
-            label,total,first_at,last_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$8)
-          ON CONFLICT(subject_key,action,target_type,target_id,dimension_text,pathname)
-          DO UPDATE SET total=interest_totals.total+1,
-            last_at=EXCLUDED.last_at,
-            label=CASE WHEN EXCLUDED.label<>'' THEN EXCLUDED.label ELSE interest_totals.label END`,[
-          subject,item.action,item.targetType,item.targetId,dimension,pathname,label,at,
-        ]);
-        await db.query(`
-          INSERT INTO interest_first_events(
-            subject_key,action,target_type,target_id,pathname,
-            event_uuid,actor_id,visitor_id,dimension_text,label,occurred_at)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-          ON CONFLICT DO NOTHING`,[
-          subject,item.action,item.targetType,item.targetId,pathname,
-          item.id,actorId,visitorId,dimension,label,at,
-        ]);
+        // Tagged activity remains raw-only. The shared storage writer never
+        // aggregates it; the employee snapshot is verified here on the core DB.
+        events.push({
+          event_uuid:item.id,subject_key:subject,actor_id:actorId,visitor_id:null,
+          action:"operator_activity",target_type:item.surface,target_id:item.companyId ?? 0,
+          dimension_text:item.actionKey,label:JSON.stringify({employeeId,detailKey,searchText}),
+          pathname:item.pageKey,occurred_at:occurredAt,
+        });
+        continue;
       }
-    });
+      const pathname = item.path.split(/[?#]/,1)[0].slice(0,200);
+      // Legacy builds could classify almost any text field as a search.
+      // Only keep anonymous catalog searches here; named searches are explicit above.
+      if (item.action === "search" && (!(pathname === "/" || pathname === "/medicine-market") ||
+        !normalizeOperatorSearchText(item.text))) continue;
+      const dimension = item.action === "search" ? publicText(item.text,120) :
+        item.action === "click" ? publicText(item.label,100) : "";
+      const label = item.action === "card_open" ? publicText(item.label,120) : "";
+      if (item.action === "search" && !dimension) continue;
+      events.push({
+        event_uuid:item.id,subject_key:subject,actor_id:actorId,visitor_id:visitorId,
+        action:item.action,target_type:item.targetType,target_id:item.targetId,
+        dimension_text:dimension,label,pathname,occurred_at:occurredAt,
+      });
+    }
+    // A phone-only session must never become an owner context at the private
+    // service, even when the account itself has acquired administrative rights.
+    const user: User | null = req.auth?.user ? req.auth.visitorOnly
+      ? { ...req.auth.user, owner:false, kind:"member", editor:false, monitor:false }
+      : req.auth.user : null;
+    const saved = !events.length ? 0 : storage ? await storage.append(events,user) :
+      await transaction(pool, async db => {
+        const schema = (await db.query<{ schema: string }>("SELECT current_schema() AS schema")).rows[0]!.schema;
+        return appendInterestEvents(db,events,schema);
+      });
     res.status(202).json({ saved });
-    void pruneOldEvents(pool);
+    // The durable cutover gate also blocks any prune already in flight. A
+    // retention failure must not turn a committed ingestion into a failed ack.
+    if (!storage) void pruneOldEvents(pool);
+    else void storage.mode().then(mode => mode === "main" ? pruneOldEvents(pool) : undefined)
+      .catch(() => console.error("INTEREST_RETENTION_MODE_UNAVAILABLE"));
   }));
 
   router.get("/interest-events/activity",handler(async(req,res)=>{
-    if(req.get("X-Alraesy-Employee-Preview")!==undefined)deny();
-    const user=await currentActor(pool,actor(req));
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined || req.auth?.visitorOnly)deny();
+    const user=await currentActor(pool,actor(req),false);
     ownerOnly(user);
+    if(user.suspended)deny();
     const q=parse(activityQuerySchema,req.query);
+    if (storage && await storage.mode() === "market") {
+      const filters = await identityFilters(pool,q);
+      const { employee: _employee, user: _user, ...query } = q;
+      const result = await storage.request<{ items: IdentityRow[]; nextCursor: unknown }>(
+        "activity", { query, ...filters }, user);
+      const names = await identityNames(pool,result.items);
+      res.set("Cache-Control","private, no-store").json({ ...result,
+        items:result.items.map(row => ({ ...row,actorName:names.actorName(row),employeeName:names.employeeName(row) })),
+      });
+      return;
+    }
     const rows=(await pool.query(interestActivitySql,[
       q.from??null,q.to??null,q.employee,q.user,q.event,q.cursorAt??null,q.cursorId??null,
       JSON.stringify(activityLabels),JSON.stringify(operatorActivityDetailLabels),activityPageSize+1,
@@ -244,10 +307,28 @@ export function interestEventRoutes(pool: Pool): Router {
   }));
 
   router.get("/interest-events/report",handler(async(req,res)=>{
-    const user = await currentActor(pool,actor(req));
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined || req.auth?.visitorOnly)deny();
+    const user = await currentActor(pool,actor(req),false);
     ownerOnly(user);
+    if(user.suspended)deny();
     const requested = Number(req.query.days ?? 30);
     const days = [0,7,30,100].includes(requested) ? requested : 30;
+    res.set("Cache-Control","private, no-store");
+    if (storage && await storage.mode() === "market") {
+      const result = await storage.request<{
+        users:IdentityRow[]; recent:IdentityRow[]; operatorActivity:IdentityRow[];
+        [key:string]:unknown;
+      }>("report",{days},user);
+      const names = await identityNames(pool,[...result.users,...result.recent,...result.operatorActivity]);
+      res.json({ ...result,
+        users:result.users.map(row => ({ ...row,name:names.actorName(row) ??
+          (row.subject_key?.startsWith("v:") ? "زائر غير مسجل" : "مستخدم") })),
+        recent:result.recent.map(row => ({ ...row,name:names.actorName(row) ?? "زائر غير مسجل" })),
+        operatorActivity:result.operatorActivity.map(row => ({ ...row,
+          actorName:names.actorName(row),employeeName:names.employeeName(row) })),
+      });
+      return;
+    }
     const source = days === 0 ? "interest_totals" : "interest_events";
     const measure = days === 0 ? "SUM(t.total)" : "COUNT(*)";
     const period = days === 0 ? "" : "AND t.occurred_at >= now() - ($1::integer * interval '1 day')";
