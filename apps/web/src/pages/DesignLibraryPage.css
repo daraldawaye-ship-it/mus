@@ -182,3 +182,6 @@
 }
 
 .design-tutorial-video { display:block; max-inline-size:100%; block-size:auto; background:#111; border-radius:8px; }
+
+.design-loop-preview { display:block; align-self:flex-start; width:min(100%,240px); padding:0; border:0; background:transparent; border-radius:8px; }
+.design-loop-preview .design-tutorial-video { width:100%; aspect-ratio:3/5; }

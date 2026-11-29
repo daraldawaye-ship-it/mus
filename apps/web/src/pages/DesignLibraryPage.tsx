@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown,
@@ -265,8 +265,12 @@ const tutorialVariants = {
   1: { size: "18.9", path: "/api/design-library/notification-tutorial.webm", rate: "لقطة واحدة" },
   5: { size: "30.8", path: "/api/design-library/notification-tutorial-5fps.webm", rate: "5 لقطات" },
 } as const;
+function TutorialDetails({ fps }: { fps: keyof typeof tutorialVariants }) {
+  const { size, rate } = tutorialVariants[fps];
+  return <small className="design-muted">الحجم: <bdi>{size}</bdi> كيلوبايت · العرض: 240 بكسل · الارتفاع: 400 بكسل · {rate} في الثانية · بدون صوت</small>;
+}
 function NotificationTutorial({ fps }: { fps: keyof typeof tutorialVariants }) {
-  const { size, path, rate } = tutorialVariants[fps];
+  const { path, rate } = tutorialVariants[fps];
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   return <div className="design-stack">
@@ -277,7 +281,53 @@ function NotificationTutorial({ fps }: { fps: keyof typeof tutorialVariants }) {
       onError={() => { setOpen(false); setFailed(true); }}
       src={path}/>}
     {failed && <p className="design-muted" role="status">تعذّر تشغيل الفيديو. جرّب مرة أخرى أو استخدم متصفحًا أحدث.</p>}
-    <small className="design-muted">الحجم: <bdi>{size}</bdi> كيلوبايت · العرض: 240 بكسل · الارتفاع: 400 بكسل · {rate} في الثانية · بدون صوت</small>
+    <TutorialDetails fps={fps}/>
+  </div>;
+}
+
+function LoopingNotificationTutorial() {
+  const preview = useRef<HTMLButtonElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [autoStart] = useState(() => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+  useEffect(() => {
+    const target = preview.current;
+    if (!target) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  function toggle() {
+    const clip = video.current;
+    if (!clip || !visible || failed) return;
+    if (clip.paused) void clip.play().catch(() => {});
+    else clip.pause();
+  }
+
+  return <div className="design-stack">
+    <button ref={preview} type="button" className="design-loop-preview"
+      onClick={toggle} aria-label={playing ? "إيقاف عرض تفعيل الإشعارات مؤقتًا" : "تشغيل عرض تفعيل الإشعارات"}>
+      <video ref={video} className="design-tutorial-video"
+        src={visible ? tutorialVariants[5].path : undefined} width={240} height={400}
+        loop muted playsInline autoPlay={visible && autoStart} preload={visible ? "metadata" : "none"}
+        onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onError={() => setFailed(true)} aria-hidden="true"/>
+    </button>
+    {failed && <p className="design-muted" role="status">تعذّر تشغيل العرض في هذا المتصفح.</p>}
+    <TutorialDetails fps={5}/>
   </div>;
 }
 
@@ -286,6 +336,7 @@ function DemoText() {
     <Group title="شرح مرئي">
       <Sample code="ن-15" title="فيديو مضغوط: تفعيل الإشعارات"><NotificationTutorial fps={1}/></Sample>
       <Sample code="ن-16" title="فيديو مضغوط: تفعيل الإشعارات (5 لقطات/ثانية)"><NotificationTutorial fps={5}/></Sample>
+      <Sample code="ن-17" title="تفعيل الإشعارات: عرض متكرر مثل GIF"><LoopingNotificationTutorial/></Sample>
     </Group>
     <Group title="الخطوط والعناوين" subtitle="درجات النص وأماكن استخدامها في الصفحة.">
       <Sample code="ن-01" title="عناوين متدرجة"><div className="design-stack"><h2 className="design-title-lg">عنوان الصفحة</h2><h3 className="design-title-md">عنوان القسم</h3><strong className="design-title-sm">عنوان البطاقة</strong></div></Sample>
