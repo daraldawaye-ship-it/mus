@@ -8,7 +8,7 @@ import { mutateMaster } from "./services/masters.ts";
 import { audit } from "./services/audit.ts";
 import { type MarketGatewayOptions } from "./market/gateway.ts";
 import { signMarketRequest } from "./market/transport.ts";
-import { barcodeDigest, titleDigest, findPharmacyLinkMatches, internalMatchPath, matchesSchema } from "./market/pharmacy-link-matches.ts";
+import { barcodeDigest, titleDigest, clearlyNotDrug, findPharmacyLinkMatches, internalMatchPath, matchesSchema } from "./market/pharmacy-link-matches.ts";
 
 export const pharmacyMarketLinkPath = "/companies/:companyId/items/legacy-sales-market-link";
 export const pharmacyMarketLinkSchema = z.object({
@@ -18,39 +18,31 @@ export const pharmacyMarketLinkSchema = z.object({
 }).strict();
 
 const company = 2; // Dar Aldawa; the only company with this historical provenance.
-const source = "dar-aldawa-legacy-2026-10";
-const from = "2025-11-08", through = "2026-11-07";
-const sourceDay = "left(s.source_metadata->>'sourceCreatedAt',10)";
 type Candidate = { id: number; revision: number; market_card_id: number | null; keys: Array<string | null> };
 
+const drugForm = "('اقراص','كبسول','امبول','فيال','فوار')";
+const safeUnclassified = `i.product_form IN ${drugForm}
+  AND NOT ${clearlyNotDrug("i.name")} AND NOT ${clearlyNotDrug("i.english_name")}
+  AND COALESCE(${titleDigest("i.name")},${titleDigest("i.english_name")}) IS NOT NULL`;
+const classificationEligible = `(f.classification='medicine' OR (f.classification IS NULL
+  AND ${safeUnclassified}))`;
+
 export async function rankPharmacyItems(db: PoolClient, offset: number, limit: number) {
-  const bounds = await db.query<{invoices: number; first: string | null; last: string | null}>(`
-    SELECT min(${sourceDay}) AS first,max(${sourceDay}) AS last,count(*)::int AS invoices
-    FROM transaction_source_imports s JOIN invoices i
-      ON i.company_id=s.company_id AND i.id=s.invoice_id
-    WHERE s.company_id=$1 AND s.source_system=$2 AND s.source_kind='invoice'
-      AND i.kind='sale' AND i.posted AND ${sourceDay} BETWEEN $3 AND $4
-      AND ${sourceDay} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`, [company,source,from,through]);
+  const source = await db.query<{count: number}>(`
+    SELECT count(*)::int AS count FROM company_item_previous_year_sale_times
+    WHERE company_id=$1 AND sale_times>0`, [company]);
   const rows = await db.query<Candidate>(`
-    WITH invoice_items AS (
-      SELECT l.item_id,i.id,sign(sum(l.smallest_quantity)) AS direction
-      FROM transaction_source_imports s JOIN invoices i ON i.company_id=s.company_id AND i.id=s.invoice_id
-      JOIN invoice_lines l ON l.company_id=i.company_id AND l.invoice_id=i.id
-      WHERE s.company_id=$1 AND s.source_system=$2 AND s.source_kind='invoice'
-        AND i.kind='sale' AND i.posted AND ${sourceDay} BETWEEN $3 AND $4
-        AND ${sourceDay} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-      GROUP BY l.item_id,i.id
-    ), ranked AS (
-      SELECT item_id,sum(direction) AS net_count FROM invoice_items
-      GROUP BY item_id HAVING sum(direction)>0
-    )
     SELECT i.id,i.revision,i.market_card_id,
-      ARRAY[${barcodeDigest("i.barcode")},${titleDigest("i.name")},${titleDigest("i.english_name")}] AS keys
-    FROM ranked r JOIN items i ON i.id=r.item_id AND i.company_id=$1 AND i.active
-    JOIN item_compositions f ON f.id=i.composition_id AND f.company_id=i.company_id
-      AND f.active AND f.classification='medicine'
-    ORDER BY r.net_count DESC,i.id ASC LIMIT $5 OFFSET $6`, [company,source,from,through,limit+1,offset]);
-  return { coverage: bounds.rows[0]!, candidates: rows.rows.slice(0,limit), hasMore: rows.rows.length>limit };
+      ARRAY[CASE WHEN f.classification='medicine' THEN ${barcodeDigest("i.barcode")} END,
+        ${titleDigest("i.name")},${titleDigest("i.english_name")}] AS keys
+    FROM company_item_previous_year_sale_times previous JOIN items i
+      ON i.company_id=previous.company_id AND i.legacy_id=previous.legacy_id AND i.active
+    LEFT JOIN item_compositions f ON f.id=i.composition_id AND f.company_id=i.company_id
+    WHERE previous.company_id=$1 AND previous.sale_times>0
+      AND (f.id IS NULL OR f.active)
+      AND ${classificationEligible}
+    ORDER BY previous.sale_times DESC,i.code ASC,i.id ASC LIMIT $2 OFFSET $3`, [company,limit+1,offset]);
+  return { sourceItems: source.rows[0]!.count, candidates: rows.rows.slice(0,limit), hasMore: rows.rows.length>limit };
 }
 
 export function uniquePharmacyCard(keys: Array<string | null>, matches: Map<string, number | null>) {
@@ -74,7 +66,7 @@ export function pharmacyMarketLinkRoutes(pool: Pool, market?: MarketGatewayOptio
         throw new HttpError(403,"forbidden","عملية الربط مخصصة لمالك صيدلية دار الدواء");
       await client.query("SET LOCAL statement_timeout='7500ms'");
       await client.query("SET LOCAL lock_timeout='600ms'");
-      const {coverage,candidates,hasMore} = await rankPharmacyItems(client,input.offset,input.limit);
+      const {sourceItems,candidates,hasMore} = await rankPharmacyItems(client,input.offset,input.limit);
       const open = candidates.filter(row => row.market_card_id == null);
       const keys = [...new Set(open.flatMap(row => row.keys.filter((key): key is string => key !== null)))];
       let found: z.infer<typeof matchesSchema> = {matches: []};
@@ -98,19 +90,21 @@ export function pharmacyMarketLinkRoutes(pool: Pool, market?: MarketGatewayOptio
         if (card == null) { unresolved++; continue; }
         matched++;
         if (input.dryRun) continue;
-        const saved = await client.query(`UPDATE items SET market_card_id=$1,revision=revision+1,
+        const saved = await client.query(`UPDATE items i SET market_card_id=$1,revision=revision+1,
           updated_at=clock_timestamp() WHERE company_id=$2 AND id=$3 AND revision=$4
-          AND active AND market_card_id IS NULL AND EXISTS (SELECT 1 FROM item_compositions f
-            WHERE f.company_id=items.company_id AND f.id=items.composition_id AND f.active
-              AND f.classification='medicine') RETURNING id`, [card,company,row.id,row.revision]);
+          AND active AND market_card_id IS NULL AND EXISTS (
+            SELECT 1 FROM (SELECT 1) seed LEFT JOIN item_compositions f
+              ON f.company_id=i.company_id AND f.id=i.composition_id
+            WHERE (f.id IS NULL OR f.active) AND ${classificationEligible}
+          ) RETURNING id`, [card,company,row.id,row.revision]);
         if (!saved.rowCount) { conflicts++; continue; }
         await audit(client,user,"item.field.update","item",row.id,
           {field:"marketCardId",label:"معرف صنف السوق",value:null},
           {field:"marketCardId",label:"معرف صنف السوق",value:card},company);
         linked++;
       }
-      return {status:coverage.invoices===0?"no_source_sales":hasMore?"more_batches":"last_batch",
-        dryRun:input.dryRun,sourceInvoices:coverage.invoices,sourceCoverage:coverage.invoices===0?"empty":coverage.first===from && coverage.last===through?"reaches_window_bounds":"partial_window",
+      return {status:sourceItems===0?"no_source_items":hasMore?"more_batches":"last_batch",
+        dryRun:input.dryRun,sourceItems,
         scanned:candidates.length,alreadyLinked:candidates.length-open.length,matched,linked,unresolved,conflicts,
         nextOffset:input.offset+candidates.length,hasMore};
     });
