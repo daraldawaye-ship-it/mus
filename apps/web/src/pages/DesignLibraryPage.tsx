@@ -261,25 +261,31 @@ function DemoTables() {
     </Group>
   </>;
 }
-function NotificationTutorial() {
+const tutorialVariants = {
+  1: { size: "18.9", path: "/api/design-library/notification-tutorial.webm", rate: "لقطة واحدة" },
+  5: { size: "30.8", path: "/api/design-library/notification-tutorial-5fps.webm", rate: "5 لقطات" },
+} as const;
+function NotificationTutorial({ fps }: { fps: keyof typeof tutorialVariants }) {
+  const { size, path, rate } = tutorialVariants[fps];
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   return <div className="design-stack">
     {!open && <button type="button" className="button button-secondary design-btn-sm"
       onClick={() => { setFailed(false); setOpen(true); }}>تشغيل فيديو تفعيل الإشعارات</button>}
-    {open && <video className="design-tutorial-video" aria-label="طريقة تفعيل إشعارات الرئيسي على أندرويد"
+    {open && <video className="design-tutorial-video" aria-label={`طريقة تفعيل إشعارات الرئيسي على أندرويد، ${rate} في الثانية`}
       controls playsInline muted autoPlay preload="none" width={240} height={400}
       onError={() => { setOpen(false); setFailed(true); }}
-      src="/api/design-library/notification-tutorial.webm"/>}
+      src={path}/>}
     {failed && <p className="design-muted" role="status">تعذّر تشغيل الفيديو. جرّب مرة أخرى أو استخدم متصفحًا أحدث.</p>}
-    <small className="design-muted">شرح لأندرويد، بدون صوت · 19 كيلوبايت</small>
+    <small className="design-muted">الحجم: <bdi>{size}</bdi> كيلوبايت · العرض: 240 بكسل · الارتفاع: 400 بكسل · {rate} في الثانية · بدون صوت</small>
   </div>;
 }
 
 function DemoText() {
   return <>
     <Group title="شرح مرئي">
-      <Sample code="ن-15" title="فيديو مضغوط: تفعيل الإشعارات"><NotificationTutorial/></Sample>
+      <Sample code="ن-15" title="فيديو مضغوط: تفعيل الإشعارات"><NotificationTutorial fps={1}/></Sample>
+      <Sample code="ن-16" title="فيديو مضغوط: تفعيل الإشعارات (5 لقطات/ثانية)"><NotificationTutorial fps={5}/></Sample>
     </Group>
     <Group title="الخطوط والعناوين" subtitle="درجات النص وأماكن استخدامها في الصفحة.">
       <Sample code="ن-01" title="عناوين متدرجة"><div className="design-stack"><h2 className="design-title-lg">عنوان الصفحة</h2><h3 className="design-title-md">عنوان القسم</h3><strong className="design-title-sm">عنوان البطاقة</strong></div></Sample>
