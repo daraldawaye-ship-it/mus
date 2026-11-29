@@ -1,3 +1,4 @@
+import { UserMarketLinksEditor } from "./UserMarketLinksEditor";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -504,7 +505,7 @@ function profileOf(user: User): ProfileInput {
 }
 
 function ProfileForms({ user }: { user: User }) {
-  const { reloadSession } = useSession();
+  const { reloadSession, employeePreview, visitorOnly } = useSession();
   const guard = useScopeGuard("public");
   const [draft, setDraft] = useState<ProfileInput>(() => profileOf(user));
   const [saving, setSaving] = useState(false);
@@ -673,6 +674,7 @@ function ProfileForms({ user }: { user: User }) {
           </div>
         </form>
       </Card>
+      {!employeePreview && !visitorOnly && !user.suspended && <Card title="جهات المستخدم"><UserMarketLinksEditor /></Card>}
       <DeviceNotificationSettings />
       <SocialProviderOptions intent="link"/>
       <Card
@@ -1357,6 +1359,8 @@ function UserList() {
           {(["editor","monitor","suspended","archived"] as const).map(flag=><Select key={flag} label={flagLabels[flag]} value={String(editDraft[flag])} onChange={event=>setEditDraft({...editDraft,[flag]:event.target.value==="true"})}>
             <option value="false">لا</option><option value="true">نعم</option>
           </Select>)}
+          {canManagePublic(user) && !user?.suspended && !employeePreview && !editTarget.archived && (!editTarget.owner || user?.id === editTarget.id) &&
+            <UserMarketLinksEditor key={editTarget.id} userId={editTarget.id} />}
           {user?.owner && !employeePreview && !editTarget.owner && <UserSiteTraitsEditor key={`${user.id}:${editTarget.id}`} userId={editTarget.id} />}
           <p className="form-full">ستُسجَّل تغييرات بيانات الحساب في سجل التدقيق. أرشفة الحساب تسحب جلساته النشطة.</p>
           {editError&&<Notice tone="error">{editError}</Notice>}

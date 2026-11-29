@@ -1,3 +1,4 @@
+import { internalUserLinkOptionsPath, userLinkOptions, userLinkOptionsSchema } from "./user-link-options.ts";
 import { findPharmacyLinkMatches, internalMatchPath, keysSchema } from "./pharmacy-link-matches.ts";
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
@@ -77,6 +78,12 @@ export function createMarketApp(pool: Pool, secret: string) {
     const schema=req.query.schema, table=req.query.table;
     if (typeof schema!=="string" || typeof table!=="string") return res.status(400).json({error:{code:"invalid_table",message:"حدد الجدول"}});
     res.json(await exactTableCount(pool,schema,table));
+  });
+  app.post(internalUserLinkOptionsPath, async (req,res) => {
+    const user = await access.viewer(pool,req);
+    if (!user || user.suspended) deny();
+    await access.enabled(pool,req);
+    res.json(await userLinkOptions(pool,userLinkOptionsSchema.parse(req.body)));
   });
   app.post(internalMatchPath, async (req,res) => {
     const user = req.auth?.user;

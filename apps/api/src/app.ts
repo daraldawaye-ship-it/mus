@@ -1,3 +1,4 @@
+import { userMarketLinksRoutes } from "./routes-user-market-links.ts";
 import { pharmacyMarketLinkRoutes } from "./routes-pharmacy-market-link.ts";
 import { Pool } from "pg";
 import express, { type ErrorRequestHandler } from "express";
@@ -148,6 +149,7 @@ export async function createApp(options: AppOptions = {}) {
   app.use(
     "/api",
     authRoutes(pool, config.production),
+    userMarketLinksRoutes(pool, marketOptions),
     visitorEntryRoutes(pool, config.production),
     pushRoutes(pool),
     mediaRoutes(pool),
