@@ -21,7 +21,7 @@ type Control = {
   started_at: Date | null; verified_at: Date | null; activated_at: Date | null;
 };
 const tables: InterestTable[] = ["interest_events", "interest_totals", "interest_first_events"];
-const actions = new Set(["status", "prepare", "copy", "activate", "append", "drain", "activity", "report"]);
+const actions = new Set(["status", "prepare", "copy", "activate", "append", "drain", "activity", "report", "history", "daily-status", "daily-backfill"]);
 const unavailable = () => new HttpError(503, "interest_storage_unavailable", "تسجيل التفاعل غير متاح مؤقتًا؛ أعد المحاولة");
 const conflict = (message: string) => new HttpError(409, "interest_migration_conflict", message);
 
@@ -47,7 +47,7 @@ export function createInterestStorage(pool: Pool, options?: MarketGatewayOptions
     if (Buffer.byteLength(body) > 1024 * 1024) throw new HttpError(413, "interest_batch_too_large", "دفعة نقل الأحداث كبيرة؛ قلّل عددها");
     const headers = signMarketRequest(options.secret, "POST", path, user, [], body);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), action === "append" ? 5000 : 15000);
+    const timer = setTimeout(() => controller.abort(), action === "append" ? 5000 : action === "daily-backfill" ? 30000 : 15000);
     inFlight++;
     try {
       const response = await fetch(new URL(path, origin), {

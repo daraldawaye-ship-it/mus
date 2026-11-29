@@ -6,6 +6,7 @@ import { transaction, type Database } from "../db.ts";
 import { handler, parse } from "../http.ts";
 import { HttpError } from "../errors.ts";
 import { operatorActivityDetailLabels } from "../../../../packages/contracts/src/operator-activity.ts";
+import { createInterestDailyService } from "./interest-daily.ts";
 import {
   appendInterestEvents, interestColumns, interestManifest, interestRelation,
   interestTables, type InterestEventInput, type InterestManifest, type InterestTable,
@@ -102,21 +103,42 @@ const activitySchema = z.object({
   employees: z.array(z.object({ companyId: positiveId, employeeId: positiveId }).strict()).max(10000).optional(),
 }).strict();
 const reportSchema = z.object({ days: z.union([z.literal(0), z.literal(7), z.literal(30), z.literal(100)]).default(30) }).strict();
+const historySchema = z.object({
+  from: z.iso.date().refine(value => value >= "1900-01-01" && value <= "9998-12-31"),
+  to: z.iso.date().refine(value => value >= "1900-01-01" && value <= "9998-12-31"),
+  groupBy: z.enum(["day", "month"]).default("day"),
+  actorIds: z.array(positiveId).max(10000).optional(),
+}).strict().refine(q => q.from <= q.to, "تاريخ البداية يجب ألا يكون بعد النهاية")
+  .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 + 1 <= (q.groupBy === "day" ? 366 : 3660),
+    "الفترة اليومية لا تتجاوز 366 يومًا، والشهرية لا تتجاوز 3660 يومًا");
+const dailyBackfillSchema = z.object({
+  batchSize: z.number().int().min(50).max(1000).default(500),
+  maxBatches: z.number().int().min(1).max(16).default(8),
+}).strict();
 const activityLabels = { page_view: "فتح صفحة", click: "نقر", card_open: "فتح كرت", search: "بحث", operator_activity: "نشاط المشغل" };
 const pageSize = 30;
+
+async function summariesReady(db: Database): Promise<boolean> {
+  return (await db.query("SELECT ready FROM analytics.interest_summary_state WHERE singleton")).rows[0]?.ready === true;
+}
+// Both raw and permanent summaries use the same reporting categories. The
+// operator search payload remains untouched in the event log.
+const reportAction = "CASE WHEN t.action='operator_activity' AND t.target_type='operator_search' THEN 'search' ELSE t.action END";
+const reportSearchTerm = "CASE WHEN t.action='operator_activity' AND t.target_type='operator_search' THEN COALESCE(analytics.interest_operator_context(t.label)->>'searchText','') ELSE t.dimension_text END";
 
 /** Mount only after marketVerifier, never on the website's public API router. */
 export function interestStorageRoutes(pool: Pool): Router {
   const router = Router();
+  const daily = createInterestDailyService(pool);
   let nextPruneAt = Date.now() + 60 * 60 * 1000;
   const prune = () => {
     if (Date.now() < nextPruneAt) return;
     nextPruneAt = Date.now() + 60 * 60 * 1000;
     void transaction(pool, async db => {
       if (!(await db.query("SELECT pg_try_advisory_xact_lock(81912026) AS acquired")).rows[0]?.acquired ||
-          (await state(db))?.phase !== "active") return;
+          (await state(db))?.phase !== "active" || !await summariesReady(db)) return;
       await db.query(`DELETE FROM analytics.interest_events WHERE id IN(
-        SELECT id FROM analytics.interest_events WHERE occurred_at<now()-interval '100 days'
+        SELECT id FROM analytics.interest_events WHERE occurred_at<now()-interval '100 days' AND summary_version=1
         ORDER BY occurred_at,id LIMIT 25000)`);
     }).catch(error => console.error("INTEREST_EVENT_RETENTION_ERROR", error instanceof Error ? error.name : "unknown"));
   };
@@ -132,6 +154,15 @@ export function interestStorageRoutes(pool: Pool): Router {
   });
   router.get("/status", handler(async (req, res) => { owner(req); res.json(await status(pool)); }));
   router.post("/status", handler(async (req, res) => { owner(req); parse(z.object({}).strict(), req.body ?? {}); res.json(await status(pool)); }));
+  router.post("/daily-status", handler(async (req, res) => {
+    owner(req); parse(z.object({}).strict(), req.body ?? {});
+    res.set("Cache-Control", "private, no-store").json(await daily.status());
+  }));
+  router.post("/daily-backfill", handler(async (req, res) => {
+    owner(req);
+    const input = parse(dailyBackfillSchema, req.body ?? {});
+    res.set("Cache-Control", "private, no-store").json(await daily.backfill(input));
+  }));
   router.post("/prepare", handler(async (req, res) => {
     owner(req);
     const { runId } = parse(runSchema, req.body);
@@ -227,7 +258,7 @@ export function interestStorageRoutes(pool: Pool): Router {
     owner(req);
     const input = parse(activitySchema, req.body), q = input.query;
     const rows = (await pool.query(`WITH evidence AS (
-      SELECT e.*,CASE WHEN action='operator_activity' THEN label::jsonb ELSE NULL END AS context
+      SELECT e.*,CASE WHEN action='operator_activity' THEN analytics.interest_operator_context(label) ELSE NULL END AS context
       FROM analytics.interest_events e
       WHERE ($1::date IS NULL OR occurred_at>=($1::timestamp AT TIME ZONE 'Asia/Aden'))
         AND ($2::date IS NULL OR occurred_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Aden'))
@@ -262,30 +293,81 @@ export function interestStorageRoutes(pool: Pool): Router {
     res.set("Cache-Control", "private, no-store").json({ items,
       nextCursor: rows.length > pageSize && last ? { at: last.occurredAt, id: last.id } : null });
   }));
+  router.post("/history", handler(async (req, res) => {
+    owner(req);
+    const input = parse(historySchema, req.body);
+    const result = await transaction(pool, async db => {
+      // All sections describe one snapshot even while fresh events are arriving.
+      await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      if (!await summariesReady(db))
+        throw new HttpError(503, "interest_summary_pending", "جارٍ تجهيز الملخصات التاريخية؛ أعد المحاولة بعد قليل.");
+      const args = [input.from, input.to, input.actorIds?.map(id => `u:${id}`) ?? null];
+      // Resolve and restrict identities before aggregation, including distinct
+      // visitors across the entire requested interval (never summed daily counts).
+      const selected = `WITH selected AS (
+        SELECT t.activity_day,t.subject_key,${reportAction} AS action,t.total
+        FROM analytics.interest_daily t
+        WHERE t.activity_day BETWEEN $1::date AND $2::date
+          AND ($3::text[] IS NULL OR t.subject_key=ANY($3::text[]))
+      )`;
+      const aggregate = (await db.query(`${selected}
+        SELECT COALESCE(SUM(total),0)::text AS total,COUNT(DISTINCT subject_key)::integer AS visitors
+        FROM selected`, args)).rows[0];
+      const period = input.groupBy === "month" ? "to_char(activity_day,'YYYY-MM')" : "to_char(activity_day,'YYYY-MM-DD')";
+      const periods = (await db.query(`${selected}
+        SELECT ${period} AS period,SUM(total)::text AS total,COUNT(DISTINCT subject_key)::integer AS visitors
+        FROM selected GROUP BY ${period} ORDER BY period`, args)).rows;
+      const actions = (await db.query(`${selected}
+        SELECT action,SUM(total)::text AS total,COUNT(DISTINCT subject_key)::integer AS visitors
+        FROM selected GROUP BY action ORDER BY SUM(total) DESC,action`, args)).rows;
+      const users = (await db.query(`${selected}
+        SELECT subject_key,
+          CASE WHEN subject_key~'^u:[1-9][0-9]*$' THEN substring(subject_key FROM 3)::integer END AS "actorId",
+          SUM(total)::text AS total
+        FROM selected GROUP BY subject_key ORDER BY SUM(total) DESC,subject_key LIMIT 80`, args)).rows;
+      const coverage = (await db.query(`SELECT to_char(min(activity_day),'YYYY-MM-DD') AS "earliestDay"
+        FROM analytics.interest_daily`)).rows[0];
+      return {
+        from: input.from, to: input.to, groupBy: input.groupBy, timeZone: "Asia/Aden",
+        coverage: { earliestDay: coverage?.earliestDay ?? null, backfillComplete: true },
+        total: aggregate.total, visitors: aggregate.visitors, periods, actions, users,
+      };
+    });
+    res.set("Cache-Control", "private, no-store").json(result);
+  }));
   router.post("/report", handler(async (req, res) => {
     owner(req);
     const { days } = parse(reportSchema, req.body);
-    const source = days === 0 ? "analytics.interest_totals" : "analytics.interest_events";
-    const measure = days === 0 ? "SUM(t.total)" : "COUNT(*)";
-    const period = days === 0 ? "" : "AND t.occurred_at>=now()-($1::integer*interval '1 day')";
+    const summaryReady = await summariesReady(pool);
+    const columns = "subject_key,action,target_type,target_id,dimension_text,label";
+    // General lifetime totals predate retention and must never be rebuilt from
+    // the shorter raw log. While backfill runs, use only raw operator events so
+    // the partially filled operator totals cannot inflate or omit interactions.
+    const source = days === 0
+      ? `SELECT ${columns},total FROM analytics.interest_totals${summaryReady ? "" : " WHERE action<>'operator_activity'"}
+          ${summaryReady ? "" : `UNION ALL SELECT ${columns},1::bigint AS total FROM analytics.interest_events WHERE action='operator_activity'`}`
+      : `SELECT ${columns},1::bigint AS total FROM analytics.interest_events
+          WHERE occurred_at>=now()-($1::integer*interval '1 day')`;
+    const selected = `WITH selected AS (SELECT t.subject_key,${reportAction} AS action,
+      t.target_type,t.target_id,t.label,${reportSearchTerm} AS search_term,t.total FROM (${source}) t)`;
     const args = days === 0 ? [] : [days];
     // Keep the market pool available to card reads: use at most one connection
     // for this owner report rather than seven parallel aggregate scans.
-    const actions = (await pool.query(`SELECT t.action,${measure}::text AS total,
-      COUNT(DISTINCT t.subject_key)::integer AS visitors FROM ${source} t
-      WHERE t.action<>'operator_activity' ${period} GROUP BY t.action ORDER BY ${measure} DESC`, args)).rows;
-    const users = (await pool.query(`SELECT t.subject_key,
+    const actions = (await pool.query(`${selected} SELECT t.action,SUM(t.total)::text AS total,
+      COUNT(DISTINCT t.subject_key)::integer AS visitors FROM selected t
+      GROUP BY t.action ORDER BY SUM(t.total) DESC,t.action`, args)).rows;
+    const users = (await pool.query(`${selected} SELECT t.subject_key,
       CASE WHEN t.subject_key~'^u:[1-9][0-9]*$' THEN substring(t.subject_key FROM 3)::integer END AS "actorId",
-      ${measure}::text AS total FROM ${source} t WHERE true ${period}
-      GROUP BY t.subject_key ORDER BY ${measure} DESC LIMIT 80`, args)).rows;
-    const cards = (await pool.query(`SELECT t.target_type,t.target_id,MAX(t.label) AS label,
-      ${measure}::text AS total,COUNT(DISTINCT t.subject_key)::integer AS visitors
-      FROM ${source} t WHERE t.action='card_open' ${period}
-      GROUP BY t.target_type,t.target_id ORDER BY ${measure} DESC LIMIT 80`, args)).rows;
-    const searches = (await pool.query(`SELECT t.dimension_text AS term,${measure}::text AS total,
-      COUNT(DISTINCT t.subject_key)::integer AS visitors FROM ${source} t
-      WHERE t.action='search' AND t.dimension_text<>'' ${period}
-      GROUP BY t.dimension_text ORDER BY ${measure} DESC LIMIT 80`, args)).rows;
+      SUM(t.total)::text AS total FROM selected t
+      GROUP BY t.subject_key ORDER BY SUM(t.total) DESC,t.subject_key LIMIT 80`, args)).rows;
+    const cards = (await pool.query(`${selected} SELECT t.target_type,t.target_id,MAX(t.label) AS label,
+      SUM(t.total)::text AS total,COUNT(DISTINCT t.subject_key)::integer AS visitors
+      FROM selected t WHERE t.action='card_open'
+      GROUP BY t.target_type,t.target_id ORDER BY SUM(t.total) DESC,t.target_type,t.target_id LIMIT 80`, args)).rows;
+    const searches = (await pool.query(`${selected} SELECT t.search_term AS term,SUM(t.total)::text AS total,
+      COUNT(DISTINCT t.subject_key)::integer AS visitors FROM selected t
+      WHERE t.action='search' AND t.search_term<>''
+      GROUP BY t.search_term ORDER BY SUM(t.total) DESC,t.search_term LIMIT 80`, args)).rows;
     const recent = (await pool.query(`SELECT
       to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS occurred_at,
       e.action,e.target_type,e.target_id,e.pathname,e.label,e.dimension_text,e.subject_key,e.actor_id AS "actorId"
@@ -295,13 +377,14 @@ export function interestStorageRoutes(pool: Pool): Router {
     const operatorActivity = (await pool.query(`SELECT
       to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "occurredAt",
       e.target_type AS surface,e.dimension_text AS "actionKey",e.pathname AS "pageKey",e.actor_id AS "actorId",
-      NULLIF(e.target_id,0) AS "companyId",(e.label::jsonb->>'employeeId')::integer AS "employeeId",
-      e.label::jsonb->>'detailKey' AS "detailKey",e.label::jsonb->>'searchText' AS "searchText"
+      NULLIF(e.target_id,0) AS "companyId",(analytics.interest_operator_context(e.label)->>'employeeId')::integer AS "employeeId",
+      analytics.interest_operator_context(e.label)->>'detailKey' AS "detailKey",
+      analytics.interest_operator_context(e.label)->>'searchText' AS "searchText"
       FROM analytics.interest_events e WHERE e.action='operator_activity'
         AND e.occurred_at>=now()-($1::integer*interval '1 day')
       ORDER BY e.occurred_at DESC,e.id DESC LIMIT 100`, [days || 100])).rows;
     res.set("Cache-Control", "private, no-store").json({ days, actions, users, cards, searches, recent,
-      operatorActivity, firstEventsRetained: Number(firstCount), retentionDays: 100 });
+      operatorActivity, firstEventsRetained: Number(firstCount), retentionDays: 100, summaryReady });
   }));
   return router;
 }

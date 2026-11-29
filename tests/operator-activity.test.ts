@@ -30,8 +30,8 @@ test("server gates tagged events by real authenticated actor and current company
   assert.match(route,/e\.company_id=c\.id AND e\.user_id=u\.id AND e\.active/);
   assert.match(route,/WHERE c\.id=\$1 AND \(u\.owner OR e\.id IS NOT NULL\)/);
   assert.match(route,/ownerOnly\(user\)/);
-  // Raw-only storage is verified by the shared-store integration tests now
-  // that the main route normalizes and forwards instead of writing inline.
+  // The main route normalizes and forwards. Permanent operator summaries and
+  // retention safety are exercised by the actual PostgreSQL daily tests.
   assert.match(route,/WHERE occurred_at < now\(\) - interval '100 days'/);
   assert.doesNotMatch(route,/DELETE FROM (?!interest_events)/);
 });

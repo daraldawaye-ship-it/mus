@@ -2,13 +2,18 @@ import { Router } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { actor, handler, parse } from "./http.ts";
-import { deny } from "./errors.ts";
+import { deny, HttpError } from "./errors.ts";
 import { currentActor, ownerOnly } from "./policies/access.ts";
 import type { InterestStorageCoordinator } from "./services/interest-storage.ts";
 
 export const interestMigrationSchema = z.object({
   action:z.enum(["start","step","cutover","drain"]),
   runId:z.string().uuid(),
+  batchSize:z.number().int().min(50).max(1000).default(500),
+  maxBatches:z.number().int().min(1).max(16).default(8),
+}).strict();
+
+export const interestDailyBackfillSchema = z.object({
   batchSize:z.number().int().min(50).max(1000).default(500),
   maxBatches:z.number().int().min(1).max(16).default(8),
 }).strict();
@@ -34,6 +39,16 @@ export function interestStorageRoutes(pool: Pool, storage: InterestStorageCoordi
       : input.action === "cutover" ? await storage.cutover(input.runId,user)
       : await storage.drain(input.runId,user,input.maxBatches);
     res.set("Cache-Control","private, no-store").json(result);
+  }));
+  router.get("/interest-events/storage/daily-status",handler(async(req,res)=>{
+    const user = await owner(req);
+    res.set("Cache-Control","private, no-store").json(await storage.request("daily-status",{},user));
+  }));
+  router.post("/interest-events/storage/daily-backfill",handler(async(req,res)=>{
+    const user = await owner(req), input = parse(interestDailyBackfillSchema,req.body);
+    if (await storage.mode() !== "market")
+      throw new HttpError(409,"interest_daily_not_active","يجب إكمال نقل التفاعل إلى السوق قبل تلخيص التاريخ");
+    res.set("Cache-Control","private, no-store").json(await storage.request("daily-backfill",input,user));
   }));
   return router;
 }

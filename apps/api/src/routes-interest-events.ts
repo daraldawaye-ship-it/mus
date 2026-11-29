@@ -89,6 +89,15 @@ const activityQuerySchema=z.object({
 }).strict().refine(q=>!q.from||!q.to||q.from<=q.to,"تاريخ البداية يجب ألا يكون بعد النهاية")
   .refine(q=>Boolean(q.cursorAt)===Boolean(q.cursorId),"مؤشر الصفحة غير مكتمل");
 
+const historyQuerySchema=z.object({
+  from:z.iso.date().refine(s=>s>="1900-01-01"&&s<="9998-12-31"),
+  to:z.iso.date().refine(s=>s>="1900-01-01"&&s<="9998-12-31"),
+  groupBy:z.enum(["day","month"]).default("day"),
+  user:z.string().trim().max(100).default(""),
+}).strict().refine(q=>q.from<=q.to,"تاريخ البداية يجب ألا يكون بعد النهاية")
+  .refine(q=>(Date.parse(q.to)-Date.parse(q.from))/86400000+1<=(q.groupBy==="day"?366:3660),
+    "الفترة اليومية لا تتجاوز 366 يومًا، والشهرية لا تتجاوز 3660 يومًا");
+
 const activityLabels={
   page_view:"فتح صفحة",click:"نقر",card_open:"فتح كرت",search:"بحث",
   operator_activity:"نشاط المشغل",
@@ -177,7 +186,7 @@ async function identityNames(pool: Pool, rows: IdentityRow[]) {
 }
 
 /** Name filtering must happen before the remote cursor/limit is applied. */
-async function identityFilters(pool: Pool, query: z.infer<typeof activityQuerySchema>) {
+async function identityFilters(pool: Pool, query: { user: string; employee?: string }) {
   const limit = 10000;
   const [users, employees] = await Promise.all([
     query.user ? pool.query<{ id: number }>(`
@@ -303,6 +312,25 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
     const last=items.at(-1);
     res.set("Cache-Control","private, no-store").json({
       items,nextCursor:rows.length>activityPageSize&&last?{at:last.occurredAt,id:last.id}:null,
+    });
+  }));
+
+  router.get("/interest-events/history",handler(async(req,res)=>{
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined || req.auth?.visitorOnly)deny();
+    const user=await currentActor(pool,actor(req),false);
+    ownerOnly(user);
+    if(user.suspended)deny();
+    const q=parse(historyQuerySchema,req.query);
+    if(!storage || await storage.mode()!=="market")
+      throw new HttpError(503,"interest_summary_pending","الملخصات التاريخية قيد التجهيز؛ أعد المحاولة بعد قليل.");
+    const {actorIds}=await identityFilters(pool,q);
+    const result=await storage.request<{users:IdentityRow[];[key:string]:unknown}>("history",{
+      from:q.from,to:q.to,groupBy:q.groupBy,...(actorIds===undefined?{}:{actorIds}),
+    },user);
+    const names=await identityNames(pool,result.users);
+    res.set("Cache-Control","private, no-store").json({...result,
+      users:result.users.map(row=>({...row,name:names.actorName(row)??
+        (row.subject_key?.startsWith("v:")?"زائر غير مسجل":"مستخدم")})),
     });
   }));
 

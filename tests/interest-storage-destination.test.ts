@@ -6,8 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Pool } from "pg";
 import type { User } from "../packages/contracts/src/index.ts";
 import { transaction } from "../apps/api/src/db.ts";
-import { createMarketApp } from "../apps/api/src/market/app.ts";
-import { signMarketRequest } from "../apps/api/src/market/transport.ts";
+import { interestTestPool, interestTestRemote } from "./helpers/interest-test-runtime.ts";
 import { appendInterestEvents, interestManifest, interestTables, readInterestRows,
   type InterestEventInput } from "../apps/api/src/services/interest-store.ts";
 
@@ -15,46 +14,22 @@ const secret = "interest-storage-tests-private-secret-32-bytes";
 const owner: User = { id: 1, name: "Owner", displayName: "Owner", email: "", phone: "", image: "",
   kind: "admin", owner: true, archived: false, suspended: false, editor: false, monitor: false, createdAt: "" };
 const member: User = { ...owner, id: 2, owner: false, kind: "member" };
-function adapter(db: PGlite): Pool {
-  let tail = Promise.resolve();
-  const acquire = async () => {
-    const previous = tail; let release!: () => void;
-    tail = new Promise<void>(resolve => { release = resolve; });
-    await previous; return release;
-  };
-  const query = async (sql: string, args?: unknown[]) => {
-    const result = await db.query(sql, args);
-    return { rows: result.rows, rowCount: result.affectedRows || result.rows.length };
-  };
-  return {
-    async query(sql: string, args?: unknown[]) { const release = await acquire(); try { return await query(sql, args); } finally { release(); } },
-    async connect() { const release = await acquire(); return { query, release }; },
-  } as unknown as Pool;
-}
+const adapter = interestTestPool;
 function event(changes: Partial<InterestEventInput> = {}): InterestEventInput {
   return { event_uuid: randomUUID(), subject_key: "u:2", actor_id: 2, visitor_id: null,
     action: "card_open", target_type: "medicine", target_id: 7,
     dimension_text: "", label: "دواء", pathname: "/medicine-market", occurred_at: "2099-04-10T10:00:00.123456Z", ...changes };
 }
 async function server(pool: Pool) {
-  const app = createMarketApp(pool, secret), listener = app.listen(0, "127.0.0.1");
-  await new Promise<void>(resolve => listener.once("listening", resolve));
-  const address = listener.address(); assert(address && typeof address !== "string");
-  const origin = `http://127.0.0.1:${address.port}`;
-  return {
-    async call(action: string, body: unknown = {}, user: User | null = owner, signed = true) {
-      const path = "/api/internal/interest-storage/" + action, text = JSON.stringify(body);
-      const response = await fetch(origin + path, { method: "POST",
-        headers: { "content-type": "application/json", ...(signed ? signMarketRequest(secret, "POST", path, user, [], text) : {}) }, body: text });
-      return { status: response.status, data: await response.json() as any };
-    },
-    async close() { listener.closeAllConnections(); await new Promise<void>(resolve => listener.close(() => resolve())); },
-  };
+  return interestTestRemote(pool, secret, owner);
 }
 
 test("interest append is atomic, UUID-idempotent and preserves event-time first/last across delayed queues", async t => {
   const db = new PGlite(); t.after(() => db.close());
   await db.exec(await readFile("apps/api/market-migrations/20261129_interest_storage.sql", "utf8"));
+  await db.exec(`INSERT INTO analytics.interest_storage_state(singleton,run_id,phase)
+    VALUES(TRUE,'11111111-1111-4111-8111-111111111111','active')`);
+  await db.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
   const pool = adapter(db), latest = event({ label: "الأحدث" });
   const earlier = event({ label: "الأقدم", occurred_at: "2099-04-01T01:02:03.654321Z" });
   assert.equal(await transaction(pool, conn => appendInterestEvents(conn, [latest, latest], "analytics")), 1);
@@ -70,7 +45,8 @@ test("interest append is atomic, UUID-idempotent and preserves event-time first/
   const operator = event({ action: "operator_activity", target_type: "operator_search", target_id: 2,
     label: JSON.stringify({ employeeId: 9, searchText: "صنف", detailKey: null }), pathname: "company.items" });
   await transaction(pool, conn => appendInterestEvents(conn, [operator], "analytics"));
-  assert.equal((await interestManifest(pool, "analytics")).interest_totals.count, "1");
+  assert.equal((await interestManifest(pool, "analytics")).interest_totals.count, "2");
+  assert.equal((await pool.query("SELECT total::text FROM analytics.interest_totals WHERE action='operator_activity'")).rows[0].total, "1");
   assert.equal((await interestManifest(pool, "analytics")).interest_events.count, "3");
   await assert.rejects(readInterestRows(pool, "analytics;DROP SCHEMA public", "interest_events", 0, 10));
 });
@@ -80,6 +56,7 @@ test("private copy verifies every value, is resumable and protects immutable sou
   t.after(async () => { await source.close(); await target.close(); });
   await source.exec(await readFile("apps/api/migrations/20261114_interest_events.sql", "utf8"));
   await target.exec(await readFile("apps/api/market-migrations/20261129_interest_storage.sql", "utf8"));
+  await target.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
   const primary = adapter(source), market = adapter(target);
   const original = event();
   await transaction(primary, db => appendInterestEvents(db, [original], "public"));
@@ -130,6 +107,7 @@ test("private copy verifies every value, is resumable and protects immutable sou
 test("activity applies resolved-name filters before numeric cursor pagination without requiring company tables", async t => {
   const db = new PGlite(); t.after(() => db.close());
   await db.exec(await readFile("apps/api/market-migrations/20261129_interest_storage.sql", "utf8"));
+  await db.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
   const pool = adapter(db), remote = await server(pool); t.after(remote.close);
   const runId = randomUUID(), empty = await interestManifest(pool, "analytics");
   assert.equal((await remote.call("prepare", { runId })).status, 200);

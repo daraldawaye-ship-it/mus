@@ -31,7 +31,7 @@ function isolatedPool(db: PGlite): Pool {
   };
   const query = async (sql: string, values?: unknown[]) => {
     const result = await db.query(sql, values);
-    return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+    return { rows: result.rows, rowCount: result.affectedRows || result.rows.length };
   };
   const pooledQuery = async (sql: string, values?: unknown[]) => {
     const release = await acquire();
@@ -98,6 +98,7 @@ async function destinationBridge(t: TestContext) {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(await sqlFile("apps/api/market-migrations/20261129_interest_storage.sql"));
+  await db.exec(await sqlFile("apps/api/market-migrations/20261129_zz_interest_daily.sql"));
   const pool = isolatedPool(db), router = interestStorageRoutes(pool), verify = marketVerifier(secret);
   const faults: { before?: string; after?: string } = {};
   const requests: string[] = [];
@@ -284,12 +285,14 @@ test("cutover preserves an exact baseline and drains durable pending events once
   const totals = (await remote.pool.query(`SELECT total::text,
     to_char(first_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS first,
     to_char(last_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last
-    FROM analytics.interest_totals`)).rows;
+    FROM analytics.interest_totals WHERE action<>'operator_activity'`)).rows;
   assert.deepEqual(totals, [{ total: "9007199254740995", first: "2020-01-02T03:04:05.987654Z", last: "2026-11-29T10:02:00.654321Z" }],
-    "only two new regular events affect the preserved lifetime total; operator activity stays raw-only");
+    "only two new regular events affect the preserved general lifetime total");
+  assert.equal((await remote.pool.query("SELECT total::text FROM analytics.interest_totals WHERE action='operator_activity'")).rows[0].total,"1",
+    "the live daily trigger preserves a separate permanent operator total");
   const first = (await remote.pool.query(`SELECT event_uuid,label,
     to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
-    FROM analytics.interest_first_events`)).rows;
+    FROM analytics.interest_first_events WHERE action<>'operator_activity'`)).rows;
   assert.deepEqual(first, [{ event_uuid: "00000000-0000-4000-8000-000000000099", label: "أول حدث محفوظ", at: "2020-01-02T03:04:05.987654Z" }]);
 
   const repeatedDrain = await restarted.drain(runId, owner);

@@ -17,7 +17,7 @@ import { centralPermissionAssignmentSchema } from "../routes-central-access.ts";
 import type { User } from "../../../../packages/contracts/src/index.ts";
 import {ownerSqlMcpPreviewSchema,ownerSqlMcpExecuteSchema} from "./owner-sql-mcp.ts";
 import {productLinkBatchSchema} from "../market/product-market-link.ts";
-import {interestMigrationSchema} from "../routes-interest-storage.ts";
+import {interestMigrationSchema,interestDailyBackfillSchema} from "../routes-interest-storage.ts";
 
 import { aiTaskInput, aiTaskArchiveInput, aiTaskCompanyScheduleInput, aiTaskCadenceInput } from "../routes-ai-tasks.ts";
 
@@ -33,6 +33,22 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
   "POST /interest-events/storage/migrate": {
     source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
     bodyContract:"interestMigrationSchema",bodySchema:z.toJSONSchema(interestMigrationSchema,{io:"input"}),
+  },
+  "GET /interest-events/storage/daily-status": {
+    source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
+  },
+  "POST /interest-events/storage/daily-backfill": {
+    source:"routes-interest-storage.ts",queryFields:[],pathParams:[],
+    bodyContract:"interestDailyBackfillSchema",bodySchema:z.toJSONSchema(interestDailyBackfillSchema,{io:"input"}),
+  },
+  "GET /interest-events/history": {
+    source:"routes-interest-events.ts",queryFields:["from","to","groupBy","user"],pathParams:[],
+  },
+  "GET /interest-events/report": {
+    source:"routes-interest-events.ts",queryFields:["days"],pathParams:[],
+  },
+  "GET /interest-events/activity": {
+    source:"routes-interest-events.ts",queryFields:["employee","user","event","from","to","cursorAt","cursorId"],pathParams:[],
   },
   ["POST "+pharmacyMarketLinkPath]: {
     source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId"],
