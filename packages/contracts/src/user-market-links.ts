@@ -1,11 +1,11 @@
-export const userMarketLinkSlots = ["pharmacy", "company", "wholesaler", "college"] as const;
+export const userMarketLinkSlots = ["pharmacy", "company", "agent", "wholesaler", "college"] as const;
 export type UserMarketLinkSlot = typeof userMarketLinkSlots[number];
 
 export const userMarketLinkLabels: Record<UserMarketLinkSlot, string> = {
-  pharmacy: "صيدلية", company: "شركة", wholesaler: "محل جملة", college: "جامعة",
+  pharmacy: "صيدلية", company: "شركة", agent: "وكيل", wholesaler: "محل جملة", college: "جامعة",
 };
 export const userMarketLinkKinds = {
-  pharmacy: ["pharmacy"], company: ["agent", "manufacturer"],
+  pharmacy: ["pharmacy"], company: ["manufacturer"], agent: ["agent"],
   wholesaler: ["wholesaler"], college: ["college"],
 } as const;
 

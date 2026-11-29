@@ -65,11 +65,18 @@ test("self and public admins can save verified private links through the separat
   assert.deepEqual((await options.json()).items.map((item:{id:number})=>item.id),[11]);
   for (const pharmacy of [12,16,17,99])
     assert.equal((await request(1,self,{revision:0,changes:{pharmacy}})).status,400);
-  const saved=await request(1,self,{revision:0,changes:{pharmacy:11,company:12,wholesaler:13,college:14}});
+  for (const [slot,expected] of [["agent",[12]],["company",[15]]] as const) {
+    const result=await request(1,self+"/options?slot="+slot);
+    assert.equal(result.status,200,await result.clone().text());
+    assert.deepEqual((await result.json()).items.map((item:{id:number})=>item.id),expected);
+  }
+  assert.equal((await request(1,self,{revision:0,changes:{company:12}})).status,400);
+  assert.equal((await request(1,self,{revision:0,changes:{agent:15}})).status,400);
+  const saved=await request(1,self,{revision:0,changes:{pharmacy:11,company:15,agent:12,wholesaler:13,college:14}});
   assert.equal(saved.status,200,await saved.clone().text());
   const first=await saved.json();
   assert.equal(first.revision,1);
-  assert.deepEqual(Object.values(first.links).map(option=>(option as {id:number}).id).sort(),[11,12,13,14]);
+  assert.deepEqual(Object.values(first.links).map(option=>(option as {id:number}).id).sort(),[11,12,13,14,15]);
   const fromAdmin=await request(3,admin);
   assert.equal(fromAdmin.status,200,await fromAdmin.clone().text());
   assert.deepEqual(await fromAdmin.json(),first);
@@ -78,6 +85,7 @@ test("self and public admins can save verified private links through the separat
   assert.equal(adminSaved.status,200,await adminSaved.clone().text());
   const second=await adminSaved.json();
   assert.equal(second.links.company.id,15);
+  assert.equal(second.links.agent.id,12);
   assert.equal(second.links.pharmacy,null);
   assert.equal(second.links.college.id,14);
   assert.deepEqual(await (await request(1,self)).json(),second);
@@ -85,4 +93,17 @@ test("self and public admins can save verified private links through the separat
   assert.deepEqual((await core.query("SELECT actor_id FROM audit_events WHERE action='user.market-links' ORDER BY id")).rows,[{actor_id:1},{actor_id:3}]);
   assert.deepEqual((await core.query("SELECT kind,owner FROM users WHERE id=1")).rows,[{kind:"member",owner:false}]);
   assert.equal((await core.query("SELECT * FROM employees")).rows.length,0);
+  await core.query("INSERT INTO user_market_links(user_id,links,revision) VALUES(2,$1,1)",
+    [JSON.stringify({company:{id:12,kind:"agent",name:"شركة الاختبار"}})]);
+  const legacy=await (await request(2,self)).json();
+  assert.equal(legacy.links.company,null);
+  assert.equal(legacy.links.agent.id,12);
+  const savedLegacy=await request(2,self,{revision:1,changes:{company:15}});
+  assert.equal(savedLegacy.status,200,await savedLegacy.clone().text());
+  const legacyResult=await savedLegacy.json();
+  assert.equal(legacyResult.links.company.id,15);
+  assert.equal(legacyResult.links.agent.id,12);
+  const removed=await request(2,self,{revision:2,changes:{agent:null}});
+  assert.equal(removed.status,200,await removed.clone().text());
+  assert.equal((await removed.json()).links.agent,null);
 });

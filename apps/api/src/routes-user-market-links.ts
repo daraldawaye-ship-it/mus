@@ -17,7 +17,7 @@ const patchSchema = z.object({
   revision: z.number().int().min(0).max(2147483646),
   changes: z.partialRecord(z.enum(userMarketLinkSlots),marketLinkCardId.nullable()),
 }).strict();
-const empty = (): UserMarketLinks => ({pharmacy:null, company:null, wholesaler:null, college:null});
+const empty = (): UserMarketLinks => ({pharmacy:null, company:null, agent:null, wholesaler:null, college:null});
 const conflict = () => new HttpError(409,"conflict","تغيّر الربط. أعد تحميل الخانات قبل الحفظ.");
 
 export function userMarketLinksRoutes(pool: Pool, market?: MarketGatewayOptions) {
@@ -59,7 +59,14 @@ export function userMarketLinksRoutes(pool: Pool, market?: MarketGatewayOptions)
   }
   async function read(db: Database, userId: number): Promise<UserMarketLinksSnapshot> {
     const {rows} = await db.query("SELECT links,revision FROM user_market_links WHERE user_id=$1",[userId]);
-    return {links:{...empty(),...rows[0]?.links},revision:rows[0]?.revision??0};
+    const links: UserMarketLinks = {...empty(),...rows[0]?.links};
+    // The first version stored agent cards in the company slot. Project them
+    // into the new slot on read and retain them on the next ordinary save.
+    if (!links.agent && links.company?.kind === "agent") {
+      links.agent = links.company;
+      links.company = null;
+    }
+    return {links,revision:rows[0]?.revision??0};
   }
   router.get(bases,handler(async(req,res)=>{
     const {userId} = await authorize(pool,req);
