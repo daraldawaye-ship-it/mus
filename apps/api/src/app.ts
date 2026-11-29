@@ -129,6 +129,7 @@ export async function createApp(options: AppOptions = {}) {
     res.json(result);
   }));
   mcpBusiness.use(pharmacyMarketLinkRoutes(pool, marketOptions));
+  mcpBusiness.use(ownerAdministrativeNotesRoutes(pool, ["items"]));
   mcpBusiness.use(business);
   app.use(chatgptMcpRoutes(pool, config.appOrigin, mcpBusiness, marketOptions));
   // Only the authenticated explanation attachment upload needs larger JSON bodies.

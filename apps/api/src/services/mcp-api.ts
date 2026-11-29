@@ -1,4 +1,5 @@
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
+import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
 import { ownerPharmacyBatchSchema } from "../routes-medicine-market.ts";
 import { stagingImageAssetsOperation, stagingImageAssetsSchema } from "../market-staging-image-assets.ts";
 import { marketImageLabelBatchSchema } from "../market-image-labels.ts";
@@ -29,6 +30,16 @@ import {
 // Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  ["GET " + itemAdministrativeNotesPath]: {
+    source: "routes-owner-administrative-notes.ts", pathParams: ["companyId", "id"], queryFields: [],
+    description: "قراءة الملاحظات الإدارية لكرت صنف حسب صلاحية العرض في مركز الصلاحيات.",
+  },
+  ["PATCH " + itemAdministrativeNotesPath]: {
+    source: "routes-owner-administrative-notes.ts", pathParams: ["companyId", "id"], queryFields: [],
+    description: "حفظ الملاحظات الإدارية لكرت صنف حسب صلاحية التعديل وبعد مقارنة النص السابق.",
+    bodyContract: "administrativeNotesSchema",
+    bodySchema: z.toJSONSchema(administrativeNotesSchema, { io: "input" }),
+  },
   "GET /audit": {
     source:"routes-public.ts", queryFields:auditQueryFields, pathParams:[],
   },

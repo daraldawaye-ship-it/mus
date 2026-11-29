@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import type {
+  CompanyContext,
   Permission,
   User,
 } from "../../../../packages/contracts/src/index.ts";
@@ -29,15 +30,15 @@ export async function readMaster(
 export async function mutateMaster<T>(
   pool: Pool,
   req: Request,
-  permission: Permission,
-  action: (client: PoolClient, user: User, companyId: number) => Promise<T>,
+  permission: Permission | undefined,
+  action: (client: PoolClient, user: User, companyId: number, context: CompanyContext) => Promise<T>,
 ): Promise<T> {
   const companyId = id(req.params.companyId);
   return transaction(pool, async (client) => {
     const user = await currentActor(client, actor(req));
-    await companyAccess(client, user, companyId, permission, true);
+    const context = await companyAccess(client, user, companyId, permission, true);
     await assertRequestPagesEnabled(client, req, true);
-    return action(client, user, companyId);
+    return action(client, user, companyId, context);
   });
 }
 export async function masterRow(

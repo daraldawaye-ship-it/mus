@@ -8,6 +8,7 @@ export type CentralResource = {
   /** Published definition only: individual controls need server-side integration before enforcement. */
   integrated:boolean;
 };
+export const itemAdministrativeNotesResourceKey = "field:items.administrative-notes";
 const fields: readonly [string,string,string][] = [
   ["employees.name","الموظفون","اسم الموظف"],
   ["employees.phone","الموظفون","هاتف الموظف"],
@@ -113,6 +114,14 @@ export const centralResources:readonly CentralResource[]=[
     key:`control:${c.key}`,name:c.label,section:`الكنترول / ${c.category}`,
     kind:"control" as const,description:c.description??"",integrated:false,
   })),
+  {
+    key: itemAdministrativeNotesResourceKey,
+    name: "الملاحظات الإدارية للصنف",
+    section: "كرت الصنف",
+    kind: "field",
+    description: "منح عرض هذه الملاحظات وتعديلها حسب صفات الموظفين في الشركة.",
+    integrated: true,
+  },
   ...fields.map(([key,section,name])=>({
     key:`field:${key}`,name,section,kind:"field" as const,description:"",
     integrated:false,

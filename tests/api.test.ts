@@ -3628,7 +3628,7 @@ test("ChatGPT site access uses fresh consent, domain permissions, employee accou
   assert(all.result.structuredContent.operations.length>130);
   assert(!all.result.structuredContent.operations.some((o:any)=>/password|\/auth\//.test(o.operation)));
   const pathParams={companyId:pharmacy.id};
-  const created=await rpc(access,"tijara_api_write",{operation:"POST /companies/:companyId/employees",pathParams,body:{userId:target.user.id,name:"Rawan",phone:"777888010",role:"employee",active:true,permissions:[],createSalesCashbox:true}});
+  const created=await rpc(access,"tijara_api_write",{operation:"POST /companies/:companyId/employees",pathParams,body:{userId:target.user.id,name:"Rawan",phone:"777888010",role:"employee",positions:["sales"],active:true,permissions:[],createSalesCashbox:true}});
   assert.equal(created.result.structuredContent.status,201,JSON.stringify(created));
   const emp=created.result.structuredContent.data.employee;
   // An ordinary member authorizes site-only scopes independently.
@@ -3650,6 +3650,70 @@ test("ChatGPT site access uses fresh consent, domain permissions, employee accou
     operation:"POST /companies",body:{name:"Unauthorized company",phone:"1234567",address:"Unpermitted"}
   });
   assert.equal(blockedStaff.result.structuredContent.status,403,JSON.stringify(blockedStaff));
+
+  const pharmacyPath = `/companies/${pharmacy.id}`;
+  const notesPath = "/companies/:companyId/items/:id/administrative-notes";
+  const notesCatalog = (await rpc(access, "tijara_api_catalog", { filter: "administrative-notes" })).result.structuredContent.operations;
+  assert.deepEqual(notesCatalog.map((entry: { operation: string }) => entry.operation), [`GET ${notesPath}`, `PATCH ${notesPath}`]);
+  const notesContract = (await rpc(access, "tijara_api_catalog", { operation: `PATCH ${notesPath}` })).result.structuredContent.operations[0];
+  assert.deepEqual(notesContract.pathParams, ["companyId", "id"]);
+  assert.deepEqual(notesContract.bodySchema.required, ["notes", "expected"]);
+  assert.equal(notesContract.bodySchema.additionalProperties, false);
+  const currencies = await platform.client.ok<Page<{ id: number; code: string }>>("GET", pharmacyPath + "/currencies");
+  const currencyId = currencies.items.find(currency => currency.code === "YER")!.id;
+  const { item } = await platform.client.ok<{ item: Item }>("POST", pharmacyPath + "/items", {
+    name: "Private notes example", currencyId, idempotencyKey: randomUUID(),
+  }, 201);
+  const itemPath = { ...pathParams, id: item.id };
+  const readNotes = async (token: string, companyId = pharmacy.id) =>
+    (await rpc(token, "tijara_api_read", { operation: `GET ${notesPath}`, pathParams: { companyId, id: item.id } })).result.structuredContent;
+  const writeNotes = async (token: string, notes: string, expected: string) =>
+    rpc(token, "tijara_api_write", { operation: `PATCH ${notesPath}`, pathParams: itemPath, body: { notes, expected } });
+  const setAccess = (key: string, viewPositions: string[], editPositions: string[], revision: number | null) =>
+    platform.client.ok<{ policy: { revision: number } }>("PUT", pharmacyPath + "/central-access/" + encodeURIComponent(key), {
+      viewPositions, editPositions, revision,
+    });
+  const fieldKey = "field:items.administrative-notes";
+  const { resources } = await platform.client.ok<{ resources: { key: string; integrated: boolean }[] }>(
+    "GET", pharmacyPath + "/central-access",
+  );
+  assert(resources.some(resource => resource.key === fieldKey && resource.integrated));
+  const privateNotes = "Internal item review";
+  assert.deepEqual(await readNotes(access), { status: 200, data: { notes: "", canEdit: true } });
+  assert.equal((await writeNotes(read, privateNotes, "")).error.code, -32001);
+  assert.equal((await writeNotes(access, privateNotes, "")).result.structuredContent.status, 200);
+  await setAccess("page:company.items", ["sales"], [], null);
+  await setAccess("page:company.item-card", ["sales"], [], null);
+  assert.equal((await readNotes(staffWrite)).status, 403);
+  assert.equal((await writeNotes(staffWrite, "Blocked", privateNotes)).result.structuredContent.status, 403);
+  const { policy: viewPolicy } = await setAccess(fieldKey, ["sales"], [], null);
+  assert.deepEqual(await readNotes(staffRead), { status: 200, data: { notes: privateNotes, canEdit: false } });
+  assert.equal((await writeNotes(staffWrite, "Blocked", privateNotes)).result.structuredContent.status, 403);
+  const { policy: editPolicy } = await setAccess(fieldKey, ["sales"], ["sales"], viewPolicy.revision);
+  assert.deepEqual(await readNotes(staffWrite), { status: 200, data: { notes: privateNotes, canEdit: true } });
+  const deniedCardEdit = await rpc(staffWrite, "tijara_api_write", {
+    operation: "PATCH /companies/:companyId/items/:id", pathParams: itemPath,
+    body: { changes: { name: "Unrelated edit" }, expected: { name: item.name } },
+  });
+  assert.equal(deniedCardEdit.result.structuredContent.status, 403);
+  const editedNotes = privateNotes + "\nReviewed by delegated staff";
+  assert.equal((await writeNotes(staffWrite, editedNotes, privateNotes)).result.structuredContent.status, 200);
+  assert.equal((await writeNotes(staffWrite, "Stale", privateNotes)).result.structuredContent.status, 409);
+  const browserNotesPath = pharmacyPath + `/items/${item.id}/administrative-notes`;
+  const browserNotes = await platform.client.request("GET", browserNotesPath);
+  assert.equal(browserNotes.status, 200);
+  assert.equal(browserNotes.headers.get("cache-control"), "no-store");
+  assert.deepEqual(browserNotes.body, { notes: editedNotes, canEdit: true });
+  const noteEvents = await f.pool.query(
+    "SELECT before_value,after_value FROM audit_events WHERE company_id=$1 AND target_id=$2 AND action='item.update' ORDER BY id",
+    [pharmacy.id, item.id],
+  );
+  const marker = { field: "administrativeNotes", private: true, changed: true };
+  assert.deepEqual(noteEvents.rows, Array.from({ length: 2 }, () => ({ before_value: marker, after_value: marker })));
+  await setAccess(fieldKey, [], [], editPolicy.revision);
+  assert.equal((await readNotes(staffWrite)).status, 403);
+  assert.equal((await writeNotes(staffWrite, "Revoked", editedNotes)).result.structuredContent.status, 403);
+
   const accounts=await rpc(access,"tijara_api_read",{operation:"GET /companies/:companyId/employees/:employeeId/accounts",pathParams:{...pathParams,employeeId:emp.id}});
   assert.deepEqual(accounts.result.structuredContent.data.accounts.links.map((a:any)=>a.kind).sort(),["advance","sales_cash","sales_pouch"]);
   assert.equal((await f.pool.query("SELECT count(*)::int AS n FROM audit_events WHERE action='employee.create' AND target_id=$1",[emp.id])).rows[0].n,1);
@@ -3667,6 +3731,7 @@ test("ChatGPT site access uses fresh consent, domain permissions, employee accou
   const stale=await rpc(access,"tijara_api_write",{operation:"PUT /companies/:companyId/employees/:employeeId/attendance-settings",pathParams:attendancePath,body:{hourlyPoints:"999",defaultDailyHours:"8",expectedStartTime:"08:00",allowOvertime:true,revision:null}});
   assert.equal(stale.result.structuredContent.status,409);
   const wrongCompany=await company(platform.client,"Another MCP company");
+  assert.equal((await readNotes(access, wrongCompany.id)).status, 404);
   const crossTenant=await rpc(access,"tijara_api_read",{operation:"GET /companies/:companyId/employees/:employeeId/accounts",pathParams:{companyId:wrongCompany.id,employeeId:emp.id}});
   assert.equal(crossTenant.result.structuredContent.status,404);
   const traversal=await rpc(access,"tijara_api_read",{operation:"GET /companies/:companyId",pathParams:{companyId:"../auth/session"}});

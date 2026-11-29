@@ -8,9 +8,9 @@ import {
 import { transaction } from "./db.ts";
 import { actor,handler,id,parse } from "./http.ts";
 import { deny, HttpError, missing } from "./errors.ts";
-import { companyAccess,currentActor,manageEmployees } from "./policies/access.ts";
+import { companyAccess,currentActor,manageEmployees,ownerOnly } from "./policies/access.ts";
 import { audit } from "./services/audit.ts";
-import { centralResources,centralResource } from "./services/central-access-catalog.ts";
+import { centralResources,centralResource,itemAdministrativeNotesResourceKey } from "./services/central-access-catalog.ts";
 import { centralDefaultPageViewPositions } from "./services/central-access-authorization.ts";
 import { employeeDTO } from "./repositories/models.ts";
 
@@ -73,14 +73,15 @@ export function centralAccessRoutes(pool:Pool):Router {
         return {
           positions:employeePositions,
           permissionEmployees:employees.rows.map(permissionEmployee),
-          resources:centralResources.map(resource=>({
-            ...resource,
-            // These old position presets were never an authorization source.
-            // Show the actual employee grants without activating any preset.
-            policy:resource.kind==="permission"?null:overrides.get(resource.key)??null,
-            defaultViewPositions:resource.kind==="page"?centralDefaultPageViewPositions(resource.key.slice("page:".length)):[],
-            controlMode:resource.kind==="permission"?"employees":"positions",
-          })),
+          resources:centralResources
+            .filter(resource=>user.owner || resource.key!==itemAdministrativeNotesResourceKey)
+            .map(resource=>({
+              ...resource,
+              // Old position presets do not grant operating permissions.
+              policy:resource.kind==="permission"?null:overrides.get(resource.key)??null,
+              defaultViewPositions:resource.kind==="page"?centralDefaultPageViewPositions(resource.key.slice("page:".length)):[],
+              controlMode:resource.kind==="permission"?"employees":"positions",
+            })),
         };
       });
       res.json(result);
@@ -142,6 +143,7 @@ export function centralAccessRoutes(pool:Pool):Router {
         const context=await companyAccess(client,user,companyId,undefined,true);
         manageEmployees(user,context);
         assertPositionPolicy(key);
+        if (key === itemAdministrativeNotesResourceKey) ownerOnly(user);
         const existing=await client.query(
           `SELECT view_positions AS "viewPositions",
            edit_positions AS "editPositions",revision FROM central_access_policies
@@ -189,6 +191,7 @@ export function centralAccessRoutes(pool:Pool):Router {
         const context=await companyAccess(client,user,companyId,undefined,true);
         manageEmployees(user,context);
         assertPositionPolicy(key);
+        if (key === itemAdministrativeNotesResourceKey) ownerOnly(user);
         const before=await client.query(
           `SELECT view_positions AS "viewPositions",edit_positions AS "editPositions",
            revision FROM central_access_policies
