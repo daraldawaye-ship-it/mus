@@ -1,3 +1,4 @@
+import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { ownerPharmacyBatchSchema } from "../routes-medicine-market.ts";
 import { stagingImageAssetsOperation, stagingImageAssetsSchema } from "../market-staging-image-assets.ts";
 import { marketImageLabelBatchSchema } from "../market-image-labels.ts";
@@ -25,6 +26,10 @@ import {
 } from "../../../../packages/contracts/src/expected.ts";
 
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  ["POST "+pharmacyMarketLinkPath]: {
+    source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId"],
+    bodyContract:"pharmacyMarketLinkSchema", bodySchema:z.toJSONSchema(pharmacyMarketLinkSchema,{io:"input"}),
+  },
   "GET /companies/:companyId/expected-cards": {
     source: "routes-expected.ts", pathParams: ["companyId"],
     queryFields: ["page", "pageSize", "q", "sort", "accountId", "section", "visibility"],

@@ -1,3 +1,4 @@
+import { findPharmacyLinkMatches, internalMatchPath, keysSchema } from "./pharmacy-link-matches.ts";
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
@@ -73,6 +74,13 @@ export function createMarketApp(pool: Pool, secret: string) {
     const schema=req.query.schema, table=req.query.table;
     if (typeof schema!=="string" || typeof table!=="string") return res.status(400).json({error:{code:"invalid_table",message:"حدد الجدول"}});
     res.json(await exactTableCount(pool,schema,table));
+  });
+  app.post(internalMatchPath, async (req,res) => {
+    const user = req.auth?.user;
+    if (!user?.owner || user.archived || user.suspended)
+      return res.status(403).json({error:{code:"forbidden",message:"غير مصرح بالبحث الداخلي"}});
+    const {keys} = keysSchema.parse(req.body);
+    return res.set("Cache-Control","no-store").json(await findPharmacyLinkMatches(pool,keys));
   });
   app.use("/api/internal/owner-sql-market",ownerMarketSqlRoutes(pool));
   app.use("/api/medicine-market/staging",productMarketLinkRoutes(pool));

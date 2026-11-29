@@ -1,3 +1,4 @@
+import { pharmacyMarketLinkRoutes } from "./routes-pharmacy-market-link.ts";
 import { Pool } from "pg";
 import express, { type ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
@@ -122,6 +123,7 @@ export async function createApp(options: AppOptions = {}) {
     const result=await callOwnerSqlMcp(pool,marketOptions,"execute_bulk_sql",req.body,user,"oauth-dispatch:"+user.id);
     res.json(result);
   }));
+  mcpBusiness.use(pharmacyMarketLinkRoutes(pool, marketOptions));
   mcpBusiness.use(business);
   app.use(chatgptMcpRoutes(pool, config.appOrigin, mcpBusiness, marketOptions));
   // Only the authenticated explanation attachment upload needs larger JSON bodies.
