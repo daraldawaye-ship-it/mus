@@ -10443,6 +10443,7 @@
                   "image",
                   "compositionId",
                   "dosageFormId",
+                  "drugClassificationId",
                   "agentId",
                   "manufacturerId",
                   "ingredients",

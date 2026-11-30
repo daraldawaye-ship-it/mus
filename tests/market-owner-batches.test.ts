@@ -72,10 +72,10 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
       created_at timestamptz DEFAULT now());`);
   await db.exec(await readFile("apps/api/market-migrations/20261112_market_image_variants.sql", "utf8"));
   await db.exec(await readFile("apps/api/market-migrations/20261112_market_images_two_copies.sql", "utf8"));
-  for (const file of ["20261116_card_statistics.sql", "20261117_card_rating_statistics.sql"])
+  for (const file of ["20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql"])
     await db.exec("BEGIN;\n" + await readFile("apps/api/market-migrations/" + file, "utf8") + "\nCOMMIT;");
   const ids: Record<string, number> = {};
-  for (const [key, kind] of [["medicine", "medicine"], ["second", "medicine"], ["composition", "composition"], ["scientific", "scientific-name"], ["form", "dosage-form"], ["agent", "agent"]]) {
+  for (const [key, kind] of [["medicine", "medicine"], ["second", "medicine"], ["composition", "composition"], ["scientific", "scientific-name"], ["form", "dosage-form"], ["agent", "agent"], ["classification", "drug-classification"]]) {
     const row = await db.query<{ id: number }>("INSERT INTO medicine_market_cards(kind,name,normalized_name,status,created_by,idempotency_key) VALUES($1,$2,$2,'published',1,$3) RETURNING id", [kind, key, randomUUID()]);
     ids[key!] = row.rows[0]!.id;
   }
@@ -153,17 +153,19 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     contribution(ids.medicine!, "englishName", " Test Medicine "),
     contribution(ids.medicine!, "dosageFormId", ids.form),
     contribution(ids.composition!, "ingredients", [{ scientificId: ids.scientific, strength: "500.00", unit: "mg" }]),
+    contribution(ids.composition!, "drugClassificationId", ids.classification),
   ] };
   let saved: any;
   await t.test("normalization, references, field audit and automatic owner approval match single writes", async () => {
     saved = await call("/owner/contributions-batch", successful);
     assert.equal(saved.status, 201, JSON.stringify(saved.data));
-    assert.equal(saved.data.items.length, 3);
+    assert.equal(saved.data.items.length, 4);
     assert(saved.data.items.every((item: any) => item.published && item.status === "approved"));
     assert.equal(saved.data.cards.find((card: any) => card.id === ids.medicine).data.englishName, "Test Medicine");
     const composition = saved.data.cards.find((card: any) => card.id === ids.composition);
     assert.equal(composition.data.ingredients[0].strength, "500");
-    assert.equal(await count("medicine_market_contributions"), 3); assert.equal(await count("audit_events"), 3);
+    assert.equal(composition.data.drugClassificationId, ids.classification);
+    assert.equal(await count("medicine_market_contributions"), 4); assert.equal(await count("audit_events"), 4);
     const approvals = (await db.query<{ reviewer_id: number; reviewed_at: Date | null }>("SELECT reviewer_id,reviewed_at FROM medicine_market_contributions")).rows;
     assert(approvals.every(row => row.reviewer_id === owner.id && row.reviewed_at));
     const single = contribution(ids.second!, "keywords", "single path");

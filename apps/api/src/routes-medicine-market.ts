@@ -621,7 +621,7 @@ const contributionSchema = z
 
 // Owner enrichment deliberately excludes prices, accounting mappings and names.
 const ownerContributionFields = [
-  "image", "compositionId", "dosageFormId", "agentId", "manufacturerId",
+  "image", "compositionId", "dosageFormId", "drugClassificationId", "agentId", "manufacturerId",
   "ingredients", "englishName", "keywords", "country", "countryCode",
 ] as const;
 const ownerContributionsBatchSchema = z.object({
