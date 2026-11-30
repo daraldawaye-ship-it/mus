@@ -41,9 +41,11 @@ type AccountRow = {
 export async function visitorAccountStatus(db: Database, user: AccountRow): Promise<{
   hardProtected: boolean; hasActivity: boolean;
 }> {
-  // Only employees need a password for login. A phone-only session can never
-  // open company or administrative routes even for an existing user.
-  if (user.archived || user.suspended) return {hardProtected:true,hasActivity:true};
+  // Phone-only access is for public market participants. A privileged or
+  // disabled account must use authenticated login rather than a visitor session.
+  if (user.archived || user.suspended || user.owner || user.editor || user.monitor ||
+      user.kind === "admin" || user.kind === "supervisor")
+    return {hardProtected:true,hasActivity:true};
   const employed = await db.query(
     "SELECT EXISTS(SELECT 1 FROM employees WHERE user_id=$1) AS employed", [user.id],
   );

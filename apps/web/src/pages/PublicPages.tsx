@@ -37,6 +37,8 @@ import {
   rememberLoginIdentifier,
   savedLoginIdentifier,
 } from "../device-login-policy";
+import { isOfflineNow } from "../connection-mode";
+import { hasOfflinePasswordAccount } from "../offline-storage";
 import { ImageUpload, thumbnailUrl } from "../ImageUpload";
 import { ProfileImageUrlField } from "../ProfileImageUrlField";
 import { OperatorActivityCard } from "../OperatorActivityCard";
@@ -169,7 +171,6 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   const [passwordReady, setPasswordReady] = useState(false);
   const [visitorMode, setVisitorMode] = useState(!requiresOnlineLogin);
   const [visitorPhone, setVisitorPhone] = useState(() => savedLoginIdentifier().includes("@") ? "" : savedLoginIdentifier());
-  const [visitorName, setVisitorName] = useState("");
 
   const allowPasswordAutofill = allowPasswordAutofillOnDevice();
   const desktopTextSecret = compactDesktopTextSecret(
@@ -184,7 +185,6 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
     setPasswordReady(false);
     setVisitorMode(!requiresOnlineLogin);
     setProtectedAccountLogin(false);
-    setVisitorName("");
     setVisitorPhone(savedLoginIdentifier().includes("@") ? "" : savedLoginIdentifier());
   }, [mode, requiresOnlineLogin]);
   useEffect(() => {
@@ -241,9 +241,22 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
     setError("");
   }
 
+  function requestPassword(phone: string) {
+    setLoginId(phone);
+    setProtectedAccountLogin(true);
+    setVisitorMode(false);
+  }
+
   async function enterVisitor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const phone = visitorPhone.trim().replace(/[\s()\-]/g, "")
+      .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+    if (!/^\+?[0-9]{3,20}$/.test(phone)) {
+      setError("أدخل رقم هاتف صالحًا");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -252,31 +265,30 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         user?: User;
         csrf?: string;
       }>("/auth/visitor/enter", {
-        method: "POST",
-        body: { phone: visitorPhone, ...(visitorName.trim() ? { name:visitorName.trim() } : {}) },
-        signal: guard.signal,
+        method: "POST", body: { phone }, signal: guard.signal,
       });
       if (!guard.isCurrent()) return;
-      if (response.status === "name_required") {
-        setError("تعذر إنشاء حساب السوق. أعد المحاولة.");
-      } else if (response.status === "password_required") {
-        setLoginId(visitorPhone);
-        setProtectedAccountLogin(true);
-        setVisitorMode(false);
-        setError("هذا الرقم يخص موظفًا في شركة؛ الدخول إلى حساب الموظف يتطلب كلمة المرور.");
-      } else {
-        if (!response.user || !response.csrf)
-          throw new Error("لم تكتمل جلسة الدخول");
-        await acceptRegistration({ user: response.user, csrf: response.csrf, visitorOnly: true });
-        rememberLoginIdentifier(visitorPhone);
-        if (safeReturn) {
-          window.location.assign(safeReturn);
-          return;
-        }
-        navigate("/", { replace: true });
+      if (response.status === "password_required") {
+        requestPassword(phone);
+        return;
       }
+      if (response.status !== "authenticated" || !response.user || !response.csrf)
+        throw new Error("لم تكتمل جلسة الدخول. أعد المحاولة.");
+      await acceptRegistration({ user: response.user, csrf: response.csrf, visitorOnly: true });
+      rememberLoginIdentifier(phone);
+      if (safeReturn) {
+        window.location.assign(safeReturn);
+        return;
+      }
+      navigate("/", { replace: true });
     } catch (cause) {
-      if (guard.isCurrent()) setError(messageOf(cause));
+      if (!guard.isCurrent()) return;
+      // When online discovery is impossible, the same password step may unlock
+      // an account previously enrolled on this device, never a new account.
+      if (cause instanceof TypeError && isOfflineNow() &&
+          await hasOfflinePasswordAccount(phone).catch(() => false)) {
+        if (guard.isCurrent()) requestPassword(phone);
+      } else if (guard.isCurrent()) setError(messageOf(cause));
     } finally {
       if (guard.isCurrent()) setBusy(false);
     }
@@ -285,24 +297,17 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   if (visitorMode) return (
     <div className="auth-page">
       <PageHeader title="الدخول إلى السوق الرئيسي"
-        description="أدخل رقم الهاتف فقط. الاسم اختياري، ولا تحتاج كلمة مرور لاستخدام السوق." />
+        description="أدخل رقم الهاتف للمتابعة." />
       <Card>
         <form className="form-grid" onSubmit={(event) => void enterVisitor(event)} aria-busy={busy}>
-          <Field label="رقم الهاتف" type="tel" dir="ltr"
+          <Field className="form-full" label="رقم الهاتف" name="phone" type="tel" dir="ltr"
             autoComplete="tel" value={visitorPhone} required maxLength={40} disabled={busy}
             onChange={(event) => {setVisitorPhone(event.target.value);setError("");}} />
-          <Field label="الاسم (اختياري)" name="visitor-name" autoComplete="name"
-            value={visitorName} maxLength={120} disabled={busy}
-            onChange={(event) => setVisitorName(event.target.value)} />
           {error && <Notice tone="error">{error}</Notice>}
           <div className="actions form-full">
             <Button type="submit" disabled={busy}>
               <LogIn size={16} aria-hidden="true" />
-              {busy ? "جارٍ المتابعة…" : "دخول إلى السوق"}
-            </Button>
-            <Button variant="secondary" type="button" disabled={busy}
-              onClick={() => {setProtectedAccountLogin(true);setVisitorMode(false);setLoginId(visitorPhone);setError("");}}>
-              الدخول بكلمة المرور
+              {busy ? "جارٍ المتابعة…" : "متابعة"}
             </Button>
           </div>
         </form>
@@ -317,6 +322,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         description={
           registering
             ? "ابدأ بحساب مستقل؛ الانضمام إلى شركة يتم من خلال موظف مرتبط بحسابك."
+            : protectedAccountLogin ? "أدخل كلمة المرور للمتابعة بهذا الرقم."
             : "يمكن لأي موظف سبق دخوله على هذا الجهاز الدخول بكلمة مروره دون إنترنت. تُرسل العمليات بعد تسجيل دخوله عبر الإنترنت مجددًا."
         }
       />
@@ -376,9 +382,10 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
             </>
           ) : (
             <Field
-              label="رقم الهاتف أو البريد الإلكتروني"
+              label={protectedAccountLogin ? "رقم الهاتف" : "رقم الهاتف أو البريد الإلكتروني"}
               name={allowPasswordAutofill ? "login" : "employee-identifier"}
-              type="text"
+              type={protectedAccountLogin ? "tel" : "text"}
+              readOnly={protectedAccountLogin}
               dir="ltr"
               autoComplete={allowPasswordAutofill ? "username" : "off"}
               value={loginId}
@@ -423,13 +430,18 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
                   ? "إنشاء الحساب"
                   : "تسجيل الدخول"}
             </Button>
-            <Link to={registering ? "/login" : "/register"}>
-              {registering ? "لديّ حساب بالفعل" : "إنشاء حساب جديد"}
-            </Link>
+            {protectedAccountLogin
+              ? <Button variant="secondary" type="button" disabled={busy} onClick={() => {
+                setDraft(current => ({...current,password:""})); setPasswordReady(false); setError("");
+                setProtectedAccountLogin(false); setVisitorMode(true);
+              }}>تغيير الرقم</Button>
+              : <Link to={registering ? "/login" : "/register"}>
+                {registering ? "لديّ حساب بالفعل" : "إنشاء حساب جديد"}
+              </Link>}
           </div>
         </form>
       </Card>
-      <SocialProviderOptions intent="login" returnTo={safeReturn}/>
+      {!protectedAccountLogin && <SocialProviderOptions intent="login" returnTo={safeReturn}/>}
     </div>
   );
 }

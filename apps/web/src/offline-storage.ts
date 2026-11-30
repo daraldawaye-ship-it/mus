@@ -282,6 +282,11 @@ export async function enrollOfflineAccount(
     verifiedAt:Date.now(),failures:0,lockedUntil:0,
   });
 }
+export async function hasOfflinePasswordAccount(login: string): Promise<boolean> {
+  const identity = offlineLoginId(login);
+  return !!identity && (await allOfflineAccounts()).some(account => account.login === identity &&
+    validOfflineSession({user:account.user,savedAt:account.verifiedAt}));
+}
 export async function authenticateOfflineAccount(
   login:string,password:string,
 ): Promise<import("../../../packages/contracts/src/index").User> {
