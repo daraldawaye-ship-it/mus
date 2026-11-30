@@ -1390,6 +1390,13 @@ export function MedicineMarketPage({
     enabled: createOpen && newKind!=="prescription" && newName.trim().length >= 2,
   });
   const card = detail.data?.card;
+  useEffect(() => {
+    if (tab !== "catalog") return;
+    const siteTitle = "الرئيسي | Alraesy";
+    if (!selected) document.title = siteTitle;
+    else if (card?.id === selected) document.title = card.name;
+    return () => { document.title = siteTitle; };
+  }, [tab, selected, card?.id, card?.name]);
   const lastCardVisit = useRef<number|null>(null);
   useEffect(()=>{
     if(tab!=="catalog" || !selected){lastCardVisit.current=null;return;}

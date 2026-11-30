@@ -1,3 +1,5 @@
+import { guestMarketCardData } from "./routes-medicine-market.ts";
+import { mountPublicDiscovery, readPublicDiscovery } from "./market/public-discovery.ts";
 import { userMarketLinksRoutes } from "./routes-user-market-links.ts";
 import { pharmacyMarketLinkRoutes } from "./routes-pharmacy-market-link.ts";
 import { Pool } from "pg";
@@ -177,6 +179,8 @@ export async function createApp(options: AppOptions = {}) {
         "Build the client before serving static files (npm run build)",
       );
     }
+    mountPublicDiscovery(app,config.appOrigin,resolve(directory,"index.html"),marketAuthPool??pool,marketOptions,
+      (resource, value)=>readPublicDiscovery(pool,resource,value,guestMarketCardData,false));
     app.use(express.static(directory, { index: false }));
     app.get("/{*path}", (_req, res) =>
       res.sendFile(resolve(directory, "index.html")),

@@ -1,3 +1,4 @@
+import { readPublicDiscovery } from "./market/public-discovery.ts";
 import { notifyOwnerMarketReferral } from "./services/owner-notices.ts";
 import { hasMarketAdmin1 } from "./market/admin1.ts";
 import type { MarketViewer } from "./market/transport.ts";
@@ -415,6 +416,7 @@ function cardData(
     }),
   );
 }
+export const guestMarketCardData = (row: QueryResultRow) => cardData(row, perms(null));
 function cardOutput(row: QueryResultRow, p: MarketPermissions): MarketCard {
   return {
     id: row.id,
@@ -783,6 +785,12 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   const enabled = access?.enabled ?? defaultEnabled;
   const router = Router();
   router.use(marketStagingRoutes(pool, {viewer, enabled}, stagingIsolated));
+  if (stagingIsolated) router.get(root + "/discovery/:resource/:value", handler(async (req,res)=>{
+    await enabled(pool,req);
+    const result=await readPublicDiscovery(pool,String(req.params.resource),Number(req.params.value),guestMarketCardData,true);
+    if(!result)missing();
+    res.json(result);
+  }));
 
   if (stagingIsolated) router.post(root + "/cards/:cardId/open", handler(async (req,res) => {
     const {idempotencyKey} = parse(z.object({idempotencyKey: z.string().uuid()}).strict(), req.body);

@@ -73,9 +73,18 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
   const currency = publicFields.some(field => field.key === "currency") &&
     typeof item.data.currency === "string" ? item.data.currency : "";
   const status = item.archived ? "مؤرشف" : item.status === "pending" ? "بانتظار المصادقة" : "";
-  return <button type="button" className={`market-compact-card${hasMarketCardImage(item)?" market-compact-card-with-photo":""}`}
+  const browseable = item.status === "published" && !item.archived && item.kind !== "prescription";
+  const Tag = browseable ? "a" : "button";
+  return <Tag {...(browseable ? { href: `/medicine-market?card=${item.id}`, role:"button" } : { type:"button" as const })} className={`market-compact-card${hasMarketCardImage(item)?" market-compact-card-with-photo":""}`}
     aria-label={`فتح الكرت: ${item.name}${status ? ` — ${status}` : ""}`}
-    onClick={() => onOpen(item.id)}>
+    onClick={event => {
+      if (browseable && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+      if (browseable) event.preventDefault();
+      onOpen(item.id);
+    }}
+    onKeyDown={event => {
+      if (browseable && event.key === " ") { event.preventDefault(); onOpen(item.id); }
+    }}>
     <MarketCardIcon card={item} />
     <span className="market-compact-card-main">
       <strong className="market-compact-card-name" dir="auto" title={item.name}>{item.name}</strong>
@@ -106,7 +115,7 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
       <ChevronLeft size={15} aria-hidden="true" />
     </span>
     <MarketCardCounts card={item} compact/>
-  </button>;
+  </Tag>;
 }
 
 function MarketSection({ type, q, sort, archived, references, onOpen, onBrowse }: {

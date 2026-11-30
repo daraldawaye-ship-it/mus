@@ -7,6 +7,8 @@ import { build } from "vite";
 import react from "@vitejs/plugin-react";
 import { chromium, type Page } from "playwright";
 import { marketTypes, type MarketCard, type MarketMeta } from "../packages/contracts/src/medicine-market.ts";
+import type { Pool } from "pg";
+import { mountPublicDiscovery } from "../apps/api/src/market/public-discovery.ts";
 import { marketNotModified, sendMarketRead } from "../apps/api/src/market/conditional-read.ts";
 
 // Runs the real market UI, API client, IndexedDB caches and service worker against
@@ -56,7 +58,7 @@ function Fixture(){
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><BrowserRouter><SessionProvider><Fixture/></SessionProvider></BrowserRouter></QueryClientProvider>);
 `;
 await writeFile(entryFile, fixture);
-await writeFile(htmlFile, '<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/market-offline-browser-test.tsx"></script></body></html>');
+await writeFile(htmlFile, '<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>الرئيسي | Alraesy</title></head><body><div id="root"></div><script type="module" src="/market-offline-browser-test.tsx"></script></body></html>');
 
 const now = "2026-11-19T00:00:00.000Z";
 function card(id: number, kind: MarketCard["kind"], name: string, data: Record<string, unknown> = {}): MarketCard {
@@ -69,7 +71,7 @@ const image = "/api/medicine-market/images/11111111-1111-4111-8111-111111111111"
 const cards = [card(901, "agent", "وكيل الأوفلاين"), card(902, "composition", "تركيب الأوفلاين"),
   ...Array.from({ length: 45 }, (_, i) => card(101 + i, "medicine", `دواء الأوفلاين ${i + 1}`, {
     englishName: `Offline medicine ${i + 1}`, purchasePrice: "125", defaultSalePrice: "150",
-    image, agentId: 901, compositionId: 902,
+    image, agentId: 901, compositionId: 902, ...(i===44?{keywords:"fixture-alias45"}:{}),
   }))];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2k0AAAAASUVORK5CYII=", "base64");
 const owner = { id: 71, name: "اختبار", displayName: "مالك محلي", email: "offline@example.test",
@@ -217,6 +219,11 @@ try {
   app.get("/push-sw.js", (_req, res) => res.type("application/javascript").sendFile(resolve(root, "public/push-sw.js")));
   app.get(["/site-icon.png", "/site-icon-512.png"], (_req, res) => res.type("image/png").send(png));
   app.get("/site.webmanifest", (_req, res) => res.type("application/manifest+json").send('{}'));
+  mountPublicDiscovery(app,"https://fixture.example",resolve(output,"market-offline-browser-test.html"),
+    {query:async()=>({rows:[]})} as unknown as Pick<Pool,"query">,undefined,async (kind,id)=>{
+      const item=kind==="card"?cards.find(x=>x.id===id):undefined;
+      return item?{title:item.name,description:"صفحة عامة تجريبية",image,links:[]}:null;
+    });
   app.use(express.static(output));
   app.get("/{*path}", (_req, res) => res.type("text/html").send(html));
   server = app.listen(0, "127.0.0.1");
@@ -243,7 +250,10 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.getByRole("button", { name: "فتح الكرت: دواء الأوفلاين 45", exact: true }).scrollIntoViewIfNeeded();
   await page.waitForFunction(() => Array.from(document.querySelectorAll(".market-card-photo-icon img")).some(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0));
-  console.log("PASS initial catalogue and image preparation");
+  const shared=await fetch(origin+"/medicine-market?card=145").then(r=>r.text());
+  assert.match(shared,/<title>دواء الأوفلاين 45<\/title>/);
+  assert.match(shared,/property="og:title" content="دواء الأوفلاين 45"/);
+  console.log("PASS initial catalogue, share metadata and image preparation");
 
   // A cold navigation reads saved cards before a slow background refresh finishes.
   cards.find(c => c.id === 145)!.data.defaultSalePrice = "275";
@@ -289,6 +299,8 @@ try {
   // Local search may produce only the subset downloaded on this device.
   const search = await api(page, "/medicine-market/cards?kind=medicine&q=Offline%20medicine%2045&page=1&pageSize=18");
   assert((search as { items: MarketCard[] }).items.some(c => c.id === 145));
+  const alias = await api(page, "/medicine-market/cards?kind=medicine&q=fixture-alias45&page=1&pageSize=18");
+  assert((alias as { items: MarketCard[] }).items.some(c => c.id === 145));
   await assert.rejects(api(page, "/medicine-market/cards/987654"));
   await assert.rejects(api(page, "/medicine-market/contributions?mine=true"));
   console.log("PASS real offline shell reload, relation pages, card-from-list and local search");
