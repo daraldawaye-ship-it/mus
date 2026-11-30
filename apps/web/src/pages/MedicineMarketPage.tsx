@@ -1219,7 +1219,7 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onOpen,onCreate}:
   const {user}=useSession(),client=useQueryClient();
   const queryKey=["medicine-market",user?.id,"question-panel",card.id];
   const result=useQuery<QuestionPanelData>({queryKey,queryFn:()=>api(`${ROOT}/cards/${card.id}/questions`),enabled:!offline});
-  const [linked,setLinked]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[draft,setDraft]=useState<QuestionDraft|null>(null);
+  const [linked,setLinked]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[draft,setDraft]=useState<(QuestionDraft&{name:string;revision:number})|null>(null);
   const lock=useRef(false);
   const q=result.data?.question;
   async function run(action:()=>Promise<unknown>,after?:()=>void){
@@ -1234,23 +1234,23 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onOpen,onCreate}:
     {result.error&&<Notice tone="error">{errorMessage(result.error)}</Notice>}
     {error&&<Notice tone="error">{error}</Notice>}
     {q&&<>
-      <fieldset disabled={busy||!!q.answer||!canAnswer||card.archived||card.status!=="published"}>
-        {q.options.map((option,i)=><label key={i} className={"medicine-market-check "+(q.answer?.revision===q.revision?(q.answer.correctAnswer===i+1?"question-choice-correct":q.answer.selected===i+1?"question-choice-wrong":""):"")}>
+      <fieldset className="question-options" disabled={busy||!!q.answer||!canAnswer||card.archived||card.status!=="published"}>
+        {q.options.map((option,i)=><label key={i} className={"question-choice "+(q.answer?.revision===q.revision?(q.answer.correctAnswer===i+1?"question-choice-correct":q.answer.selected===i+1?"question-choice-wrong":""):"")}>
           <input type="radio" name={"market-question-"+card.id} checked={q.answer?.revision===q.revision&&q.answer.selected===i+1}
             onChange={()=>void run(()=>api<QuestionAnswer>(`${ROOT}/cards/${card.id}/answer`,{method:"POST",body:{selected:i+1,revision:q.revision}}))}/>
           {option}
           {!!q.answer&&<small> ({q.counts.find(x=>x.selected===i+1)?.total??0} إجابة من الآخرين)</small>}
         </label>)}
       </fieldset>
-      {q.answer&&<div className={q.answer.correct?"question-result-correct":"question-result-wrong"}>
-        <strong>{q.answer.correct?"إجابة صحيحة":"إجابة غير صحيحة"}</strong> · الإجابة الصحيحة: {q.answer.correctText}
+      {q.answer&&<div className={"question-result "+(q.answer.correct?"question-result-correct":"question-result-wrong")}>
+        <strong>{q.answer.correct?"إجابة صحيحة · نقطة تعليمية واحدة":"إجابة غير صحيحة · صفر نقاط"}</strong> · الإجابة الصحيحة: {q.answer.correctText}
         {q.answer.revision!==q.revision&&<p>إجابتك محفوظة على إصدار سابق من السؤال.</p>}
         {q.answer.explanation&&<p>{q.answer.explanation}</p>}{q.answer.source&&<small>المصدر: {q.answer.source}</small>}
       </div>}
       {!canAnswer&&!q.answer&&<p>سجّل الدخول للإجابة.</p>}
-      {canManage&&q.editor&&!draft&&<Button variant="secondary" size="compact" onClick={()=>setDraft({options:[...q.options],...q.editor!})}>تعديل الخيارات والإجابة</Button>}
-      {canManage&&draft&&<form className="stack" onSubmit={e=>{e.preventDefault();void run(()=>api(`${ROOT}/cards/${card.id}/question`,{method:"PATCH",body:{...draft,revision:q.revision}}),()=>setDraft(null));}}>
-        <QuestionEditor value={draft} onChange={setDraft} disabled={busy}/><Button type="submit" disabled={busy}>حفظ السؤال</Button><Button type="button" variant="secondary" onClick={()=>setDraft(null)}>إلغاء</Button>
+      {canManage&&q.editor&&!draft&&<Button variant="secondary" size="compact" onClick={()=>setDraft({name:card.name,revision:q.revision,options:[...q.options],...q.editor!})}>تعديل الخيارات والإجابة</Button>}
+      {canManage&&draft&&<form className="stack" onSubmit={e=>{e.preventDefault();void run(()=>api(`${ROOT}/cards/${card.id}/question`,{method:"PATCH",body:draft}),()=>setDraft(null));}}>
+        <Field label="نص السؤال" required maxLength={300} value={draft.name} disabled={busy} onChange={e=>setDraft({...draft,name:e.target.value})}/><QuestionEditor value={draft} onChange={value=>setDraft({...draft,...value})} disabled={busy}/><Button type="submit" disabled={busy}>حفظ السؤال</Button><Button type="button" variant="secondary" onClick={()=>setDraft(null)}>إلغاء</Button>
       </form>}
       <h4>الكروت المرتبطة بالسؤال</h4>
     </>}
@@ -1570,7 +1570,7 @@ export function MedicineMarketPage({
       label: "إضافة كرت",
       disabled: marketOffline,
       onClick: () => {
-        setNewKind(isMarketAdministrativeKind(kind as Kind) ? "medicine" : ((kind as Kind) || "medicine"));
+        setNewKind((isMarketAdministrativeKind(kind as Kind)||(kind==="question"&&!permissions?.canModerate)) ? "medicine" : ((kind as Kind) || "medicine"));
         setNewName("");
         setQuestionParent(null);setQuestionDraft(emptyQuestion());setCreateOpen(true);
         setError("");
@@ -1767,7 +1767,7 @@ export function MedicineMarketPage({
                     {detailFields.map(field=><MarketInlineField
                       key={`${user?.id??"guest"}:${card.id}:${field.key}`}
                       card={card} field={field} references={references}
-                      canEdit={!marketOffline&&!!permissions?.canContribute&&!card.archived&&(card.kind!=="question"||!!permissions?.canModerate)&&(!isMarketAdministrativeKind(card.kind)||(field.key==="image"&&!!permissions?.canConfigure))}
+                      canEdit={!marketOffline&&!!permissions?.canContribute&&!card.archived&&(card.kind!=="question"||(!!permissions?.canModerate&&field.key!=="name"))&&(!isMarketAdministrativeKind(card.kind)||(field.key==="image"&&!!permissions?.canConfigure))}
                       disabled={busy} onOpen={openCard}/>)}
                     {card.kind === "agent" && detail.data?.linkedManufacturers !== undefined && (
                       <div className="medicine-market-field">
@@ -2017,7 +2017,7 @@ export function MedicineMarketPage({
                   {permissions?.canContribute && (
                     <Button disabled={marketOffline}
                       onClick={() => {
-                        setNewKind(isMarketAdministrativeKind(kind as Kind) ? "medicine" : ((kind as Kind) || "medicine"));
+                        setNewKind((isMarketAdministrativeKind(kind as Kind)||(kind==="question"&&!permissions?.canModerate)) ? "medicine" : ((kind as Kind) || "medicine"));
                         setNewName(q);
                         setQuestionParent(null);setQuestionDraft(emptyQuestion());setCreateOpen(true);
                       }}

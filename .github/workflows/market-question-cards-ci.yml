@@ -1,0 +1,27 @@
+name: Market question cards targeted checks
+on:
+  pull_request:
+    paths:
+      - "apps/api/src/routes-medicine-market.ts"
+      - "apps/api/src/services/mcp-api.ts"
+      - "apps/api/market-migrations/**"
+      - "packages/contracts/src/medicine-market.ts"
+      - "apps/web/src/pages/MedicineMarketPage.tsx"
+      - "tests/medicine-market-questions.test.ts"
+      - ".github/workflows/market-question-cards-ci.yml"
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Check production TypeScript and targeted tests
+        run: |
+          node -e 'let c=require("./tsconfig.json");c.include=["apps","packages","tests/medicine-market-questions.test.ts"];require("fs").writeFileSync("tsconfig.market-check.json",JSON.stringify(c));'
+          npx tsc --noEmit -p tsconfig.market-check.json
+      - run: node --import tsx --test tests/medicine-market-questions.test.ts
+      - run: npm run build

@@ -600,7 +600,7 @@ const questionContentSchema = z.object({
   source: z.string().trim().max(1000).default(""),
 }).strict();
 const questionCreateSchema = questionContentSchema.extend({ name:text.min(1), idempotencyKey:z.string().uuid(), targetId:z.number().int().positive().max(2147483647).optional() }).strict();
-const questionEditSchema = questionContentSchema.extend({ revision:z.number().int().positive() }).strict();
+const questionEditSchema = questionContentSchema.extend({ name:text.min(1), revision:z.number().int().positive() }).strict();
 const questionLinkSchema = z.object({ questionId:z.number().int().positive().max(2147483647), linked:z.boolean() }).strict();
 const questionAnswerSchema = z.object({ selected:z.number().int().min(1).max(4), revision:z.number().int().positive() }).strict();
 const questionTargets = ["composition","scientific-name","drug-classification"];
@@ -710,6 +710,7 @@ const ownerImagesBatchSchema = z.object({
 const backfillMarketImagesSchema = z.object({ retryFailed: z.boolean().default(false) }).strict();
 
 export const mcpBodySchemas = {
+  questionCreateSchema, questionEditSchema, questionLinkSchema, questionAnswerSchema,
   marketImageUploadSchema,
   ownerImagesBatchSchema,
   backfillMarketImagesSchema,
@@ -1600,6 +1601,12 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           [row.id,json(input.options),input.correctAnswer,input.explanation,input.source]);
         if(input.targetId)await db.query("INSERT INTO market_question_links(question_id,target_id) VALUES($1,$2)",[row.id,input.targetId]);
       }
+      if(!created){
+        const content=(await db.query("SELECT options,correct_answer,explanation,source FROM market_question_content WHERE card_id=$1",[row.id])).rows[0];
+        const linked=!input.targetId||(await db.query("SELECT 1 FROM market_question_links WHERE question_id=$1 AND target_id=$2",[row.id,input.targetId])).rowCount;
+        if(!content||!same(content.options,input.options)||content.correct_answer!==input.correctAnswer||
+          content.explanation!==input.explanation||content.source!==input.source||!linked)throw conflict("مفتاح الطلب مرتبط بسؤال مختلف أو تغير السؤال");
+      }
       return {card:cardOutput(row,p)};
     });
     res.status(201).json(result);
@@ -1613,7 +1620,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       if(!content)missing();
       const answer=u?(await pool.query(questionAnswerSelect,[card.id,u.id])).rows[0]??null:null;
       const linked=(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.target_id WHERE l.question_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.name,c.id",[card.id])).rows;
-      const counts=(await pool.query("SELECT selected,count(*)::int AS total FROM market_question_answers WHERE question_id=$1 AND revision=$2 AND ($3::int IS NULL OR user_id<>$3) GROUP BY selected",[card.id,content.revision,u?.id??null])).rows;
+      const counts=answer?(await pool.query("SELECT selected,count(*)::int AS total FROM market_question_answers WHERE question_id=$1 AND revision=$2 AND user_id<>$3 GROUP BY selected",[card.id,content.revision,u!.id])).rows:[];
       res.set("Cache-Control","private, no-store").json({items:linked,question:{options:content.options,revision:content.revision,answer,counts,
         ...(p.canModerate?{editor:{correctAnswer:content.correct_answer,explanation:content.explanation,source:content.source}}:{})}});
       return;
@@ -1649,8 +1656,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const saved=await db.query("UPDATE market_question_content SET options=$2::jsonb,correct_answer=$3,explanation=$4,source=$5,revision=revision+1 WHERE card_id=$1 AND revision=$6 RETURNING revision",
         [card.id,json(input.options),input.correctAnswer,input.explanation,input.source,input.revision]);
       if(!saved.rowCount)throw conflict();
-      await db.query("UPDATE medicine_market_cards SET revision=revision+1,updated_at=now() WHERE id=$1",[card.id]);
-      await auditMarket(db,u,"question.edit",card.id,{revision:input.revision},{revision:saved.rows[0].revision});
+      if((await db.query("SELECT 1 FROM medicine_market_cards WHERE kind='question' AND normalized_name=$1 AND id<>$2 AND status<>'rejected'",[norm(input.name),card.id])).rowCount)throw conflict("يوجد سؤال بالاسم نفسه");
+      await db.query("UPDATE medicine_market_cards SET name=$2,normalized_name=$3,revision=revision+1,updated_at=now() WHERE id=$1",[card.id,input.name,norm(input.name)]);
+      await auditMarket(db,u,"question.edit",card.id,{revision:input.revision,name:card.name},{revision:saved.rows[0].revision,name:input.name});
     });
     res.json({ok:true});
   }));
@@ -1680,7 +1688,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const p = perms(u),
       card = await getCard(db, cardId, u, true),
       field = findField(card.kind, input.fieldKey);
-    if (card.kind === "question" && !p.canModerate) deny("تحرير السؤال للإدارة");
+    if (card.kind === "question" && (!p.canModerate||field.key==="name")) deny("استخدم محرر السؤال لتغيير نصه وخياراته");
     if (isMarketAdministrativeKind(card.kind) && !p.canConfigure)
       deny("لا يمكن للمستخدمين تعديل الكروت الإدارية المرجعية");
     if (!isShownOnMarketCard(card.kind, field, p)) deny();

@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import express, { type ErrorRequestHandler } from "express";
+import type { Pool } from "pg";
+import type { User } from "../packages/contracts/src/index.ts";
+import { medicineMarketRoutes } from "../apps/api/src/routes-medicine-market.ts";
+import { HttpError } from "../apps/api/src/errors.ts";
+import { searchSavedMarketCards } from "../apps/web/src/market-offline.ts";
+import { ZodError } from "zod";
+
+test("market questions: all three links, permissions, private solutions, and one historical answer", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261120_drug_classification.sql","20261130_market_questions.sql"])
+    await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
+  await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member')");
+  const query = db.query.bind(db);
+  const pool = { query, connect: async () => ({query, release() {}}) } as unknown as Pool;
+  const app = express();
+  app.use(express.json());
+  app.use(medicineMarketRoutes(pool, {
+    async viewer(_db, req, write) {
+      const id = Number(req.get("x-test-user") ?? 0);
+      if (!id && write) throw new HttpError(401, "unauthenticated", "Sign in");
+      return id ? { id, displayName: id===1 ? "Owner":"Member", owner:id===1, kind:id===1 ? "admin":"member" } as User : null;
+    },
+    async enabled() {},
+  }));
+  const errors: ErrorRequestHandler = (error, _req, res, _next) => {
+    res.status(error instanceof HttpError ? error.status : error instanceof ZodError ? 400 : 500)
+      .json({message:error.message});
+  };
+  app.use(errors);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => {server.close();});
+  await once(server,"listening");
+  const address=server.address();
+  assert.ok(address && typeof address === "object");
+  const call=async (method:string,path:string,body?:unknown,user=1,status=200)=>{
+    const res=await fetch("http://127.0.0.1:"+address.port+"/medicine-market"+path,{
+      method,headers:{"content-type":"application/json","x-test-user":String(user)},
+      body:body===undefined?undefined:JSON.stringify(body),
+    });
+    const val=await res.json();
+    assert.equal(res.status,status,JSON.stringify(val));
+    return val;
+  };
+  const create=async (kind:string,name:string)=>
+    (await call("POST","/cards",{kind,name,idempotencyKey:randomUUID()},1,201)).card;
+  const set=async (id:number,fieldKey:string,value:unknown,expectedValue:unknown=null,status=201)=>
+    call("POST","/cards/"+id+"/contributions",{fieldKey,value,expectedValue,idempotencyKey:randomUUID()},1,status);
+  const classification=await create("drug-classification","Antibacterials");
+  const scientific=await create("scientific-name","Example ingredient");
+  const composition=await create("composition","Example composition");
+  const other=await create("medicine","Example medicine");
+  const payload={name:"Example question?",options:["A","B","C","D"],correctAnswer:2,explanation:"Example explanation",source:"Example source",targetId:composition.id,idempotencyKey:randomUUID()};
+  await call("POST","/questions",payload,2,403);
+  const question=(await call("POST","/questions",payload,1,201)).card;
+  assert.equal((await call("POST","/questions",payload,1,201)).card.id,question.id);
+  await call("POST","/questions",{...payload,correctAnswer:3},1,409);
+  await call("POST","/cards",{kind:"question",name:"Incomplete",idempotencyKey:randomUUID()},1,400);
+  for(const target of [scientific,classification]){
+    await call("PUT","/cards/"+target.id+"/questions",{questionId:question.id,linked:true},1);
+    await call("PUT","/cards/"+target.id+"/questions",{questionId:question.id,linked:true},1);
+  }
+  await call("PUT","/cards/"+other.id+"/questions",{questionId:question.id,linked:true},1,400);
+  await call("PUT","/cards/"+composition.id+"/questions",{questionId:question.id,linked:false},2,403);
+  for(const target of [composition,scientific,classification]){
+    const panel=await call("GET","/cards/"+target.id+"/questions",undefined,0);
+    assert.deepEqual(panel.items.map((x:{id:number})=>x.id),[question.id]);
+  }
+  const path="/cards/"+question.id;
+  const before=await call("GET",path+"/questions",undefined,2);
+  assert.equal(before.items.length,3);
+  assert.equal(before.question.editor,undefined);
+  assert.equal(before.question.answer,null);
+  assert.deepEqual(before.question.counts,[]);
+  assert.equal((await call("GET",path,undefined,0)).card.data.correctAnswer,undefined);
+  const answer=await call("POST",path+"/answer",{selected:1,revision:1},2);
+  assert.equal(answer.correct,false);
+  assert.equal(answer.correctText,"B");
+  assert.equal((await call("POST",path+"/answer",{selected:2,revision:1},2)).selected,1);
+  await call("PATCH",path+"/question",{name:"Updated?",options:["E","F","G","H"],correctAnswer:4,revision:1},1);
+  const after=await call("GET",path+"/questions",undefined,2);
+  assert.equal(after.question.revision,2);
+  assert.equal(after.question.answer.correctText,"B");
+  assert.equal(after.question.editor,undefined);
+  await call("PUT","/cards/"+scientific.id+"/questions",{questionId:question.id,linked:false},1);
+  assert.equal((await call("GET","/cards/"+scientific.id+"/questions",undefined,0)).items.length,0);
+  assert.equal((await call("GET","/cards/"+classification.id+"/questions",undefined,0)).items.length,1);
+  await call("PATCH",path+"/archive",{archived:true,revision:(await call("GET",path)).card.revision},1);
+  assert.equal((await call("GET","/cards/"+classification.id+"/questions",undefined,0)).items.length,0);
+});
