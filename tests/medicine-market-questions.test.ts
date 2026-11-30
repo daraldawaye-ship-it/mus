@@ -15,7 +15,7 @@ import { ZodError } from "zod";
 test("market questions: all three links, permissions, private solutions, and one historical answer", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261120_drug_classification.sql","20261130_market_questions.sql"])
+  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261120_drug_classification.sql","20261130_market_questions.sql","20261130_z_market_question_options.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
   await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member')");
   const query = db.query.bind(db);
@@ -73,6 +73,18 @@ test("market questions: all three links, permissions, private solutions, and one
     const panel=await call("GET","/cards/"+target.id+"/questions",undefined,0);
     assert.deepEqual(panel.items.map((x:{id:number})=>x.id),[question.id]);
   }
+  const binary={name:"Binary question?",options:["Yes","No"],correctAnswer:2,idempotencyKey:randomUUID()};
+  await call("POST","/questions",{...binary,correctAnswer:3},1,400);
+  await call("POST","/owner/questions-batch",{items:[binary]},2,403);
+  const imported=await call("POST","/owner/questions-batch",{items:[binary]},1,201);
+  assert.equal(imported.items[0].created,true);
+  const bid=imported.items[0].card.id;
+  const replay=await call("POST","/owner/questions-batch",{items:[binary]},1,201);
+  assert.equal(replay.items[0].created,false);
+  assert.equal(replay.items[0].card.id,bid);
+  assert.equal((await call("GET","/cards/"+bid+"/questions",undefined,2)).question.options.length,2);
+  await call("POST","/cards/"+bid+"/answer",{selected:3,revision:1},2,400);
+  assert.equal((await call("POST","/cards/"+bid+"/answer",{selected:2,revision:1},2)).correct,true);
   const path="/cards/"+question.id;
   const before=await call("GET",path+"/questions",undefined,2);
   assert.equal(before.items.length,3);

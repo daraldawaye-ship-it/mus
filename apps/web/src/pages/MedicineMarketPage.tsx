@@ -1206,6 +1206,9 @@ type QuestionAnswer={revision:number;selected:number;correct:boolean;correctAnsw
 type QuestionPanelData={items:{id:number;name:string;kind:Kind}[];question?:{options:string[];revision:number;answer:QuestionAnswer|null;counts:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">}};
 function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:(v:QuestionDraft)=>void;disabled:boolean}){
   return <div className="stack">
+    <Select label="عدد الخيارات" value={String(value.options.length)} disabled={disabled} onChange={e=>{const count=Number(e.target.value);onChange({...value,options:Array.from({length:count},(_,i)=>value.options[i]??""),correctAnswer:Math.min(value.correctAnswer,count)});}}>
+      {[2,3,4].map(n=><option key={n} value={n}>{n}</option>)}
+    </Select>
     {value.options.map((option,i)=><Field key={i} label={"الخيار "+(i+1)} value={option} required maxLength={300} disabled={disabled}
       onChange={e=>onChange({...value,options:value.options.map((x,j)=>j===i?e.target.value:x)})}/>)}
     <Select label="الإجابة الصحيحة" value={String(value.correctAnswer)} disabled={disabled} onChange={e=>onChange({...value,correctAnswer:Number(e.target.value)})}>
