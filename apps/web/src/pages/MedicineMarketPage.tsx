@@ -1765,7 +1765,7 @@ export function MedicineMarketPage({
                       </p>
                     </div>
                   </div>
-                  {card.statistics && user && <RecordMarketCardOpen key={user.id+":"+card.id} cardId={card.id} userId={user.id}/>}
+                  {card.statistics && user && <RecordMarketCardOpen key={`open:${user.id}:${card.id}`} cardId={card.id} userId={user.id}/>}
                   <MarketCardCounts card={card}/>
                   {card.status === "pending" && (
                     <Notice>
@@ -1799,9 +1799,9 @@ export function MedicineMarketPage({
                     )}
                   </div>
                   {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
-                    <MarketAdministrativeNotes key={`${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
+                    <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
                   {(card.kind==="question"||questionTargetKinds.includes(card.kind))&&<MarketQuestionPanel
-                    key={String(user?.id??"guest")+":"+card.id} card={card} offline={marketOffline}
+                    key={`questions:${user?.id??"guest"}:${card.id}`} card={card} offline={marketOffline}
                     canManage={!!permissions?.canModerate&&!card.archived&&card.status==="published"}
                     canAnswer={!!permissions?.canContribute} onOpen={openCard}
                     onCreate={()=>{setNewKind("question");setNewName("");setQuestionDraft(emptyQuestion());setQuestionParent(card.id);setCreateOpen(true);}}/>}
