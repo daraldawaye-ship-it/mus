@@ -14,7 +14,7 @@ test("market rating projection backfills, updates instantly, and weekly reconcil
     INSERT INTO users(id,display_name) VALUES (1,'one'),(2,'two'),(3,'three');
     INSERT INTO medicine_market_cards
       (id,kind,name,normalized_name,status,created_by,idempotency_key)
-    VALUES
+    OVERRIDING SYSTEM VALUE VALUES
       (11,'medicine','Medicine A','medicine a','published',1,'00000000-0000-4000-8000-000000000011'),
       (12,'agent','Agent B','agent b','published',1,'00000000-0000-4000-8000-000000000012');
     INSERT INTO medicine_market_reactions(card_id,user_id,liked,rating) VALUES

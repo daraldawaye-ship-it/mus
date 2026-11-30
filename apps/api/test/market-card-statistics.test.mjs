@@ -118,3 +118,81 @@ test("market statistics, moderation, rolling opens, linked cards and weekly repa
     assert.equal((await one("SELECT count(*)::int n FROM market_card_statistics WHERE check_after<now()+interval '6 days'")).n,0);
   } finally { await db.close(); }
 });
+
+test("extended market relations backfill and refresh without duplicate or private links", async () => {
+  const db = new PGlite();
+  const migrate = async file => db.exec(await readFile(new URL("../market-migrations/"+file,import.meta.url),"utf8"));
+  const query = (sql,args=[]) => db.query(sql,args);
+  const one = async (sql,args=[]) => (await query(sql,args)).rows[0];
+  const card = async (kind,name,data={},status="published") => (await one(
+    "INSERT INTO medicine_market_cards(kind,name,normalized_name,data,status,created_by,idempotency_key) VALUES($1,$2,$2,$3,$4,1,$5) RETURNING id",
+    [kind,name,JSON.stringify(data),status,randomUUID()])).id;
+  const row = id => one("SELECT relations, COALESCE(relations,market_relation_counts(card_id)) counts FROM market_card_statistics WHERE card_id=$1",[id]);
+  const check = () => query("SELECT market_check_statistics(100)");
+  try {
+    for (const m of ["001_market.sql","20261116_card_statistics.sql","20261117_card_rating_statistics.sql",
+      "20261120_drug_classification.sql","20261127_agent_manufacturer_statistics.sql","20261130_market_questions.sql"])
+      await migrate(m);
+    await db.exec("INSERT INTO users VALUES(1,'Owner')");
+    const a=await card("drug-classification","A"), b=await card("drug-classification","B");
+    const sci=await card("scientific-name","S");
+    const c=await card("composition","C",{drugClassificationId:String(a)});
+    const c2=await card("composition","C2",{drugClassificationId:a});
+    const m=await card("medicine","M",{compositionId:c});
+    const m2=await card("medicine","M2",{compositionId:c2});
+    const rx=await card("prescription","Rx",{prescriptionLines:[m,null,{kind:"medicine",id:m},{kind:"composition",id:c}]});
+    await card("prescription","Rx draft",{prescriptionLines:[m]},"pending");
+    await card("prescription","Malformed Rx",{prescriptionLines:"legacy invalid"});
+    const q=await card("question","Q");
+    await query("INSERT INTO market_question_content(card_id,options,correct_answer) VALUES($1,'[\"A\",\"B\",\"C\",\"D\"]',1)",[q]);
+    await query("INSERT INTO market_question_links SELECT $1,unnest($2::int[])",[q,[a,sci,c]]);
+    await check();
+    assert.deepEqual((await one("SELECT relations FROM market_card_statistics WHERE card_id=$1",[m])).relations,{});
+    await migrate("20261201_card_extended_relation_statistics.sql");
+
+    assert.deepEqual(await row(m),{relations:null,counts:{prescriptions:1}});
+    assert.equal((await row(m2)).counts.prescriptions,0);
+    assert.equal((await row(c)).counts.questions,1);
+    assert.equal((await row(sci)).counts.questions,1);
+    assert.deepEqual((await row(a)).counts,{compositions:2,medicines:2,questions:1});
+    await check();
+    assert.deepEqual((await row(a)).relations,{compositions:2,medicines:2,questions:1});
+    assert.equal((await row(m)).relations.prescriptions,1);
+    await query("UPDATE medicine_market_cards SET data=jsonb_build_object('prescriptionLines',jsonb_build_array($1::int)) WHERE id=$2",[m2,rx]);
+    assert.equal((await row(m)).counts.prescriptions,0);
+    assert.equal((await row(m2)).counts.prescriptions,1);
+    await check();
+    await query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[rx]);
+    assert.equal((await row(m2)).counts.prescriptions,0);
+    await query("UPDATE medicine_market_cards SET archived=false WHERE id=$1",[rx]);
+    assert.equal((await row(m2)).counts.prescriptions,1);
+    await query("UPDATE market_question_links SET target_id=$1 WHERE question_id=$2 AND target_id=$3",[b,q,a]);
+    assert.equal((await row(a)).counts.questions,0);
+    assert.equal((await row(b)).counts.questions,1);
+    await check();
+    await query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[q]);
+    for (const id of [b,c,sci]) assert.equal((await row(id)).counts.questions,0);
+    await query("UPDATE medicine_market_cards SET archived=false WHERE id=$1",[q]);
+    assert.equal((await row(c)).counts.questions,1);
+    await query("DELETE FROM market_question_links WHERE question_id=$1 AND target_id=$2",[q,c]);
+    assert.equal((await row(c)).counts.questions,0);
+    await check();
+    await query("UPDATE medicine_market_cards SET data=jsonb_build_object('drugClassificationId',$1::int) WHERE id=$2",[b,c]);
+    assert.deepEqual((await row(a)).counts,{compositions:1,medicines:1,questions:0});
+    assert.deepEqual((await row(b)).counts,{compositions:1,medicines:1,questions:1});
+    await check();
+    await query("UPDATE medicine_market_cards SET data=jsonb_build_object('compositionId',$1::int) WHERE id=$2",[c,m2]);
+    assert.equal((await row(a)).counts.medicines,0);
+    assert.equal((await row(b)).counts.medicines,2);
+    await check();
+    await query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[m2]);
+    assert.equal((await row(b)).counts.medicines,1);
+    await check();
+    await query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[c]);
+    assert.deepEqual((await row(b)).counts,{compositions:0,medicines:0,questions:1});
+    await query("UPDATE medicine_market_cards SET archived=false WHERE id=$1",[c]);
+    assert.deepEqual((await row(b)).counts,{compositions:1,medicines:1,questions:1});
+    await check();
+    assert.deepEqual((await row(b)).relations,{compositions:1,medicines:1,questions:1});
+  } finally { await db.close(); }
+});

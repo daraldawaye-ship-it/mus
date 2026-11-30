@@ -224,18 +224,20 @@ export interface MarketMeta {
 export const marketRelationLabels = {
   medicines: "الأصناف", compositions: "التراكيب", scientificNames: "الأسماء العلمية",
   agents: "الوكلاء", manufacturers: "الشركات المصنّعة", alternatives: "أصناف التركيب",
+  prescriptions: "الوصفات", questions: "الأسئلة",
 } as const;
 export type MarketRelationCount = keyof typeof marketRelationLabels;
 export const marketRelationKeys: Partial<Record<MarketKind, readonly MarketRelationCount[]>> = {
-  medicine: ["alternatives"],
-  composition: ["medicines", "scientificNames", "agents", "manufacturers"],
+  medicine: ["alternatives", "prescriptions"],
+  composition: ["medicines", "scientificNames", "agents", "manufacturers", "questions"],
   agent: ["medicines", "compositions", "manufacturers"],
-  "scientific-name": ["compositions", "medicines"],
+  "scientific-name": ["compositions", "medicines", "questions"],
+  "drug-classification": ["compositions", "medicines", "questions"],
   manufacturer: ["medicines"],
 };
 export const marketCommonStatistics = ["opens", "comments", "likes", "ratingAverage", "ratingCount"] as const;
 export const marketCardSortKeys = ["updated", "created", ...marketCommonStatistics,
-  "medicines", "compositions", "scientificNames", "agents", "manufacturers", "alternatives"] as const;
+  "medicines", "compositions", "scientificNames", "agents", "manufacturers", "alternatives", "prescriptions", "questions"] as const;
 export type MarketCardSort = typeof marketCardSortKeys[number];
 export function marketCardSortForKind(sort: string | null, kind: string | null): MarketCardSort {
   if (sort === "updated" || sort === "created" || (marketCommonStatistics as readonly string[]).includes(sort ?? ""))

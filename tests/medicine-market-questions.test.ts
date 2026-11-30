@@ -15,7 +15,7 @@ import { ZodError } from "zod";
 test("market questions: all three links, permissions, private solutions, and one historical answer", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261120_drug_classification.sql","20261130_market_questions.sql","20261130_z_market_question_options.sql"])
+  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
   await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member')");
   const query = db.query.bind(db);
@@ -29,7 +29,7 @@ test("market questions: all three links, permissions, private solutions, and one
       return id ? { id, displayName: id===1 ? "Owner":"Member", owner:id===1, kind:id===1 ? "admin":"member" } as User : null;
     },
     async enabled() {},
-  }));
+  }, true));
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error instanceof HttpError ? error.status : error instanceof ZodError ? 400 : 500)
       .json({message:error.message});
@@ -72,6 +72,36 @@ test("market questions: all three links, permissions, private solutions, and one
   for(const target of [composition,scientific,classification]){
     const panel=await call("GET","/cards/"+target.id+"/questions",undefined,0);
     assert.deepEqual(panel.items.map((x:{id:number})=>x.id),[question.id]);
+  }
+  // A query on the catalog, not a client-side sort of the current page.
+  const emptyClassification=await create("drug-classification","Newer empty classification");
+  const unlinkedComposition=await create("composition","Newer empty composition");
+  const unlinkedIngredient=await create("scientific-name","Newer empty ingredient");
+  await set(composition.id,"drugClassificationId",classification.id);
+  await set(other.id,"compositionId",composition.id);
+  const emptyMedicine=await create("medicine","Newer medicine without prescriptions");
+  await db.query(`INSERT INTO medicine_market_cards
+    (kind,name,normalized_name,status,created_by,idempotency_key,data)
+    VALUES ('prescription','Fixture prescription','fixture prescription','published',1,$1,$2::jsonb)`,
+    [randomUUID(),JSON.stringify({prescriptionLines:[other.id, {kind:"medicine",id:other.id}, {kind:"composition",id:composition.id}]})]);
+  for (const [kind,sort,expected,empty] of [
+    ["drug-classification","compositions",classification.id,emptyClassification.id],
+    ["drug-classification","medicines",classification.id,emptyClassification.id],
+    ["drug-classification","questions",classification.id,emptyClassification.id],
+    ["composition","questions",composition.id,unlinkedComposition.id],
+    ["scientific-name","questions",scientific.id,unlinkedIngredient.id],
+    ["medicine","prescriptions",other.id,emptyMedicine.id],
+  ] as const) {
+    const path="/cards?kind="+kind+"&sort="+sort;
+    const first=await call("GET",path+"&pageSize=1",undefined,0);
+    const second=await call("GET",path+"&pageSize=1&page=2",undefined,0);
+    assert.equal(first.total,2);
+    assert.equal(first.items[0].id,expected);
+    assert.equal(first.items[0].statistics.relations[sort],1);
+    assert.equal(second.items[0].id,empty);
+    assert.equal(second.items[0].statistics.relations[sort],0);
+    const offline=searchSavedMarketCards([second.items[0],first.items[0]],"/medicine-market"+path+"&pageSize=1");
+    assert.deepEqual(offline.items.map(x=>x.id),[expected]);
   }
   const binary={name:"Binary question?",options:["Yes","No"],correctAnswer:2,idempotencyKey:randomUUID()};
   await call("POST","/questions",{...binary,correctAnswer:3},1,400);

@@ -9,6 +9,13 @@ import { useMarketCacheScope, useMarketOffline } from "../market-query";
 export function MarketCardCounts({card, compact = false}: {card: MarketCard; compact?: boolean}) {
   const stats = card.statistics;
   if (!stats) return null;
+  const relationTitle = (key: string) => {
+    if (key === "prescriptions") return "الوصفات المنشورة التي تذكر هذا الصنف مباشرة، مرة واحدة لكل وصفة.";
+    if (key === "questions") return "الأسئلة المنشورة المرتبطة بهذا الكرت مباشرة.";
+    if (key === "medicines" && card.kind === "drug-classification")
+      return "الأصناف المنشورة المرتبطة بالتراكيب المنشورة في هذا التصنيف.";
+    if (key === "alternatives") return "عدد الأصناف المرتبطة بالتركيب نفسه، بما فيها هذا الصنف. صفر يعني أنه غير مرتبط بتركيب.";
+  };
   return <span className={compact ? "market-counts compact" : "market-counts"}>
     <span title="مرات الفتح"><Eye size={14}/>{stats.opens}<span className={compact ? "sr-only" : ""}> فتحات</span></span>
     <span title="التعليقات المعتمدة"><MessageCircle size={14}/>{stats.comments}<span className={compact ? "sr-only" : ""}> تعليقات معتمدة</span></span>
@@ -20,8 +27,8 @@ export function MarketCardCounts({card, compact = false}: {card: MarketCard; com
       {stats.ratingCount ? `${stats.ratingAverage?.toFixed(1) ?? "—"}/5` : "—"}
       <span>{compact ? ` (${stats.ratingCount})` : ` · ${stats.ratingCount} تقييم`}</span>
     </span>
-    {marketRelationKeys[card.kind]?.filter(key => (key !== "alternatives" && (key !== "manufacturers" || card.kind !== "agent")) || stats.relations[key] != null).map(key =>
-      <span key={key} title={key === "alternatives" ? "عدد الأصناف المرتبطة بالتركيب نفسه، بما فيها هذا الصنف. صفر يعني أنه غير مرتبط بتركيب." : undefined}>{marketRelationLabels[key]} {stats.relations[key] ?? 0}</span>)}
+    {marketRelationKeys[card.kind]?.filter(key => (!["alternatives", "prescriptions", "questions"].includes(key) && (key !== "manufacturers" || card.kind !== "agent")) || stats.relations[key] != null).map(key =>
+      <span key={key} title={relationTitle(key)}>{marketRelationLabels[key]} {stats.relations[key] ?? 0}</span>)}
   </span>;
 }
 
