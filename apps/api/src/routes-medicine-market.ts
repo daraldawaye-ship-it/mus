@@ -35,11 +35,12 @@ import { currentActor } from "./policies/access.ts";
 import { deny, HttpError, missing } from "./errors.ts";
 
 const marketMedicineAdminQuery = z.object({
-  sort: z.enum(["id","name","englishName","dosageForm","composition","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerMedicines","manufacturerAgent"]).default("updatedAt"),
+  sort: z.enum(["id","name","englishName","dosageForm","composition","classification","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerMedicines","manufacturerAgent"]).default("updatedAt"),
   direction: z.enum(["asc","desc"]).default("desc"),
   image: z.enum(["all","present","missing"]).default("all"),
   agentLink: z.enum(["all","present","missing"]).default("all"),
   compositionLink: z.enum(["all","present","missing"]).default("all"),
+  classificationLink: z.enum(["all","present","missing"]).default("all"),
   manufacturerLink: z.enum(["all","present","missing"]).default("all"),
 });
 
@@ -822,10 +823,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     await enabled(pool, req);
     const v = pagination(req);
     const archived = parse(z.enum(["true", "false"]), req.query.archived ?? "false") === "true";
-    const { sort, direction, image, agentLink, compositionLink, manufacturerLink } = parse(marketMedicineAdminQuery, {
+    const { sort, direction, image, agentLink, compositionLink, classificationLink, manufacturerLink } = parse(marketMedicineAdminQuery, {
       sort: req.query.sort, direction: req.query.direction, image: req.query.image,
       agentLink: req.query.agentLink, compositionLink: req.query.compositionLink,
-      manufacturerLink: req.query.manufacturerLink,
+      manufacturerLink: req.query.manufacturerLink, classificationLink: req.query.classificationLink,
     });
     const english = "NULLIF(btrim(c.data->>'englishName'),'')";
     const imageRef = (alias: "c" | "a") =>
@@ -849,21 +850,22 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const manufacturerMedicines = relationTotal("m","medicines","medicine","manufacturerId");
     const order = {
       id: "c.id", name: "c.normalized_name", englishName: "lower(" + english + ")",
-      dosageForm: "f.normalized_name", composition: "p.normalized_name",
+      dosageForm: "f.normalized_name", composition: "p.normalized_name", classification: "dc.normalized_name",
       agent: "a.normalized_name", manufacturer: "m.normalized_name",
       manufacturerAgent: "ma.normalized_name", hasImage, updatedAt: "c.updated_at", agentMedicines, agentManufacturers, compositionMedicines, manufacturerMedicines,
     }[sort];
-    const relation = (alias: string, kind: string, key: string, source: "c" | "m" = "c") => `
+    const relation = (alias: string, kind: string, key: string, source: "c" | "m" | "p" = "c") => `
       LEFT JOIN medicine_market_cards ${alias}
         ON ${alias}.id=CASE WHEN ${source}.data->>'${key}' ~ '^[0-9]{1,10}$'
           THEN (${source}.data->>'${key}')::bigint END
         AND ${alias}.kind='${kind}' AND ${alias}.status='published' AND NOT ${alias}.archived`;
     const from = " FROM medicine_market_cards c"
       + relation("f", "dosage-form", "dosageFormId") + relation("p", "composition", "compositionId")
+      + relation("dc", "drug-classification", "drugClassificationId", "p")
       + relation("a", "agent", "agentId") + relation("m", "manufacturer", "manufacturerId")
       + relation("ma", "agent", "agentId", "m");
     const fields = ["c.normalized_name","c.data->>'arabicSearchKey'","lower(" + english + ")",
-      "lower(c.data->>'keywords')","f.normalized_name","p.normalized_name","a.normalized_name","m.normalized_name","ma.normalized_name"];
+      "lower(c.data->>'keywords')","f.normalized_name","p.normalized_name","dc.normalized_name","a.normalized_name","m.normalized_name","ma.normalized_name"];
     const patterns = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))]
       .map(word => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
     const args: (string | boolean | number)[] = [archived];
@@ -873,8 +875,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       where += ` AND (${hasImage})=$${args.length}`;
     }
     // The visible linked cards, not merely stored IDs (which can be stale),
-    // are the source of truth for the three independent filters.
-    for (const [filter, column] of [[agentLink,"a.id"],[compositionLink,"p.id"],[manufacturerLink,"m.id"]] as const) {
+    // are the source of truth for the independent filters.
+    for (const [filter, column] of [[agentLink,"a.id"],[compositionLink,"p.id"],[classificationLink,"dc.id"],[manufacturerLink,"m.id"]] as const) {
       if (filter !== "all") where += ` AND ${column} IS ${filter === "present" ? "NOT " : ""}NULL`;
     }
     if (patterns.length) {
@@ -888,7 +890,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     }
     const [rows, count] = await Promise.all([
       pool.query(`SELECT c.id,c.name,c.archived,${english} AS "englishName",f.name AS "dosageForm",
-        p.name AS composition,a.name AS agent,m.name AS manufacturer,ma.name AS "manufacturerAgent",
+        p.name AS composition,dc.name AS classification,a.name AS agent,m.name AS manufacturer,ma.name AS "manufacturerAgent",
         (${hasImage}) AS "hasImage",c.updated_at AS "updatedAt",
         c.revision,${imageRef("c")} AS "medicineImage",
         a.id AS "agentId",a.revision AS "agentRevision",${imageRef("a")} AS "agentImage",

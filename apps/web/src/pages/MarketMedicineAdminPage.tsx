@@ -11,7 +11,7 @@ import { Button, Card, Field, Notice, PageHeader, Select } from "../ui";
 
 type Row = {
   id: number; name: string; englishName: string | null; dosageForm: string | null;
-  composition: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
+  composition: string | null; classification: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
   hasImage: boolean; updatedAt: string; archived: boolean; revision: number;
   medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null;
   agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null; manufacturerMedicines: number | null;
@@ -55,6 +55,7 @@ const columns: InteractiveTableColumn<Row, Column>[] = [
     <Link to={`${root}?kind=medicine&card=${row.id}${row.archived ? "&archived=true" : ""}`}>{row.name}</Link>},
   {key:"englishName", label:"الاسم الإنجليزي", width:220, sortable:true, cell: row => <bdi dir="ltr">{show(row.englishName)}</bdi>},
   {key:"composition", label:"التركيب", width:210, sortable:true, cell: row => show(row.composition)},
+  {key:"classification", label:"التصنيف", width:170, sortable:true, cell: row => show(row.classification)},
   {key:"compositionMedicines", label:"أصناف التركيب", width:125, sortable:true, cell: row => showCount(row.compositionMedicines)},
   {key:"dosageForm", label:"الشكل الصيدلاني", width:145, sortable:true, cell: row => show(row.dosageForm)},
   {key:"agent", label:"الوكيل", width:230, sortable:true, cell: row => <AgentCell row={row}/>},
@@ -70,6 +71,7 @@ const visibleColumns = columns.map(column => column.key);
 const linkFilters = [
   {key:"agentLink",label:"الوكيل",present:"له وكيل",missing:"بلا وكيل"},
   {key:"compositionLink",label:"التركيب",present:"له تركيب",missing:"بلا تركيب"},
+  {key:"classificationLink",label:"التصنيف",present:"له تصنيف",missing:"ليس له تصنيف"},
   {key:"manufacturerLink",label:"الشركة المصنّعة",present:"له شركة مصنّعة",missing:"بلا شركة مصنّعة"},
 ] as const;
 
@@ -78,7 +80,7 @@ export default function MarketMedicineAdminPage() {
   const {user} = useSession();
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState({
-    q: "", archived: "false", image: "all", agentLink: "all", compositionLink: "all", manufacturerLink: "all", page: 1, sort: "updatedAt" as Column, direction: "desc" as "asc" | "desc",
+    q: "", archived: "false", image: "all", agentLink: "all", compositionLink: "all", classificationLink: "all", manufacturerLink: "all", page: 1, sort: "updatedAt" as Column, direction: "desc" as "asc" | "desc",
   });
   useEffect(() => {
     const q = draft.trim();

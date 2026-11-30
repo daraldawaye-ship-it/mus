@@ -15,6 +15,7 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(await readFile("apps/api/market-migrations/001_market.sql", "utf8"));
+  await db.exec(await readFile("apps/api/market-migrations/20261120_drug_classification.sql", "utf8"));
   if (isolated) for (const file of ["20261116_card_statistics.sql","20261117_card_rating_statistics.sql","20261127_agent_manufacturer_statistics.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + file, "utf8"));
   await db.exec("INSERT INTO users(id,display_name) VALUES(1,'Owner')");
@@ -195,4 +196,37 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   assert.equal(asc.items[0].id,single);
   const tops = await (await get("sort=manufacturerMedicines&direction=desc&pageSize=1")).json();
   assert.ok(tops.items[0].manufacturerMedicines > 1);
+
+  // Classification comes exclusively from the visible linked composition.
+  const cardio = await add("drug-classification","Cardio group");
+  const digestive = await add("drug-classification","Digestive group");
+  const archivedClass = await add("drug-classification","Disabled group",{},true);
+  const pendingClass = await add("drug-classification","Unpublished group",{},false,"pending");
+  const cardioComp = await add("composition","Category fixture A",{drugClassificationId:String(cardio)});
+  const digestiveComp = await add("composition","Category fixture B",{drugClassificationId:digestive});
+  const archivedComp = await add("composition","Category fixture C",{drugClassificationId:cardio},true);
+  const inactiveClassComp = await add("composition","Category fixture D",{drugClassificationId:archivedClass});
+  const pendingClassComp = await add("composition","Category fixture E",{drugClassificationId:pendingClass});
+  const malformedClassComp = await add("composition","Category fixture F",{drugClassificationId:"broken"});
+  const plainComp = await add("composition","Category fixture G");
+  const pA=await add("medicine","Category fixture 1",{compositionId:cardioComp,drugClassificationId:digestive});
+  const pB=await add("medicine","Category fixture 2",{compositionId:digestiveComp});
+  const missingClass = await Promise.all([archivedComp,inactiveClassComp,pendingClassComp,malformedClassComp,plainComp,undefined].map(
+    (compositionId,i)=>add("medicine","Category fixture "+(i+3),{compositionId,drugClassificationId:cardio}),
+  ));
+  const filterBase = "q=Category%20fixture&sort=classification&direction=asc";
+  const withClass = await (await get(filterBase+"&classificationLink=present&pageSize=1")).json();
+  assert.equal(withClass.total,2);
+  assert.deepEqual(withClass.items.map((row:{id:number;classification:string})=>[row.id,row.classification]),[[pA,"Cardio group"]]);
+  const nextCat = await (await get(filterBase+"&classificationLink=present&pageSize=1&page=2")).json();
+  assert.deepEqual(nextCat.items.map((row:{id:number;classification:string})=>[row.id,row.classification]),[[pB,"Digestive group"]]);
+  const withoutClass = await (await get(filterBase+"&classificationLink=missing&pageSize=20")).json();
+  assert.equal(withoutClass.total,missingClass.length);
+  assert.deepEqual(new Set(withoutClass.items.map((row:{id:number})=>row.id)),new Set(missingClass));
+  assert.ok(withoutClass.items.every((row:{classification:string|null})=>row.classification===null));
+  const allCategories = await (await get(filterBase+"&classificationLink=all&pageSize=20")).json();
+  assert.equal(allCategories.total,8);
+  const missingWithComposition = await (await get(filterBase+"&classificationLink=missing&compositionLink=present")).json();
+  assert.equal(missingWithComposition.total,4);
+  assert.equal((await get("classificationLink=unexpected")).status,400);
 });
