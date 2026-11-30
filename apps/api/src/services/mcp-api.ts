@@ -1,3 +1,4 @@
+import { ownerMarketCardNotesPath, ownerMarketCardNotesSchema } from "../market/owner-card-notes.ts";
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
 import { ownerPharmacyBatchSchema, mcpBodySchemas as marketSchemas } from "../routes-medicine-market.ts";
@@ -30,6 +31,12 @@ import {
 // Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  ["GET "+ownerMarketCardNotesPath]: {source:"market/owner-card-notes.ts",pathParams:["cardId"],queryFields:[],
+    description:"قراءة ملاحظات كرت السوق الخاصة بالمالك المتصل؛ لا تُضمّن في بيانات الكرت العامة."},
+  ["PATCH "+ownerMarketCardNotesPath]: {source:"market/owner-card-notes.ts",pathParams:["cardId"],queryFields:[],
+    description:"اقرأ الملاحظة أولًا ومرّر revision في expectedRevision. عند طلب الإضافة احفظ النص السابق وألحق الجديد فقط دون تكرار؛ لا تستبدله إلا بتوجيه صريح.",
+    bodyContract:"ownerMarketCardNotesSchema",bodySchema:z.toJSONSchema(ownerMarketCardNotesSchema,{io:"input"})},
+
   "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"]},
   "POST /medicine-market/owner/questions-batch": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionBatchSchema",bodySchema:z.toJSONSchema(marketSchemas.questionBatchSchema,{io:"input"})},
   "POST /medicine-market/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionCreateSchema",bodySchema:z.toJSONSchema(marketSchemas.questionCreateSchema,{io:"input"})},

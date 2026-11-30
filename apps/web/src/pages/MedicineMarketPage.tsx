@@ -1,3 +1,4 @@
+import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
@@ -1276,7 +1277,7 @@ export function MedicineMarketPage({
 }: {
   tab?: "catalog" | "review" | "contributions" | "points";
 }) {
-  const { user, visitorOnly } = useSession(),
+  const { user, visitorOnly, employeePreview } = useSession(),
     client = useQueryClient(),
     guard = useScopeGuard(`public:medicine-market:${tab}`);
   const navigate=useNavigate();
@@ -1797,6 +1798,8 @@ export function MedicineMarketPage({
                       </div>
                     )}
                   </div>
+                  {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
+                    <MarketAdministrativeNotes key={`${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
                   {(card.kind==="question"||questionTargetKinds.includes(card.kind))&&<MarketQuestionPanel
                     key={String(user?.id??"guest")+":"+card.id} card={card} offline={marketOffline}
                     canManage={!!permissions?.canModerate&&!card.archived&&card.status==="published"}
