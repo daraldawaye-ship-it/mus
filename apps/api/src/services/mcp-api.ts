@@ -1,6 +1,6 @@
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
-import { ownerPharmacyBatchSchema } from "../routes-medicine-market.ts";
+import { ownerPharmacyBatchSchema, mcpBodySchemas as marketSchemas } from "../routes-medicine-market.ts";
 import { stagingImageAssetsOperation, stagingImageAssetsSchema } from "../market-staging-image-assets.ts";
 import { marketImageLabelBatchSchema } from "../market-image-labels.ts";
 import { imageNameMatchOperation, imageNameMatchSchema } from "../market-image-name-match.ts";
@@ -30,6 +30,11 @@ import {
 // Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"]},
+  "POST /medicine-market/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionCreateSchema",bodySchema:z.toJSONSchema(marketSchemas.questionCreateSchema,{io:"input"})},
+  "PUT /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"],bodyContract:"questionLinkSchema",bodySchema:z.toJSONSchema(marketSchemas.questionLinkSchema,{io:"input"})},
+  "PATCH /medicine-market/cards/:cardId/question": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"],bodyContract:"questionEditSchema",bodySchema:z.toJSONSchema(marketSchemas.questionEditSchema,{io:"input"})},
+  "POST /medicine-market/cards/:cardId/answer": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"],bodyContract:"questionAnswerSchema",bodySchema:z.toJSONSchema(marketSchemas.questionAnswerSchema,{io:"input"})},
   ["GET " + itemAdministrativeNotesPath]: {
     source: "routes-owner-administrative-notes.ts", pathParams: ["companyId", "id"], queryFields: [],
     description: "قراءة الملاحظات الإدارية لكرت صنف حسب صلاحية العرض في مركز الصلاحيات.",

@@ -20,7 +20,7 @@ const ROOT = "/medicine-market";
 const SECTION_SIZE = 10;
 const SECTION_ORDER: MarketKind[] = [
   "agent", "wholesaler", "medicine", "composition", "drug-classification", "scientific-name",
-  "manufacturer", "pharmacy", "prescription", "doctor", "hospital", "clinic", "college",
+  "question", "manufacturer", "pharmacy", "prescription", "doctor", "hospital", "clinic", "college",
 ];
 
 /** Keep all market browsing menus and section previews in the same order. */
