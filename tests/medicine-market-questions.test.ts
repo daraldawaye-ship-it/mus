@@ -85,6 +85,14 @@ test("market questions: all three links, permissions, private solutions, and one
   assert.equal((await call("GET","/cards/"+bid+"/questions",undefined,2)).question.options.length,2);
   await call("POST","/cards/"+bid+"/answer",{selected:3,revision:1},2,400);
   assert.equal((await call("POST","/cards/"+bid+"/answer",{selected:2,revision:1},2)).correct,true);
+  await call("POST","/owner/question-links-batch",{items:[{questionId:bid,targetId:composition.id}]},2,403);
+  await call("POST","/owner/question-links-batch",{items:[{questionId:bid,targetId:other.id}]},1,400);
+  const links=[{questionId:bid,targetId:composition.id},{questionId:bid,targetId:classification.id}];
+  assert.equal((await call("POST","/owner/question-links-batch",{items:links})).created,2);
+  assert.equal((await call("POST","/owner/question-links-batch",{items:links})).created,0);
+  assert.equal((await call("GET","/cards/"+bid+"/questions",undefined,2)).items.length,2);
+  await call("PUT","/cards/"+composition.id+"/questions",{questionId:bid,linked:false},1);
+  await call("PUT","/cards/"+classification.id+"/questions",{questionId:bid,linked:false},1);
   const path="/cards/"+question.id;
   const before=await call("GET",path+"/questions",undefined,2);
   assert.equal(before.items.length,3);

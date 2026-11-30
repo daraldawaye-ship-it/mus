@@ -603,6 +603,7 @@ const questionCreateSchema = questionContentSchema.extend({ name:text.min(1), id
 const questionEditSchema = questionContentSchema.extend({ name:text.min(1), revision:z.number().int().positive() }).strict().refine(v=>v.correctAnswer<=v.options.length,"الإجابة خارج الخيارات");
 const questionBatchSchema=z.object({items:z.array(questionCreateSchema).min(1).max(20)}).strict();
 const questionLinkSchema = z.object({ questionId:z.number().int().positive().max(2147483647), linked:z.boolean() }).strict();
+const questionLinkBatchSchema=z.object({items:z.array(z.object({questionId:z.number().int().positive().max(2147483647),targetId:z.number().int().positive().max(2147483647)}).strict()).min(1).max(100)}).strict();
 const questionAnswerSchema = z.object({ selected:z.number().int().min(1).max(4), revision:z.number().int().positive() }).strict();
 const questionTargets = ["composition","scientific-name","drug-classification"];
 const contributionSchema = z
@@ -711,7 +712,7 @@ const ownerImagesBatchSchema = z.object({
 const backfillMarketImagesSchema = z.object({ retryFailed: z.boolean().default(false) }).strict();
 
 export const mcpBodySchemas = {
-  questionCreateSchema, questionEditSchema, questionLinkSchema, questionAnswerSchema, questionBatchSchema,
+  questionCreateSchema, questionEditSchema, questionLinkSchema, questionAnswerSchema, questionBatchSchema, questionLinkBatchSchema,
   marketImageUploadSchema,
   ownerImagesBatchSchema,
   backfillMarketImagesSchema,
@@ -1641,6 +1642,30 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     if(!questionTargets.includes(card.kind))throw new HttpError(400,"invalid_question_target","نوع الكرت لا يدعم الأسئلة");
     const items=(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.question_id WHERE l.target_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.id DESC",[card.id])).rows;
     res.set("Cache-Control","private, no-store").json({items});
+  }));
+  // Owner bulk linking uses the same published-card, permission and audit rules as the single-link route.
+  router.post(root+"/owner/question-links-batch",handler(async(req,res)=>{
+    const input=parse(questionLinkBatchSchema,req.body);
+    const result=await transaction(pool,async db=>{
+      const u=(await viewer(db,req,true))!;
+      if(!u.owner||!perms(u).canModerate)deny("الربط الجماعي للأسئلة للمالك");
+      await enabled(db,req,"medicine-market",true);
+      const unique=[...new Map(input.items.map(x=>[x.questionId+":"+x.targetId,x])).values()];
+      const ids=[...new Set(unique.flatMap(x=>[x.questionId,x.targetId]))].sort((a,b)=>a-b);
+      const cards=(await db.query("SELECT id,kind,status,archived FROM medicine_market_cards WHERE id=ANY($1::int[]) ORDER BY id FOR SHARE",[ids])).rows;
+      const byId=new Map(cards.map(c=>[c.id,c]));
+      for(const link of unique){
+        const question=byId.get(link.questionId),target=byId.get(link.targetId);
+        if(!question||question.kind!=="question"||question.archived||question.status!=="published"||
+           !target||!questionTargets.includes(target.kind)||target.archived||target.status!=="published")
+          throw new HttpError(400,"invalid_question_target","الربط يتطلب سؤالًا منشورًا وكرت تركيب أو اسم علمي أو تصنيف منشورًا");
+      }
+      const {rows}=await db.query("INSERT INTO market_question_links(question_id,target_id) SELECT * FROM unnest($1::int[],$2::int[]) ON CONFLICT DO NOTHING RETURNING question_id,target_id",
+        [unique.map(x=>x.questionId),unique.map(x=>x.targetId)]);
+      for(const row of rows)await auditMarket(db,u,"question.link",row.question_id,{targetId:row.target_id,linked:false},{targetId:row.target_id,linked:true});
+      return {requested:unique.length,created:rows.length,items:unique};
+    });
+    res.json(result);
   }));
   router.put(root+"/cards/:cardId/questions",handler(async(req,res)=>{
     const input=parse(questionLinkSchema,req.body);
