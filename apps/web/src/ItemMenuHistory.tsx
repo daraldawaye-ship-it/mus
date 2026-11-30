@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import type { ItemCompositionPeers, Page } from "../../../packages/contracts/src/index";
+import type { Invoice, ItemCompositionPeers, Page } from "../../../packages/contracts/src/index";
 import { stockMovementKindLabels, type StockMovement } from "../../../packages/contracts/src/inventory";
 import { formatWorkPanelOperationQuantity, formatWorkPanelMovementQuantity, workPanelStockMovementQuantity, isStockAdjustment, stockMovementOperationReference, signedStockMovementQuantity, workPanelMovementKindLabels, workPanelPurchaseSupplier } from "./stock-movement-display";
 import { api } from "./api";
+import { Dialog } from "./ui";
 import { connectionSnapshot, subscribeConnection } from "./connection-mode";
 import { formatMoney } from "./format-money";
 import { WorkPanelPurchasePrice, type WorkPanelPurchasePriceAccess } from "./WorkPanelPurchasePrice";
@@ -75,17 +76,55 @@ type MovementInvoiceDetail = MovementAmounts & {
   invoiceLineId: number;
   invoiceId: number;
   partyName: string | null;
+  purchaseReference?: string | null;
   firstUnitMultiplier: string | null;
 };
 
 type StaffDockMovement=MovementAmounts & {
   id:number; kind:"sale"|"sales_return"|"purchase"|"purchase_return"|"adjustment_surplus"|"adjustment_shortage";
   operationId:number|null;
+  invoiceId?:number|null; purchaseReference?:string|null;
   documentDate:string;quantitySmallest:string;firstUnitMultiplier:string|null;
 };
 
-function StaffWorkPanelMovementTable({rows,beforeFooter,footer,purchaseOnly}:{
-  rows:StaffDockMovement[];beforeFooter?:ReactNode;footer?:ReactNode;purchaseOnly:boolean;
+// An invoice is fetched only on click, through the existing invoice permission check.
+function ItemMovementInvoice({userId,companyId,invoiceId,onClose}:{
+  userId:number;companyId:number;invoiceId:number;onClose:()=>void;
+}) {
+  const result=useQuery({
+    queryKey:["item-movement-invoice",userId,companyId,invoiceId],
+    queryFn:({signal})=>api<{invoice:Invoice}>(`/companies/${companyId}/invoices/${invoiceId}`,{signal}),
+    retry:false,
+  });
+  const invoice=result.data?.invoice;
+  return <Dialog open onClose={onClose} title={invoice?`أصناف الفاتورة ${invoice.number}`:"أصناف الفاتورة"}>
+    {result.isPending && <p role="status">جارٍ تحميل أصناف الفاتورة…</p>}
+    {result.isError && <p role="alert">تعذّر عرض الفاتورة. تحقق من الاتصال وصلاحية عرض الفواتير.</p>}
+    {invoice && <div className="invoice-item-options-scroll">
+      <table className="invoice-item-options-table" dir="rtl">
+        <thead><tr><th scope="col">الصنف</th><th scope="col">الكمية</th><th scope="col">السعر</th></tr></thead>
+        <tbody>{invoice.lines.map(line=><tr key={line.id}><td>{line.itemName}</td>
+          <td><bdi>{formatMoney(line.quantity)}</bdi> {line.unitName}</td>
+          <td><bdi>{formatMoney(line.unitPrice)} {invoice.currencyCode}</bdi></td>
+        </tr>)}</tbody>
+      </table>
+      <Link to={`/companies/${companyId}/invoices/${invoice.id}`} onClick={onClose}>فتح الفاتورة كاملة</Link>
+    </div>}
+  </Dialog>;
+}
+
+function MovementInvoiceTrigger({kind,invoiceId,onOpen}:{
+  kind:StockMovement["kind"];invoiceId?:number|null;onOpen:(id:number)=>void;
+}) {
+  const label=workPanelMovementKindLabels[kind];
+  return invoiceId && ["sale","sales_return","purchase","purchase_return"].includes(kind)
+    ? <button type="button" className="work-panel-invoice-trigger" title="عرض كل أصناف الفاتورة"
+        aria-label={`${label}: عرض كل أصناف الفاتورة`} onClick={()=>onOpen(invoiceId)}>{label}</button>
+    : <span>{label}</span>;
+}
+
+function StaffWorkPanelMovementTable({rows,beforeFooter,footer,purchaseOnly,onOpenInvoice}:{
+  rows:StaffDockMovement[];beforeFooter?:ReactNode;footer?:ReactNode;purchaseOnly:boolean;onOpenInvoice:(id:number)=>void;
 }){
   return <div className="invoice-item-options-scroll work-panel-movement-scroll" role="region" tabIndex={0}
     aria-label={purchaseOnly?"جدول مشتريات الصنف":"جدول حركات الصنف"}>
@@ -95,7 +134,9 @@ function StaffWorkPanelMovementTable({rows,beforeFooter,footer,purchaseOnly}:{
         const quantity=workPanelStockMovementQuantity(row.kind,row.quantitySmallest,row.firstUnitMultiplier);
         return <tr key={row.id}>
           <td><ScrollableTableCell><span className="work-panel-movement-kind" data-movement-kind={row.kind}>
-            <span className="work-panel-movement-kind-dot" aria-hidden="true" />{workPanelMovementKindLabels[row.kind]}
+            <span className="work-panel-movement-kind-dot" aria-hidden="true" />
+            {purchaseOnly && row.purchaseReference && <bdi title="رقم مرجع فاتورة المورد">({row.purchaseReference})</bdi>}
+            <MovementInvoiceTrigger kind={row.kind} invoiceId={row.invoiceId} onOpen={onOpenInvoice} />
             {row.operationId!=null&&<bdi title="رقم تسوية المخزون"> #{row.operationId}</bdi>}
           </span></ScrollableTableCell></td>
           <td className="invoice-item-options-number" title={isStockAdjustment(row.kind)?"كمية التسوية بأصغر جزء":quantity.exact??"لا يتوفر معامل تاريخي موثّق للتحويل إلى الوحدة الأولى"}>
@@ -112,12 +153,14 @@ function StaffWorkPanelMovementTable({rows,beforeFooter,footer,purchaseOnly}:{
   </div>;
 }
 
-function WorkPanelMovementTable({ rows, invoiceDetails, beforeFooter, footer, scrollKey }: {
+function WorkPanelMovementTable({ rows, invoiceDetails, beforeFooter, footer, scrollKey, purchaseOnly, onOpenInvoice }: {
   rows: StockMovement[];
   invoiceDetails: MovementInvoiceDetail[];
   beforeFooter?: ReactNode;
   footer?: ReactNode;
   scrollKey: string;
+  purchaseOnly:boolean;
+  onOpenInvoice:(id:number)=>void;
 }) {
   const viewport=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(viewport.current)viewport.current.scrollTop=0;},[scrollKey]);
@@ -137,7 +180,7 @@ function WorkPanelMovementTable({ rows, invoiceDetails, beforeFooter, footer, sc
           const counterparty = purchase ? (invoice?.partyName?.trim() || workPanelPurchaseSupplier(row)) :
             sale ? invoice?.partyName?.trim() : null;
           const reference = !row.invoiceId ? stockMovementOperationReference(row) : null;
-          const details = [counterparty, row.createdByName, row.doctorName, row.notes]
+          const details = [purchaseOnly ? invoice?.purchaseReference : null, counterparty, row.createdByName, row.doctorName, row.notes]
             .flatMap(value => value?.trim() ? [value.trim().replace(/\s+/g, " ")] : []);
           return (
             <Fragment key={row.id}>
@@ -145,7 +188,7 @@ function WorkPanelMovementTable({ rows, invoiceDetails, beforeFooter, footer, sc
                 <td title={stockMovementKindLabels[row.kind]}>
                   <ScrollableTableCell><span className="work-panel-movement-kind" data-movement-kind={row.kind}>
                     <span className="work-panel-movement-kind-dot" aria-hidden="true" />
-                    <span>{workPanelMovementKindLabels[row.kind]}</span>
+                    <MovementInvoiceTrigger kind={row.kind} invoiceId={row.invoiceId} onOpen={onOpenInvoice} />
                   </span></ScrollableTableCell>
                 </td>
                 <td className="invoice-item-options-number" title={isStockAdjustment(row.kind)?"كمية التسوية بأصغر جزء":quantity.exact ?? "لا يتوفر معامل تاريخي موثّق للتحويل إلى الوحدة الأولى"}>
@@ -255,6 +298,8 @@ export function ItemMenuHistory({
   canCreateMemo?: boolean;
   canViewItemCompositions?: boolean;
 }) {
+  const [previewInvoiceId,setPreviewInvoiceId]=useState<number|null>(null);
+  useEffect(()=>setPreviewInvoiceId(null),[companyId,itemId,resetKey,fixedView,purchaseOnly]);
   const [selectedView, setView] = useState<ItemMenuView | null>(null);
   const view = fixedView ?? selectedView;
   const [page, setPage] = useState(1);
@@ -472,11 +517,14 @@ export function ItemMenuHistory({
               </div>
             </div>
           ))) : isMovement && workPanelMovement ? (
-            staffDockMovement ? <StaffWorkPanelMovementTable rows={failed?[]:staffMovement.data?.items??[]} purchaseOnly={purchaseOnly}
-              beforeFooter={purchasePrice} footer={!waiting&&!failed?controls:undefined} /> :
+            <>
+            {previewInvoiceId!==null && <ItemMovementInvoice key={`${companyId}:${previewInvoiceId}`} userId={userId} companyId={companyId} invoiceId={previewInvoiceId} onClose={()=>setPreviewInvoiceId(null)} />}
+            {staffDockMovement ? <StaffWorkPanelMovementTable rows={failed?[]:staffMovement.data?.items??[]} purchaseOnly={purchaseOnly}
+              beforeFooter={purchasePrice} footer={!waiting&&!failed?controls:undefined} onOpenInvoice={setPreviewInvoiceId} /> :
             <WorkPanelMovementTable scrollKey={`${itemId}:${page}:${movementDateFrom}:${movementDateTo}`} beforeFooter={purchasePrice}
               rows={movements.data?.items ?? []} invoiceDetails={movementInvoices.data?.items ?? []}
-              footer={!waiting && !failed ? controls : undefined} />
+              footer={!waiting && !failed ? controls : undefined} purchaseOnly={purchaseOnly} onOpenInvoice={setPreviewInvoiceId} />}
+            </>
           ) : inlineOperations ? (
             !invalidOperationDates && !waiting && !failed &&
               <WorkPanelOperationsTable rows={history.data?.items ?? []} label={operationLabel} footer={controls} showAdjustmentDetails={showAdjustmentDetails} />

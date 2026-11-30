@@ -49,6 +49,7 @@ import { resolveInvoicePostingDate } from "./services/invoice-posting-date.ts";
 export const workPanelMovementInvoiceSql = `SELECT m.id AS "movementId", il.id AS "invoiceLineId", i.id AS "invoiceId",
              CASE WHEN i.kind='purchase' THEN NULLIF(i.supplier_account_name,'')
                   ELSE NULLIF(i.counterparty_account_name,'') END AS "partyName",
+             CASE WHEN i.kind='purchase' THEN NULLIF(BTRIM(i.supplier_receipt_number),'') END AS "purchaseReference",
              il.unit_price::text AS "postedUnitPrice",
              CASE WHEN il.factor2 > 0 AND il.factor3 > 0
                THEN (il.factor2::bigint * il.factor3::bigint)::text END AS "firstUnitMultiplier",
@@ -65,7 +66,7 @@ export const workPanelMovementInvoiceSql = `SELECT m.id AS "movementId", il.id A
 // The staff route is scoped to items selectable in the item container.
 export const workPanelStaffMovementInvoiceSql =
   `SELECT "movementId", "invoiceLineId", "invoiceId", "postedUnitPrice", "firstUnitMultiplier",
-          "unitPriceFirstUnit", "lineValue", "invoiceDiscount", "invoiceNet"
+          "unitPriceFirstUnit", "lineValue", "invoiceDiscount", "invoiceNet", "purchaseReference"
    FROM (${workPanelMovementInvoiceSql}) AS exact_movements
    WHERE EXISTS (SELECT 1 FROM items WHERE company_id=$1 AND id=$2 AND active)`;
 

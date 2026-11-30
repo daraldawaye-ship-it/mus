@@ -11,6 +11,9 @@ SELECT m.id,m.kind,m.document_date::text AS "documentDate",
        m.quantity_smallest::text AS "quantitySmallest",
        il.unit_price::text AS "postedUnitPrice",
        so.id AS "operationId",
+       CASE WHEN il.id IS NOT NULL THEN i.id END AS "invoiceId",
+       CASE WHEN il.id IS NOT NULL AND i.kind='purchase'
+         THEN NULLIF(BTRIM(i.supplier_receipt_number),'') END AS "purchaseReference",
        CASE WHEN il.factor2>0 AND il.factor3>0
          THEN (il.factor2::bigint*il.factor3::bigint)::text END AS "firstUnitMultiplier",
        ${workPanelLineAmountColumns}

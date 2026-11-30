@@ -521,3 +521,5 @@
     outline: 2px solid var(--focus, currentColor); outline-offset: -5px; border-radius: 50%;
   }
 }
+
+.work-panel-invoice-trigger{border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
