@@ -1,6 +1,7 @@
 export const marketKinds = [
   "medicine",
   "prescription",
+  "question",
   "composition",
   "scientific-name",
   "drug-classification",
@@ -81,6 +82,7 @@ const locationRelations = [
 ];
 const directory = [name, image, phone, address, ...locationRelations, contacts, keywords];
 export const marketTypes: MarketType[] = [
+  { key: "question", label: "الأسئلة", fields: [f("name", "السؤال"), keywords] },
   {
     key: "prescription",
     label: "الوصفات الطبية",
