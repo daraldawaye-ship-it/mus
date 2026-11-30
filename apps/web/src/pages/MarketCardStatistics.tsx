@@ -28,7 +28,7 @@ export function MarketCardCounts({card, compact = false}: {card: MarketCard; com
       <span>{compact ? ` (${stats.ratingCount})` : ` · ${stats.ratingCount} تقييم`}</span>
     </span>
     {marketRelationKeys[card.kind]?.filter(key => (!["alternatives", "prescriptions", "questions"].includes(key) && (key !== "manufacturers" || card.kind !== "agent")) || stats.relations[key] != null).map(key =>
-      <span key={key} title={relationTitle(key)}>{marketRelationLabels[key]} {stats.relations[key] ?? 0}</span>)}
+      <span key={key} title={relationTitle(key)}>{key === "alternatives" ? "التركيب\u00a0" : marketRelationLabels[key] + " "}{stats.relations[key] ?? 0}</span>)}
   </span>;
 }
 
