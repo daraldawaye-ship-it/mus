@@ -31,6 +31,7 @@ import {
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
   "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"]},
+  "POST /medicine-market/owner/questions-batch": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionBatchSchema",bodySchema:z.toJSONSchema(marketSchemas.questionBatchSchema,{io:"input"})},
   "POST /medicine-market/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionCreateSchema",bodySchema:z.toJSONSchema(marketSchemas.questionCreateSchema,{io:"input"})},
   "PUT /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"],bodyContract:"questionLinkSchema",bodySchema:z.toJSONSchema(marketSchemas.questionLinkSchema,{io:"input"})},
   "PATCH /medicine-market/cards/:cardId/question": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"],bodyContract:"questionEditSchema",bodySchema:z.toJSONSchema(marketSchemas.questionEditSchema,{io:"input"})},

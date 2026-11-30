@@ -594,13 +594,14 @@ const createCardSchema = z
   .strict();
 
 const questionContentSchema = z.object({
-  options: z.array(z.string().trim().min(1).max(300)).length(4).refine(v=>new Set(v.map(norm)).size===4,"الخيارات يجب أن تكون مختلفة"),
+  options: z.array(z.string().trim().min(1).max(300)).min(2).max(4).refine(v=>new Set(v.map(norm)).size===v.length,"الخيارات يجب أن تكون مختلفة"),
   correctAnswer: z.number().int().min(1).max(4),
   explanation: z.string().trim().max(5000).default(""),
   source: z.string().trim().max(1000).default(""),
 }).strict();
-const questionCreateSchema = questionContentSchema.extend({ name:text.min(1), idempotencyKey:z.string().uuid(), targetId:z.number().int().positive().max(2147483647).optional() }).strict();
-const questionEditSchema = questionContentSchema.extend({ name:text.min(1), revision:z.number().int().positive() }).strict();
+const questionCreateSchema = questionContentSchema.extend({ name:text.min(1), idempotencyKey:z.string().uuid(), targetId:z.number().int().positive().max(2147483647).optional() }).strict().refine(v=>v.correctAnswer<=v.options.length,"الإجابة خارج الخيارات");
+const questionEditSchema = questionContentSchema.extend({ name:text.min(1), revision:z.number().int().positive() }).strict().refine(v=>v.correctAnswer<=v.options.length,"الإجابة خارج الخيارات");
+const questionBatchSchema=z.object({items:z.array(questionCreateSchema).min(1).max(20)}).strict();
 const questionLinkSchema = z.object({ questionId:z.number().int().positive().max(2147483647), linked:z.boolean() }).strict();
 const questionAnswerSchema = z.object({ selected:z.number().int().min(1).max(4), revision:z.number().int().positive() }).strict();
 const questionTargets = ["composition","scientific-name","drug-classification"];
@@ -710,7 +711,7 @@ const ownerImagesBatchSchema = z.object({
 const backfillMarketImagesSchema = z.object({ retryFailed: z.boolean().default(false) }).strict();
 
 export const mcpBodySchemas = {
-  questionCreateSchema, questionEditSchema, questionLinkSchema, questionAnswerSchema,
+  questionCreateSchema, questionEditSchema, questionLinkSchema, questionAnswerSchema, questionBatchSchema,
   marketImageUploadSchema,
   ownerImagesBatchSchema,
   backfillMarketImagesSchema,
@@ -1588,10 +1589,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       throw new HttpError(400,"invalid_question_target","اختر تركيبًا أو اسمًا علميًا أو تصنيفًا دوائيًا منشورًا");
     return target;
   }
-  router.post(root+"/questions",handler(async(req,res)=>{
-    const input=parse(questionCreateSchema,req.body);
-    const result=await transaction(pool,async db=>{
-      const u=(await viewer(db,req,true))!, p=perms(u);
+  async function saveQuestion(db:Database,req:Request,u:MarketViewer,input:z.infer<typeof questionCreateSchema>){
+      const p=perms(u);
       if(!p.canModerate)deny("إضافة الأسئلة للإدارة");
       await enabled(db,req,"medicine-market",true);
       if(input.targetId)await checkQuestionTarget(db,input.targetId,u);
@@ -1607,7 +1606,21 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         if(!content||!same(content.options,input.options)||content.correct_answer!==input.correctAnswer||
           content.explanation!==input.explanation||content.source!==input.source||!linked)throw conflict("مفتاح الطلب مرتبط بسؤال مختلف أو تغير السؤال");
       }
-      return {card:cardOutput(row,p)};
+      return {card:cardOutput(row,p),created};
+  }
+  router.post(root+"/questions",handler(async(req,res)=>{
+    const input=parse(questionCreateSchema,req.body);
+    const result=await transaction(pool,async db=>saveQuestion(db,req,(await viewer(db,req,true))!,input));
+    res.status(201).json(result);
+  }));
+  router.post(root+"/owner/questions-batch",handler(async(req,res)=>{
+    const input=parse(questionBatchSchema,req.body);
+    const result=await transaction(pool,async db=>{
+      const u=(await viewer(db,req,true))!;
+      if(!u.owner||!perms(u).canModerate)deny("استيراد الأسئلة للمالك");
+      const items=[];
+      for(const q of input.items)items.push(await saveQuestion(db,req,u,q));
+      return {items};
     });
     res.status(201).json(result);
   }));
@@ -1674,6 +1687,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const content=(await db.query("SELECT * FROM market_question_content WHERE card_id=$1",[card.id])).rows[0];
       if(!content)missing();
       if(content.revision!==input.revision)throw conflict("تغير السؤال؛ حدّث الكرت");
+      if(input.selected>content.options.length)throw new HttpError(400,"invalid_option","اختر إجابة من الخيارات المتاحة");
       await db.query("INSERT INTO market_question_answers(question_id,user_id,revision,selected,correct,correct_answer,correct_text,selected_text,explanation,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING",
         [card.id,u.id,content.revision,input.selected,input.selected===content.correct_answer,content.correct_answer,content.options[content.correct_answer-1],content.options[input.selected-1],content.explanation,content.source]);
       return (await db.query(questionAnswerSelect,[card.id,u.id])).rows[0];
