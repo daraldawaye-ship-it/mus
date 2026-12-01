@@ -1,3 +1,4 @@
+import { InlineDisclosure } from "../InlineDisclosure";
 import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -1204,7 +1205,7 @@ const emptyQuestion=():QuestionDraft=>({options:["","","",""],correctAnswer:1,ex
 const questionTargetKinds:Kind[]=["composition","scientific-name","drug-classification"];
 type QuestionAudience={correct:number;incorrect:number};
 type QuestionAnswer={audience?:QuestionAudience;revision:number;selected:number;correct:boolean;correctAnswer:number;correctText:string;selectedText:string;explanation:string;source:string;answeredAt:string;nextAnswerAt:string};
-type QuestionData={audience?:QuestionAudience;options:string[];revision:number;answer:QuestionAnswer|null;counts?:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">};
+type QuestionData={audience?:QuestionAudience;author?:string|null;citation?:string;options:string[];revision:number;answer:QuestionAnswer|null;counts?:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">};
 type QuestionPanelData={items:{id:number;name:string;kind:Kind;question?:QuestionData}[];question?:QuestionData;nextCursor?:string|null};
 const marketAnswerDate=new Intl.DateTimeFormat("ar-YE",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Aden"});
 function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:(v:QuestionDraft)=>void;disabled:boolean}){
@@ -1221,8 +1222,15 @@ function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:
     <Field label="المصدر (اختياري)" value={value.source} maxLength={1000} disabled={disabled} onChange={e=>onChange({...value,source:e.target.value})}/>
   </div>;
 }
-function MarketQuestionChoices({id,question,canAnswer,onAnswer,onConflict}:{
-  id:number;question:QuestionData;canAnswer:boolean;onAnswer:(answer:QuestionAnswer)=>void;onConflict:()=>void;
+function MarketQuestionAudienceCounts({audience}:{audience:QuestionAudience}){
+  return <div className="market-question-audience" aria-label="إجابات الجمهور">
+    <span>إجابات الجمهور</span>
+    <span>✓ صحيحة: <b>{audience.correct}</b></span>
+    <span>✕ خاطئة: <b>{audience.incorrect}</b></span>
+  </div>;
+}
+function MarketQuestionChoices({id,question,canAnswer,onAnswer,onConflict,showExplanation=true}:{
+  id:number;question:QuestionData;canAnswer:boolean;onAnswer:(answer:QuestionAnswer)=>void;onConflict:()=>void;showExplanation?:boolean;
 }){
   const {user}=useSession();
   const guard=useScopeGuard(`market-question-answer:${id}`);
@@ -1268,14 +1276,10 @@ function MarketQuestionChoices({id,question,canAnswer,onAnswer,onConflict}:{
     {answer&&<div className={"question-result "+(answer.correct?"question-result-correct":"question-result-wrong")} role="status">
       <strong>{answer.correct?"إجابة صحيحة · نقطة تعليمية واحدة":"إجابة غير صحيحة · صفر نقاط"}</strong> · الإجابة الصحيحة: {answer.correctText}
       {!sameRevision&&<p>إجابتك على الإصدار السابق: {answer.selectedText}</p>}
-      {question.audience&&<div className="market-question-audience" aria-label="إجابات الجمهور">
-        <span>إجابات الجمهور</span>
-        <span>✓ صحيحة: <b>{question.audience.correct}</b></span>
-        <span>✕ خاطئة: <b>{question.audience.incorrect}</b></span>
-      </div>}
+      {showExplanation&&question.audience&&<MarketQuestionAudienceCounts audience={question.audience}/>}
       {locked&&Number.isFinite(readyAt)&&<p>يمكنك الإجابة من جديد بعد <time dateTime={answer.nextAnswerAt}>{marketAnswerDate.format(readyAt)}</time>.</p>}
       {!locked&&canAnswer&&<p>يمكنك الإجابة من جديد الآن.</p>}
-      {answer.explanation&&<p>{answer.explanation}</p>}{answer.source&&<small>المصدر: {answer.source}</small>}
+      {showExplanation&&<>{answer.explanation&&<p>{answer.explanation}</p>}{answer.source&&<small>المصدر: {answer.source}</small>}</>}
     </div>}
     {!canAnswer&&!answer&&<p>سجّل الدخول بحساب يمكنه المشاركة للإجابة.</p>}
     {error&&<Notice tone="error">{error}</Notice>}
@@ -1323,11 +1327,26 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:M
         <Field label="نص السؤال" required maxLength={300} value={draft.name} disabled={busy} onChange={e=>setDraft({...draft,name:e.target.value})}/><QuestionEditor value={draft} onChange={value=>setDraft({...draft,...value})} disabled={busy}/><Button type="submit" disabled={busy}>حفظ السؤال</Button><Button type="button" variant="secondary" onClick={()=>setDraft(null)}>إلغاء</Button>
       </form>}
     </>}
-    {!standalone&&items.map(item=>item.question&&<article className="stack market-inline-question" key={item.id}>
-      <h4>{item.name}</h4>
-      <MarketQuestionChoices id={item.id} question={item.question} canAnswer={canParticipate&&!busy} onAnswer={answer=>remember(item.id,answer)} onConflict={()=>void result.refetch()}/>
-      {canManage&&<Button variant="secondary" size="compact" disabled={busy} onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:item.id,linked:false}}))}>فك الربط</Button>}
-    </article>)}
+    {!standalone&&items.map(item=>{
+      const question=item.question;
+      if(!question)return null;
+      const answer=question.answer;
+      const source=question.citation??answer?.source;
+      const hasDetails=canManage||!!question.author||!!source||!!answer?.explanation||!!question.audience;
+      return <article className="stack market-inline-question" key={item.id}>
+        <h4 className={hasDetails?"has-details":undefined}>{item.name}</h4>
+        {hasDetails&&<InlineDisclosure>
+          {question.author&&<p><strong>بواسطة:</strong> {question.author}</p>}
+          {source&&<p><strong>المصدر:</strong> {source}</p>}
+          {question.audience&&<MarketQuestionAudienceCounts audience={question.audience}/>}
+          {answer?.explanation&&<p>{answer.explanation}</p>}
+          {canManage&&<Button variant="secondary" size="compact" disabled={busy}
+            onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:item.id,linked:false}}))}>فك الارتباط</Button>}
+        </InlineDisclosure>}
+        <MarketQuestionChoices id={item.id} question={question} canAnswer={canParticipate&&!busy}
+          onAnswer={answer=>remember(item.id,answer)} onConflict={()=>void result.refetch()} showExplanation={false}/>
+      </article>;
+    })}
     {!standalone&&result.isSuccess&&items.length===0&&<p className="medicine-market-muted">لا توجد أسئلة مرتبطة.</p>}
     {!standalone&&result.hasNextPage&&<Button variant="secondary" size="compact" disabled={result.isFetchingNextPage}
       onClick={()=>void result.fetchNextPage()}>{result.isFetchingNextPage?"جارٍ التحميل…":"إظهار المزيد"}</Button>}

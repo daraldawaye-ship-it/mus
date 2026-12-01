@@ -152,7 +152,7 @@ test("market questions: all three links, permissions, private solutions, cooldow
   await call("PATCH","/owner/question-control",{days:0,revision:1},1,400);
   assert.deepEqual(await call("PATCH","/owner/question-control",{days:3,revision:1}),{days:3,revision:2});
   await call("PATCH","/owner/question-control",{days:2,revision:1},1,409);
-  const q2=(await call("POST","/questions",{...payload,name:"Second inline?",idempotencyKey:randomUUID()},1,201)).card;
+  const q2=(await call("POST","/questions",{...payload,name:"Second inline?",source:"مصدر تجريبي — المنشئ: المؤلف الأصلي",idempotencyKey:randomUUID()},1,201)).card;
   const q3=(await call("POST","/questions",{...payload,name:"Third inline?",idempotencyKey:randomUUID()},1,201)).card;
   await call("POST","/cards/"+q3.id+"/answer",{selected:2,revision:1},2);
   const questionCatalog="/cards?kind=question&sort=created&pageSize=2";
@@ -166,8 +166,9 @@ test("market questions: all three links, permissions, private solutions, cooldow
   const parent="/cards/"+composition.id+"/questions?limit=2";
   let inline=await call("GET",parent,undefined,2);
   assert.deepEqual(inline.items.map((x:{id:number})=>x.id),[q2.id,q3.id]);
-  assert.deepEqual(inline.items[0].question,{options:["A","B","C","D"],revision:1,answer:null});
+  assert.deepEqual(inline.items[0].question,{options:["A","B","C","D"],revision:1,answer:null,author:"المؤلف الأصلي",citation:"مصدر تجريبي"});
   assert.equal(inline.items[1].question.answer.selected,2);
+  assert.equal(inline.items[1].question.author,"Owner");
   assert.ok(inline.nextCursor);
   inline=await call("GET",parent+"&cursor="+encodeURIComponent(inline.nextCursor),undefined,2);
   assert.deepEqual(inline.items.map((x:{id:number})=>x.id),[question.id]);

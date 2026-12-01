@@ -1714,10 +1714,11 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const [rank,beforeId]=cursor?cursor.split(":").map(Number):[-1,0];
     const {days}=(await pool.query(questionControlSelect)).rows[0];
     const rows=(await pool.query(`SELECT * FROM (
-      SELECT c.id,c.name,c.kind,q.options,q.revision,
+      SELECT c.id,c.name,c.kind,q.options,q.revision,q.source,creator.display_name AS creator,
         CASE WHEN a.user_id IS NULL THEN NULL ELSE row_to_json(own) END AS answer,
         CASE WHEN a.user_id IS NULL THEN 0 WHEN own."nextAnswerAt"<=statement_timestamp() THEN 1 ELSE 2 END AS rank
       ${base} JOIN market_question_content q ON q.card_id=c.id
+      LEFT JOIN users creator ON creator.id=c.created_by
       LEFT JOIN market_question_answers a ON a.question_id=c.id AND a.user_id=$2
       LEFT JOIN LATERAL (SELECT ${questionAnswerColumns}) own ON true
       ${filter}
@@ -1725,7 +1726,13 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       ORDER BY rank, id DESC LIMIT $4`,[card.id,u?.id??null,days,limit+1,rank,beforeId])).rows;
     const page=rows.slice(0,limit);
     const audience=u?await questionAudience(pool,u.id,page.filter(q=>q.answer)):undefined;
-    const items=page.map(({id,name,kind,options,revision,answer})=>({id,name,kind,question:{options,revision,answer,audience:audience?.get(id)}}));
+    const items=page.map(({id,name,kind,options,revision,answer,source,creator})=>{
+      // Preserve the credited author of imported questions, not the importer.
+      const credit=/(?:^|[·؛\n—]\s*)(?:المنشئ|بواسطة)\s*:\s*([^·؛\n—]+)/.exec(source);
+      const author=credit?.[1]?.trim()||creator||null;
+      const citation=credit?source.replace(credit[0],"").trim():source;
+      return {id,name,kind,question:{options,revision,answer,author,citation,audience:audience?.get(id)}};
+    });
     const last=page.at(-1);
     res.set("Cache-Control","private, no-store").json({items,nextCursor:rows.length>limit&&last?`${last.rank}:${last.id}`:null});
   }));

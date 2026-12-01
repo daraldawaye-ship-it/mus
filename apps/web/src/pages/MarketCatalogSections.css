@@ -123,7 +123,6 @@
 .market-inline-question .question-choice:not(.question-choice-correct,.question-choice-wrong) {
   border-color: color-mix(in srgb, var(--border) 75%, var(--surface));
 }
-.market-inline-question > .button { justify-self: start; }
 .market-question-choices { display: grid; min-width: 0; gap: 6px; }
 .market-question-choices .question-options { width: 100%; min-width: 0; }
 .market-question-choices label { overflow-wrap: anywhere; }
@@ -136,4 +135,29 @@
 .market-question-audience > span:not(:first-child) {
   padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface); color: var(--text);
+}
+
+.market-inline-question { position: relative; }
+.market-questions-panel .market-inline-question > h4.has-details { padding-inline-end: 45px; }
+.inline-disclosure-trigger {
+  position: absolute; inset-block-start: 13px; inset-inline-end: 15px; z-index: 2;
+  width: 30px; height: 30px; display: grid; place-items: center;
+  padding: 0; border: 1px solid var(--question-frame, var(--border)); border-radius: 50%;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.inline-disclosure-panel:not([hidden]) {
+  position: absolute; inset-block-start: 49px; inset-inline-end: 10px; z-index: 2;
+  width: min(300px, calc(100% - 20px)); max-height: 200px; overflow: auto;
+  display: grid; gap: 8px; padding: 10px; overflow-wrap: anywhere;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); box-shadow: var(--card-shadow);
+}
+.inline-disclosure-panel > .button { justify-self: start; }
+@media (max-width: 600px) {
+  .inline-disclosure-panel:not([hidden]) { position: static; width: 100%; }
+}
+.inline-disclosure { position: absolute; inset: 0; pointer-events: none; }
+.inline-disclosure > :is(.inline-disclosure-trigger,.inline-disclosure-panel) { pointer-events: auto; }
+@media (max-width: 600px) {
+  .inline-disclosure[data-open] { position: static; }
 }
