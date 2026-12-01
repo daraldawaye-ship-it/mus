@@ -40,7 +40,7 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
   "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:["limit","cursor"],pathParams:["cardId"]},
   "POST /medicine-market/owner/scientific-names-batch": {
     source: "routes-medicine-market.ts", queryFields: [], pathParams: [],
-    description: "استيراد أسماء علمية للمالك فقط. dryRun افتراضيًا للمعاينة. تُضاف الأسماء الناقصة فقط، وتُعاد حالات المطابقة والمراجعة مع معرفات الكروت.",
+    description: "استيراد أسماء علمية للمالك فقط. dryRun افتراضيًا للمعاينة. السقف 400 اسم و128 كيلوبايت للطلب. source على مستوى الاسم يتجاوز مصدر الدفعة. تُضاف الأسماء الناقصة فقط، وتُعاد حالات المطابقة والمراجعة مع معرفات الكروت.",
     bodyContract: "scientificNamesBatchSchema",
     bodySchema: z.toJSONSchema(marketSchemas.scientificNamesBatchSchema, { io: "input" }),
   },

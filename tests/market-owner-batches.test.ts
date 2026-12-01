@@ -329,9 +329,11 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     const entry = (englishName: string, arabicName?: string) => ({
       englishName, arabicName, idempotencyKey: randomUUID(), englishIdempotencyKey: randomUUID(),
     });
-    const input = { source: "isolated test", items: [entry("Scientific"), entry("Example sodium", "مثال صوديوم"), entry("Example calcium")] };
+    const sodium = { ...entry("Example sodium", "مثال صوديوم"), source: "WHO recommended list 96" };
+    const input = { source: "isolated test", items: [entry("Scientific"), sodium, entry("Example calcium")] };
     const before = await snapshot();
     assert.equal((await call(path, input, "member")).status, 403);
+    assert.equal((await call(path, input, "visitor")).status, 403);
     const preview = await call(path, input);
     assert.equal(preview.status, 200, JSON.stringify(preview.data));
     assert.deepEqual(preview.data.items.map((row: {status: string}) => row.status), ["existing", "ready", "ready"]);
@@ -341,16 +343,48 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     assert.equal(imported.status, 200, JSON.stringify(imported.data));
     assert.deepEqual(imported.data.items.map((row: {status: string}) => row.status), ["existing", "created", "created"]);
     assert.equal(imported.data.items[0].cardIds[0], ids.scientific);
-    const card = (await db.query<{ name: string; data: { englishName: string } }>(
-      "SELECT name,data FROM medicine_market_cards WHERE id=$1", [imported.data.items[1].cardIds[0]],
+    const sodiumId = imported.data.items[1].cardIds[0];
+    const card = (await db.query<{ name: string; data: { englishName: string }; revision: number; status: string }>(
+      "SELECT name,data,revision,status FROM medicine_market_cards WHERE id=$1", [sodiumId],
     )).rows[0];
     assert.equal(card?.name, "مثال صوديوم");
     assert.equal(card?.data.englishName, "Example sodium");
+    assert.equal(card?.revision, 2);
+    assert.equal(card?.status, "published");
+    const { rows: receipts } = await db.query<{ id: number; field_key: string; source: string }>(
+      `SELECT id,field_key,previous_value,proposed_value,source,idempotency_key,published,status,reviewer_id
+       FROM medicine_market_contributions WHERE card_id=$1 ORDER BY id`, [sodiumId],
+    );
+    assert.deepEqual(receipts.map(({ id: _id, ...row }) => row), [
+      { field_key: "name", previous_value: null, proposed_value: "مثال صوديوم", source: "",
+        idempotency_key: sodium.idempotencyKey, published: true, status: "approved", reviewer_id: owner.id },
+      { field_key: "englishName", previous_value: null, proposed_value: "Example sodium", source: sodium.source,
+        idempotency_key: sodium.englishIdempotencyKey, published: true, status: "approved", reviewer_id: owner.id },
+    ]);
+    const { rows: auditRows } = await db.query(
+      "SELECT action,before_value,after_value FROM audit_events WHERE target_id=$1 ORDER BY id", [sodiumId],
+    );
+    assert.deepEqual(auditRows, [
+      { action: "medicine-market.create", before_value: null,
+        after_value: { kind: "scientific-name", name: "مثال صوديوم", status: "published" } },
+      { action: "medicine-market.contribute", before_value: { field: "englishName", value: null },
+        after_value: { contributionId: receipts[1]!.id, field: "englishName", value: "Example sodium", published: true } },
+    ]);
     const after = await snapshot();
     const replay = await call(path, apply);
     assert.equal(replay.status, 200);
     assert.deepEqual(replay.data.items.map((row: {cardIds: number[]}) => row.cardIds),
       imported.data.items.map((row: {cardIds: number[]}) => row.cardIds));
     assert.deepEqual(await snapshot(), after);
+    const collision = { ...entry("Example late UUID collision"), englishIdempotencyKey: sodium.englishIdempotencyKey };
+    assert.equal((await call(path, { ...apply, items: [entry("Example rolled-back name"), collision] })).status, 409);
+    assert.deepEqual(await snapshot(), after, "a late contribution collision rolls back cards, receipts and audit");
+
+    const many = { ...apply, items: Array.from({ length: 400 }, (_, i) => entry(`Example bulk ingredient ${i}`)) };
+    const bulk = await call(path, many);
+    assert.equal(bulk.status, 200, JSON.stringify(bulk.data));
+    assert.equal(bulk.data.items.length, 400);
+    assert(bulk.data.items.every((row: {status: string; cardIds: number[]}) => row.status === "created" && row.cardIds.length === 1));
+    assert.equal((await call(path, { ...many, items: [...many.items, entry("Example 401st name")] })).status, 400);
   });
 });

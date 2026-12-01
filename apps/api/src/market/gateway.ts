@@ -53,8 +53,9 @@ export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
     const body = ["GET", "HEAD"].includes(req.method) ? "" : JSON.stringify(req.body ?? {});
     const ownerImageBatch=req.method==="POST" && /^\/owner\/images-batch\/?$/.test(req.path);
     const imageUpload=ownerImageBatch || (req.method==="POST" && (/^\/cards\/[1-9]\d*\/images$/.test(req.url) || req.url==="/prescriptions" || req.url==="/staging/image-filenames" || req.url==="/staging/preview-images" || /^\/staging\/[1-9]\d*\/append$/.test(req.url)));
+    const scientificNamesBatch = req.method === "POST" && /^\/owner\/scientific-names-batch\/?$/.test(req.path);
     const imageFetch=req.method==="GET" && (/^\/staging\/[1-9]\d*\/rows\/[1-9]\d*\/preview-image(?:\?|$)/.test(req.url) || /^\/images\/[a-f\d-]{36}(?:\?|$)/.test(req.url) || /^\/cards\/[1-9]\d*\/image-variants\/(?:icon|preview|main)(?:\?|$)/.test(req.url));
-    if (Buffer.byteLength(body) > (imageUpload?768*1024:65536))
+    if (Buffer.byteLength(body) > (imageUpload ? 768 * 1024 : scientificNamesBatch ? 128 * 1024 : 64 * 1024))
       throw new HttpError(413, "body_too_large", "حجم الطلب كبير");
     // Read current authority per request; never cache an owner's privileges in a browser token.
     const user = req.auth ? await currentActor(pool, actor(req), false) : null;

@@ -612,9 +612,10 @@ const scientificNamesBatchSchema = z.object({
   items: z.array(z.object({
     arabicName: text.min(1).optional(),
     englishName: text.min(1),
+    source: z.string().trim().min(1).max(1000).optional(),
     idempotencyKey: z.string().uuid(),
     englishIdempotencyKey: z.string().uuid(),
-  }).strict()).min(1).max(100),
+  }).strict()).min(1).max(400),
 }).strict();
 
 const questionContentSchema = z.object({
@@ -1623,23 +1624,44 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   router.post(root + "/owner/scientific-names-batch", handler(async (req, res) => {
     const input = parse(scientificNamesBatchSchema, req.body);
     const result = await transaction(pool, async db => {
-      const u = await viewer(db, req, true);
-      if (!u?.owner || u.suspended || u.archived) deny("هذه العملية لمالك الموقع فقط");
-      await enabled(db, req, "medicine-market", true);
-      if (!input.dryRun)
-        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["medicine-market/scientific-names-batch"]);
+      const requireOwner = (user: MarketViewer | null) => {
+        if (!user) actor(req);
+        if (!user?.owner || user.suspended || user.archived || req.auth?.visitorOnly)
+          deny("هذه العملية لمالك الموقع فقط");
+        return user;
+      };
+      let u = requireOwner(await viewer(db, req));
+      await enabled(db, req, "medicine-market", !input.dryRun);
+      if (!input.dryRun) {
+        const { rows: [lock] } = await db.query<{ acquired: boolean }>(
+          "SELECT pg_try_advisory_xact_lock(hashtext($1)) AS acquired", ["medicine-market/scientific-names-batch"],
+        );
+        if (!lock?.acquired) throw new HttpError(409, "scientific_names_batch_busy", "توجد دفعة قيد الحفظ؛ أعد المحاولة بعد اكتمالها");
+        u = requireOwner(await viewer(db, req, true));
+      }
 
-      const keys = input.items.flatMap(item => [item.idempotencyKey, item.englishIdempotencyKey]);
+      const keys = input.items.flatMap(item => [item.idempotencyKey.toLowerCase(), item.englishIdempotencyKey.toLowerCase()]);
       if (new Set(keys).size !== keys.length)
         throw new HttpError(400, "duplicate_batch_item", "تكرر مفتاح الطلب في الدفعة");
 
       const { rows } = await db.query(
-        `SELECT id, name, normalized_name, data->>'englishName' AS english_name, archived, status
+        `SELECT id, normalized_name, data->>'englishName' AS english_name, archived, status
          FROM medicine_market_cards WHERE kind='scientific-name' AND status<>'rejected' ORDER BY id`,
       );
+      const byName = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const names = new Set([row.normalized_name, typeof row.english_name === "string" ? norm(row.english_name) : ""]);
+        for (const key of names) {
+          if (!key) continue;
+          const matches = byName.get(key) ?? [];
+          matches.push(row);
+          byName.set(key, matches);
+        }
+      }
       const seenEnglish = new Set<string>();
       const seenTitles = new Set<string>();
-      const items = [];
+      const items: { englishName: string; status: string; cardIds: number[] }[] = [];
+      const creates: { index: number; name: string; normalized_name: string; english_name: string; source: string; create_key: string; english_key: string }[] = [];
       for (const item of input.items) {
         const name = item.arabicName ?? item.englishName;
         const english = norm(item.englishName);
@@ -1650,8 +1672,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         }
         seenEnglish.add(english);
         seenTitles.add(title);
-        const matches = rows.filter(row => row.normalized_name === english || row.normalized_name === title ||
-          (typeof row.english_name === "string" && norm(row.english_name) === english));
+        const matches = [...new Map([
+          ...(byName.get(english) ?? []),
+          ...(byName.get(title) ?? []).filter(row => row.normalized_name === title),
+        ].map(row => [row.id, row])).values()].sort((a, b) => a.id - b.id);
         if (matches.length) {
           const match = matches[0];
           const existingEnglish = typeof match.english_name === "string" ? norm(match.english_name) : "";
@@ -1665,15 +1689,59 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           items.push({ englishName: item.englishName, status: "ready", cardIds: [] });
           continue;
         }
-        const saved = await createMarketCard(db, req, u, {
-          kind: "scientific-name", name, idempotencyKey: item.idempotencyKey,
+        creates.push({
+          index: items.length, name, normalized_name: title, english_name: item.englishName,
+          source: item.source ?? input.source,
+          create_key: item.idempotencyKey.toLowerCase(), english_key: item.englishIdempotencyKey.toLowerCase(),
         });
-        if (!saved.created) throw conflict("مفتاح الإنشاء مرتبط بكرت سابق؛ أعد المعاينة");
-        await saveContribution(db, req, u, saved.row.id, {
-          fieldKey: "englishName", value: item.englishName, expectedValue: null,
-          source: input.source, idempotencyKey: item.englishIdempotencyKey,
-        });
-        items.push({ englishName: item.englishName, status: "created", cardIds: [saved.row.id] });
+        items.push({ englishName: item.englishName, status: "created", cardIds: [] });
+      }
+      if (creates.length) {
+        // An owner creates a published title, then contributes the English name.
+        // Persist the same final revision, receipts and audit in one statement.
+        try {
+          const { rows: saved } = await db.query<{ id: number; item_index: number }>(
+            `WITH planned AS (
+               SELECT * FROM jsonb_to_recordset($1::jsonb) AS input(
+                 "index" integer, name text, normalized_name text, english_name text, source text, create_key uuid, english_key uuid)
+             ), created AS (
+               INSERT INTO medicine_market_cards(kind,name,normalized_name,data,status,revision,created_by,idempotency_key)
+               SELECT 'scientific-name', name, normalized_name, jsonb_build_object('englishName',english_name),
+                 'published', 2, $2, create_key FROM planned ORDER BY "index"
+               RETURNING id, name, idempotency_key
+             ), contributions AS (
+               INSERT INTO medicine_market_contributions(card_id,field_key,previous_value,proposed_value,source,
+                 author_id,idempotency_key,published,status,reviewer_id,reviewed_at,reason)
+               SELECT c.id, f.field_key, 'null'::jsonb, to_jsonb(f.value), f.source,
+                 $2, f.request_key, true, 'approved', $2, now(), 'مساهمة المالك معتمدة تلقائيًا'
+               FROM planned p JOIN created c ON c.idempotency_key=p.create_key
+               CROSS JOIN LATERAL (VALUES
+                 (0, 'name', p.name, '', p.create_key),
+                 (1, 'englishName', p.english_name, p.source, p.english_key)
+               ) AS f(step,field_key,value,source,request_key)
+               ORDER BY c.id, f.step
+               RETURNING id, card_id, field_key, proposed_value
+             ), audit AS (
+               INSERT INTO audit_events(actor_id,actor_name,scope,company_id,action,target_type,target_id,before_value,after_value)
+               SELECT $2, $3, 'public', NULL, e.action, 'medicine-market', c.id, e.before_value, e.after_value
+               FROM created c JOIN contributions n ON n.card_id=c.id AND n.field_key='englishName'
+               CROSS JOIN LATERAL (VALUES
+                 (0, 'medicine-market.create', NULL::jsonb,
+                   jsonb_build_object('kind','scientific-name','name',c.name,'status','published')),
+                 (1, 'medicine-market.contribute', jsonb_build_object('field','englishName','value',NULL::text),
+                   jsonb_build_object('contributionId',n.id,'field','englishName','value',n.proposed_value,'published',true))
+               ) AS e(step,action,before_value,after_value)
+               ORDER BY c.id, e.step
+             )
+             SELECT c.id, p."index" AS item_index FROM created c JOIN planned p ON c.idempotency_key=p.create_key`,
+            [json(creates), u.id, u.displayName],
+          );
+          for (const row of saved) items[row.item_index]!.cardIds = [row.id];
+        } catch (cause) {
+          if ((cause as { code?: string } | null)?.code === "23505")
+            throw conflict("يتعارض اسم أو مفتاح طلب مع كرت أو مساهمة محفوظة؛ أعد المعاينة");
+          throw cause;
+        }
       }
       return { dryRun: input.dryRun, items };
     });

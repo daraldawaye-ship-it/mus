@@ -33,10 +33,12 @@ export function createMarketApp(pool: Pool, secret: string) {
   });
   const smallMarketBody=express.text({type:"application/json",limit:"64kb"});
   const imageMarketBody=express.text({type:"application/json",limit:"768kb"});
+  const scientificNamesMarketBody=express.text({type:"application/json",limit:"128kb"});
   const interestStorageBody=express.text({type:"application/json",limit:"1mb"});
   app.use("/api",(req,res,next)=>
     (req.method==="POST" && /^\/internal\/interest-storage\/(?:prepare|copy|activate|append|drain|activity|report|status)$/.test(req.path)
-      ?interestStorageBody:req.method==="POST" && (/^\/medicine-market\/cards\/[1-9]\d*\/images$/.test(req.path) || req.path==="/medicine-market/prescriptions" || req.path==="/medicine-market/staging/image-filenames" || req.path==="/medicine-market/staging/preview-images" || /^\/medicine-market\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/medicine-market\/owner\/images-batch\/?$/.test(req.path))
+      ?interestStorageBody:req.method==="POST" && /^\/medicine-market\/owner\/scientific-names-batch\/?$/.test(req.path)
+        ?scientificNamesMarketBody:req.method==="POST" && (/^\/medicine-market\/cards\/[1-9]\d*\/images$/.test(req.path) || req.path==="/medicine-market/prescriptions" || req.path==="/medicine-market/staging/image-filenames" || req.path==="/medicine-market/staging/preview-images" || /^\/medicine-market\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/medicine-market\/owner\/images-batch\/?$/.test(req.path))
         ?imageMarketBody:smallMarketBody)(req,res,next));
   app.use("/api", (req, _res, next) => {
     try {
