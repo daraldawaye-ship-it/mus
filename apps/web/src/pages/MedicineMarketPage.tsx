@@ -1,6 +1,6 @@
 import { InlineDisclosure } from "../InlineDisclosure";
 import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api, ApiFailure, useScopeGuard, useSession } from "../api";
 import { useMarketOffline, useMarketQuery } from "../market-query";
+import { useMarketImage } from "../market-offline-images";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { recordInterest } from "../InterestTracker";
 import { MarketImageUpload, prepareMarketImage } from "../MarketImageUpload";
@@ -171,38 +172,65 @@ function RelationName({
     </button>
   ) : names;
 }
-const medicineHeadingRelations = [
-  ["compositionId", "التركيب"],
-  ["dosageFormId", "الشكل الصيدلاني"],
-  ["agentId", "الوكيل"],
-  ["manufacturerId", "الشركة المصنّعة"],
-] as const;
+function marketRelationId(value: unknown): number | undefined {
+  return typeof value==="number"&&Number.isSafeInteger(value)&&value>0?value:undefined;
+}
+
+function MedicineHeroPhoto({card}:{card:MarketCard}){
+  const preview=marketCardImageVariant(card,"preview");
+  const image=useMarketImage(preview);
+  return <div className="medicine-market-medicine-photo">
+    {image.src ? <ImagePreviewModal src={preview} alt="صورة الصنف" marketImage>
+      <img src={image.src} alt="صورة الصنف" decoding="async"/>
+    </ImagePreviewModal> : <span>{image.failed?"الصورة غير متاحة":"جارٍ تحميل الصورة…"}</span>}
+  </div>;
+}
 
 function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)=>void}){
+  const {user}=useSession();
   const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
-  const relations=medicineHeadingRelations.flatMap(([key,label])=>{
-    const id=card.data[key];
-    return typeof id==="number"&&Number.isSafeInteger(id)&&id>0?[{id,key,label}]:[];
+  const compositionId=marketRelationId(card.data.compositionId);
+  const composition=useMarketQuery<Detail>({
+    queryKey:["medicine-market",user?.id,"relation",compositionId],
+    path:`${ROOT}/cards/${compositionId??0}`,
+    enabled:!!compositionId,
+    staleTime:60000,
   });
+  const classificationId=composition.data?.card.id===compositionId&&composition.data?.card.kind==="composition"
+    ? marketRelationId(composition.data.card.data.drugClassificationId) : undefined;
+  const hasPhoto=hasMarketCardImage(card);
+  const facts=[
+    ["الشكل الصيدلاني",marketRelationId(card.data.dosageFormId)],
+    ["التركيب",compositionId],
+    ["التصنيف",classificationId],
+  ] as const;
   return <div className="medicine-market-detail-heading medicine-market-medicine-heading">
     <div className="medicine-market-medicine-title">
-      <span className="medicine-market-card-icon">
-        {hasMarketCardImage(card) ? <ImagePreviewModal
-          key={card.id} src={marketCardImageVariant(card,"preview")} alt="صورة الصنف" marketImage>
-          <MarketCardIcon card={card} fallback={<KindIcon kind={card.kind} size={32}/>}/>
-        </ImagePreviewModal> : <span aria-hidden="true"><KindIcon kind={card.kind} size={32}/></span>}
-      </span>
       <h2><bdi>{card.name}</bdi>
         {english&&english.toLowerCase()!==card.name.trim().toLowerCase()&&<bdi lang="en" dir="ltr">{english}</bdi>}
       </h2>
     </div>
-    {relations.length>0&&<dl className="medicine-market-medicine-relations">
-      {relations.map(({id,key,label})=><div key={key}>
-        <dt>{label}</dt>
-        <dd><RelationName id={id} onOpen={onOpen}/></dd>
-      </div>)}
-    </dl>}
+    <div className={`medicine-market-medicine-overview${hasPhoto?" has-photo":""}`}>
+      <dl className="medicine-market-medicine-relations">
+        {facts.map(([label,id])=><div key={label}>
+          <dt>{label}</dt>
+          <dd>{id ? <RelationName id={id} onOpen={onOpen}/> : <span className="medicine-market-unset">غير مضاف</span>}</dd>
+        </div>)}
+      </dl>
+      {hasPhoto&&<MedicineHeroPhoto key={`${card.id}:${card.revision}`} card={card}/>}
+    </div>
   </div>;
+}
+
+/** The public product photo is loaded once for the overview; secondary field
+ * previews (and private notes) do not request anything until administration opens. */
+function MarketCardManagement({label,defer,children}:{label:string;defer:boolean;children:ReactNode}){
+  const [opened,setOpened]=useState(false);
+  return <details className="medicine-market-card-management"
+    onToggle={e=>{if(e.currentTarget.open)setOpened(true);}}>
+    <summary>{label}</summary>
+    {(!defer||opened)&&children}
+  </details>;
 }
 
 /**
@@ -1875,8 +1903,8 @@ export function MedicineMarketPage({
                         :"الكرت قيد المراجعة. تستطيع إضافة الحقول، ويظهر للعامة بعد اعتماد الاسم."}
                     </Notice>
                   )}
-                  <details key={card.id} className="medicine-market-card-management">
-                    <summary>إدارة كرت {marketCardManagementNames[card.kind]}</summary>
+                  <MarketCardManagement key={card.id} defer={card.kind==="medicine"}
+                    label={`إدارة كرت ${marketCardManagementNames[card.kind]}`}>
                     <div className="medicine-market-card-management-meta">
                       <span className="medicine-market-badge">كرت #{card.id}</span>
                       <span>{statusLabels[card.status] ?? card.status}
@@ -1937,7 +1965,7 @@ export function MedicineMarketPage({
                         </Button>
                       </div>
                     )}
-                  </details>
+                  </MarketCardManagement>
                   {(card.kind==="question"||questionTargetKinds.includes(card.kind))&&<MarketQuestionPanel
                     key={`questions:${user?.id??"guest"}:${card.id}`} card={card} offline={marketOffline}
                     canManage={!!permissions?.canModerate&&!card.archived&&card.status==="published"}
