@@ -6733,6 +6733,9 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
 .medicine-market-field { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; min-width:0; padding:12px 14px; border-block-end:1px solid var(--border); }
 .medicine-market-field:nth-child(odd) { border-inline-end:1px solid var(--border); }
+.medicine-market-storage-fields { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.medicine-market-storage-fields > .medicine-market-field { border-inline-end:0; border-block-end:0; border-block-start:1px solid var(--border); }
+.medicine-market-storage-fields > .medicine-market-field + .medicine-market-field { border-inline-start:1px solid var(--border); }
 /* Prescription photo and medicine rows occupy full-width consecutive sections on desktop too. */
 .medicine-market-fields-prescription { grid-template-columns:minmax(0,1fr); }
 .medicine-market-fields-prescription .medicine-market-field:nth-child(odd) { border-inline-end:0; }
@@ -6910,6 +6913,8 @@ a.notification-quick-title:hover { text-decoration: underline; }
  .medicine-market-category-bar button { flex-shrink:0; }
  .medicine-market-grid { grid-template-columns:minmax(0,1fr); }
  .medicine-market-fields { grid-template-columns:minmax(0,1fr); }
+ .medicine-market-storage-fields { grid-template-columns:minmax(0,1fr); }
+ .medicine-market-storage-fields > .medicine-market-field + .medicine-market-field { border-inline-start:0; }
  .medicine-market-field:nth-child(odd) { border-inline-end:0; }
  .medicine-market-detail-heading h2 { font-size:19px; }
  .medicine-market-detail-heading > .medicine-market-card-icon { width:44px; height:44px; }

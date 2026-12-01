@@ -2062,6 +2062,8 @@ export function MedicineMarketPage({
     !target.archived&&(target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
     (!isMarketAdministrativeKind(target.kind)||(field==="image"&&!!permissions?.canConfigure));
   const requestedEdit=quickEdit?.cardId===card?.id?quickEdit:undefined;
+  const storageFields=card?.kind==="composition"?detailFields.filter(field=>
+    ["hasExpiry","requiresRefrigeration","protectFromLight"].includes(field.key)):[];
   const visibleArchiveNotice=archiveNotice&&archiveNotice.cardId===card?.id?archiveNotice:null;
   const hasPhotoOverview=!!card&&!!marketOverviewPhotoAlts[card.kind];
   const hasExtraOverview=!!card&&marketOverviewFields[card.kind]!==undefined;
@@ -2248,13 +2250,18 @@ export function MedicineMarketPage({
                       <MarketOfflineStatus path={detail.marketPath} detail display="checked"/>
                     </div>
                     <div className={`medicine-market-fields${card.kind==="prescription"?" medicine-market-fields-prescription":""}`}>
-                      {detailFields.map(field=><MarketInlineField
+                      {detailFields.filter(field=>!storageFields.includes(field)).map(field=><MarketInlineField
                         key={`${user?.id??"guest"}:${card.id}:${field.key}`}
                         card={card} field={field} references={references}
                         canEdit={canEditField(card,field.key)}
                         editRequest={requestedEdit?.field===field.key?requestedEdit.request:undefined}
                         onEditOpened={()=>setQuickEdit(current=>current?.request===requestedEdit?.request?null:current)}
                         disabled={busy} onOpen={openCard}/>)}
+                      {storageFields.length>0&&<div className="medicine-market-storage-fields" role="group" aria-label="الصلاحية وشروط الحفظ">
+                        {storageFields.map(field=><MarketInlineField key={`${user?.id??"guest"}:${card.id}:${field.key}`}
+                          card={card} field={field} references={references}
+                          canEdit={canEditField(card,field.key)} disabled={busy} onOpen={openCard}/>)}
+                      </div>}
 
                     </div>
                     {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&

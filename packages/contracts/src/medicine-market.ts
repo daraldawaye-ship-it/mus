@@ -146,6 +146,8 @@ export const marketTypes: MarketType[] = [
       f("drugClassificationId", "التصنيف الدوائي", "relation", { relationKind: "drug-classification" }),
       f("ingredients", "الأسماء العلمية والقوة", "ingredients"),
       f("hasExpiry", "له تاريخ انتهاء", "boolean"),
+      f("requiresRefrigeration", "يُحفظ في الثلاجة", "boolean"),
+      f("protectFromLight", "يُحفظ بعيدًا عن الضوء", "boolean"),
       keywords,
     ],
   },
