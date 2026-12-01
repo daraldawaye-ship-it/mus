@@ -1,0 +1,17 @@
+.market-agent-catalog{display:grid;gap:8px;min-width:0;margin:12px 0}
+.market-agent-catalog-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.market-agent-catalog-header h3{font-size:1rem;margin:0}
+.market-agent-catalog-add{position:relative;display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid currentColor;border-radius:7px;cursor:pointer}
+.market-agent-catalog-add:focus-within{outline:2px solid currentColor;outline-offset:2px}
+.market-agent-catalog-add:has(input:disabled){opacity:.5;cursor:default}
+.market-agent-catalog-add input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit}
+.market-agent-catalog-frame{position:relative;min-width:0}
+.market-agent-catalog-track{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-block-end:4px}
+.market-agent-catalog-item{flex:0 0 clamp(130px,22%,230px);min-width:0;scroll-snap-align:start}
+.market-agent-catalog-item .image-preview-trigger{display:block;width:100%;border:1px solid #a893735c;border-radius:10px;overflow:hidden}
+.market-agent-catalog-thumb{display:grid;place-items:center;aspect-ratio:4/3;width:100%;background:#eceff0;color:#334155;font-size:.75rem}
+.market-agent-catalog-thumb img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.market-agent-catalog-arrow{position:absolute;inset-block-start:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;padding:0;border-radius:50%;background:#fff;color:#172b3a;border:1px solid #aab5bf;box-shadow:0 2px 6px #0003}
+.market-agent-catalog-arrow.next{left:5px}
+.market-agent-catalog-arrow.previous{right:5px}
+@media(max-width:700px){.market-agent-catalog-item{flex-basis:calc(40% - 6.4px)}}

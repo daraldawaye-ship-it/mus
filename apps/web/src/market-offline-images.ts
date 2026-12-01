@@ -113,7 +113,7 @@ export function marketImageUrl(source: string): { url: string; local: boolean } 
     const url = new URL(source, window.location.origin);
     if (url.username || url.password) return null;
     const local = url.origin === window.location.origin;
-    if (local && !/^\/api\/medicine-market\/(?:images\/[a-f0-9-]{36}|cards\/[1-9]\d*\/image-variants\/(?:icon|preview|main))$/.test(url.pathname)) return null;
+    if (local && !/^\/api\/medicine-market\/(?:images\/[a-f0-9-]{36}|agent-catalog-images\/[a-f0-9-]{36}\/(?:main|thumbnail)|cards\/[1-9]\d*\/image-variants\/(?:icon|preview|main))$/.test(url.pathname)) return null;
     if (!local && url.protocol !== "https:") return null;
     url.hash = "";
     return { url: local ? url.pathname + url.search : url.href, local };

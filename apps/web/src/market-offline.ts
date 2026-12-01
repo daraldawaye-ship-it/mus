@@ -136,7 +136,7 @@ export function isMarketCachePath(path: string): boolean {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
   if (new Set(keys).size !== keys.length) return false;
-  if (pathname === `${ROOT}/meta` || /^\/medicine-market\/cards\/[1-9]\d*$/.test(pathname))
+  if (pathname === `${ROOT}/meta` || /^\/medicine-market\/cards\/[1-9]\d*(?:\/agent-catalog)?$/.test(pathname))
     return keys.length === 0;
   if (/^\/medicine-market\/cards\/[1-9]\d*\/related-medicines$/.test(pathname))
     return keys.every(key => key === "cursor") && (!params.has("cursor") || positive(params.get("cursor")));

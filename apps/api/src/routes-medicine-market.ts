@@ -1,3 +1,4 @@
+import { agentCatalogImagesRoutes } from "./market/agent-catalog-images.ts";
 import { ownerMarketCardNotesRoutes } from "./market/owner-card-notes.ts";
 import { readPublicDiscovery } from "./market/public-discovery.ts";
 import { notifyOwnerMarketReferral } from "./services/owner-notices.ts";
@@ -810,6 +811,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   const enabled = access?.enabled ?? defaultEnabled;
   const router = Router();
   router.use(ownerMarketCardNotesRoutes(pool,viewer,enabled));
+  if(stagingIsolated)router.use(agentCatalogImagesRoutes(pool,viewer,enabled));
   router.use(marketStagingRoutes(pool, {viewer, enabled}, stagingIsolated));
   if (stagingIsolated) router.get(root + "/discovery/:resource/:value", handler(async (req,res)=>{
     await enabled(pool,req);

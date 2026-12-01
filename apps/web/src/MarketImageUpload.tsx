@@ -5,13 +5,13 @@ import { MarketProductImage } from "./MarketProductImage";
 const MAX_INPUT_BYTES=12*1024*1024;
 const DATA_PREFIX="data:image/webp;base64,";
 type Uploaded={url:string;bytes:number;width:number;height:number};
-type PictureProfile="medicine"|"prescription";
+type PictureProfile="medicine"|"prescription"|"agent-catalog";
 
 /** GIF (including .gif files without a MIME label) becomes one still WebP.
  * createImageBitmap reads the default/first animation frame; canvas strips metadata.
  * Only the encoded result is uploaded. The source file never enters storage.
  */
-export async function prepareMarketImage(file:File,_profile:PictureProfile="medicine"){
+export async function prepareMarketImage(file:File,profile:PictureProfile="medicine"){
   const gif=file.type.toLowerCase()==="image/gif" || /\.gif$/i.test(file.name);
   if((!file.type.startsWith("image/")&&!gif)||file.size>MAX_INPUT_BYTES||file.size===0)
     throw Error("اختر صورة أو GIF لا يزيد حجم ملفها قبل الضغط عن 12 ميجابايت");
@@ -22,8 +22,10 @@ export async function prepareMarketImage(file:File,_profile:PictureProfile="medi
     const canvas=document.createElement("canvas");
     const ctx=canvas.getContext("2d");
     if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور");
+    const catalog=profile==="agent-catalog";
+    const size=catalog?2100:1200, preferred=(catalog?350:150)*1024, maximum=(catalog?450:200)*1024;
     for(const ratio of [1,0.85,0.7,0.5]){
-      const scale=Math.min(1,1200*ratio/Math.max(image.width,image.height));
+      const scale=Math.min(1,size*ratio/Math.max(image.width,image.height));
       canvas.width=Math.max(1,Math.round(image.width*scale));
       canvas.height=Math.max(1,Math.round(image.height*scale));
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
@@ -34,12 +36,12 @@ export async function prepareMarketImage(file:File,_profile:PictureProfile="medi
         if(!dataUrl.startsWith(DATA_PREFIX))throw Error("هذا المتصفح لا يدعم حفظ صور WebP");
         const encoded=dataUrl.slice(DATA_PREFIX.length);
         const bytes=encoded.length*3/4-(encoded.endsWith("==")?2:encoded.endsWith("=")?1:0);
-        if(bytes<=150*1024)return {dataUrl,bytes,width:canvas.width,height:canvas.height};
-        if(bytes<=200*1024&&!fallback)fallback={dataUrl,bytes};
+        if(bytes<=preferred)return {dataUrl,bytes,width:canvas.width,height:canvas.height};
+        if(bytes<=maximum&&!fallback)fallback={dataUrl,bytes};
       }
       if(fallback)return {...fallback,width:canvas.width,height:canvas.height};
     }
-    throw Error("تعذر ضغط الصورة إلى 200 كيلوبايت؛ اختر صورة بخلفية أبسط");
+    throw Error(`تعذر ضغط الصورة إلى ${maximum/1024} كيلوبايت؛ اختر صورة بخلفية أبسط`);
   } finally {image.close();}
 }
 

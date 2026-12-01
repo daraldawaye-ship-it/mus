@@ -1,4 +1,5 @@
 import { InlineDisclosure } from "../InlineDisclosure";
+import { MarketAgentCatalog } from "../MarketAgentCatalog";
 import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -2218,6 +2219,8 @@ export function MedicineMarketPage({
                   </>}
                 </>}
               </div>
+              {card?.kind==="agent"&&<MarketAgentCatalog key={`agent-catalog:${user?.id??"guest"}:${card.id}`}
+                cardId={card.id} offline={marketOffline}/>}
               <MarketOfflineStatus path={detail.marketPath} detail display="alerts"/>
               {detail.isLoading && <Notice>جارٍ تحميل الكرت…</Notice>}
               {detail.error && (

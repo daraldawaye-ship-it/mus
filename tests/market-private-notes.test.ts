@@ -74,7 +74,7 @@ test("signed market note reads and writes are owner-scoped, uncached, revision s
   const stamp=await raised.json();
   assert.equal(stamp.id,1);
   assert.ok(Date.parse(stamp.updatedAt)>Date.parse("2021-01-01"));
-  assert.equal((await query("SELECT id FROM medicine_market_cards ORDER BY updated_at DESC,id DESC LIMIT 1")).rows[0]?.id,1);
+  assert.equal(((await query("SELECT id FROM medicine_market_cards ORDER BY updated_at DESC,id DESC LIMIT 1")).rows[0] as {id:number}|undefined)?.id,1);
   assert.deepEqual((await query("SELECT id,to_jsonb(c)-'updated_at' AS unchanged FROM medicine_market_cards c ORDER BY id")).rows,snapshot);
   assert.deepEqual(await (await call("GET",owner,1)).json(),{notes:appended,revision:2});
   assert.equal((await query("SELECT * FROM audit_events")).rows.length,0);

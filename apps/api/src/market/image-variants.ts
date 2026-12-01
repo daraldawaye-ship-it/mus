@@ -97,7 +97,7 @@ async function exteriorWhitespaceBounds(bytes: Buffer, buttonClickProduct = fals
 }
 
 /** GIF is decoded as one still frame; metadata and the raw input are not stored. */
-export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhitespace?: boolean; buttonClickProduct?: boolean } = {}): Promise<ImageVariants> {
+export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhitespace?: boolean; buttonClickProduct?: boolean; agentCatalog?: boolean } = {}): Promise<ImageVariants> {
   if (!bytes.length || bytes.length > MAX_SOURCE)
     throw new HttpError(400, "image_size", "حجم الصورة غير مدعوم");
   if (transformations >= 2)
@@ -124,13 +124,14 @@ export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhite
       }
       throw new HttpError(400, "image_size", "تعذر تجهيز نسخة خفيفة للصورة");
     };
+    const mainSize=input.agentCatalog?2100:1200, mainBytes=(input.agentCatalog?450:200)*1024;
     // Do not recompress or enlarge old images that already meet the policy.
     const reusable = !crop && meta.format === "webp" && (meta.pages ?? 1) === 1 &&
-      !!meta.width && !!meta.height && meta.width <= 1200 && meta.height <= 1200 &&
-      bytes.length <= 200 * 1024 && !meta.exif && !meta.xmp && !meta.icc && !meta.orientation;
+      !!meta.width && !!meta.height && meta.width <= mainSize && meta.height <= mainSize &&
+      bytes.length <= mainBytes && !meta.exif && !meta.xmp && !meta.icc && !meta.orientation;
     const main = reusable ? { data: bytes, info: { width: meta.width!, height: meta.height! } }
-      : await resize(1200, 200 * 1024);
-    const icon = await resize(64, 16 * 1024);
+      : await resize(mainSize, mainBytes);
+    const icon = await resize(input.agentCatalog?480:64, (input.agentCatalog?64:16)*1024);
     return { icon: icon.data, preview: main.data,
       iconWidth: icon.info.width, iconHeight: icon.info.height,
       previewWidth: main.info.width, previewHeight: main.info.height,

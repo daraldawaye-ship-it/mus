@@ -103,7 +103,7 @@ export async function createApp(options: AppOptions = {}) {
     const scientificNamesMarketBody=express.json({limit:"128kb"});
     app.use("/api/medicine-market",market.admission,(req,res,next)=>
       (req.method==="POST" && /^\/owner\/scientific-names-batch\/?$/.test(req.path) ? scientificNamesMarketBody :
-       req.method==="POST" && (/^\/cards\/[1-9]\d*\/images$/.test(req.path) || req.path==="/prescriptions" || req.path==="/staging/image-filenames" || req.path==="/staging/preview-images" || /^\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/owner\/images-batch\/?$/.test(req.path))
+       req.method==="POST" && (/^\/cards\/[1-9]\d*\/(?:images|agent-catalog)$/.test(req.path) || req.path==="/prescriptions" || req.path==="/staging/image-filenames" || req.path==="/staging/preview-images" || /^\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/owner\/images-batch\/?$/.test(req.path))
        ?imageMarketBody:smallMarketBody)(req,res,next));
   }
   const interestStorage = createInterestStorage(pool, marketOptions, config.schema);

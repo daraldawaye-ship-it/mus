@@ -12,9 +12,9 @@ import type { User } from "../packages/contracts/src/index.ts";
 
 const photo = () => sharp({ create: { width: 512, height: 256, channels: 4, background: { r: 30, g: 120, b: 180, alpha: 0.7 } } }).webp().toBuffer();
 
-test("all market card kinds except compositions expose exactly one image field", () => {
+test("market card kinds with cover images expose exactly one cover field", () => {
   for (const kind of marketTypes)
-    assert.equal(kind.fields.filter(field => field.key === "image").length, kind.key === "composition" ? 0 : 1, kind.key);
+    assert.equal(kind.fields.filter(field => field.key === "image").length, ["composition", "question", "drug-classification"].includes(kind.key) ? 0 : 1, kind.key);
 });
 test("variants preserve aspect ratio and keep icon/preview byte bounds", async () => {
   const original = await photo(); const variants = await buildMarketImageVariants(original);
