@@ -261,6 +261,7 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
     if(!field)return [];
     const value=card.data[key];
     const filled=field.type==="relation"?!!marketRelationId(value):present(value);
+    if(card.kind==="pharmacy"&&key==="landlinePhone"&&!filled)return [];
     return [{key,field,value,filled}];
   });
   return <div className="medicine-market-overview-details">
@@ -2066,8 +2067,8 @@ export function MedicineMarketPage({
             <Search size={16} aria-hidden="true"/>
             <label htmlFor={catalogSearchId}>البحث في الدليل</label>
             <input id={catalogSearchId} data-operator-search="market.search" type="search"
-              value={q} placeholder="اسم الصنف، التركيب، الوكيل أو كلمة بحث…"
-              onChange={e=>write({q:e.target.value,page:null,card:null})}/>
+              value={q} disabled={selected!==null&&!card&&!kind&&detail.isLoading}
+              onChange={e=>write({q:e.target.value,kind:breadcrumbKind||null,page:null,card:null})}/>
           </div>}
           <PageActionsDropdown label="إجراءات" actions={actions} iconOnly/>
         </div>
