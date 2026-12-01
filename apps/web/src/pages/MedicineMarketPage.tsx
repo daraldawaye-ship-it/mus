@@ -181,12 +181,12 @@ function marketRelationId(value: unknown): number | undefined {
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>0?value:undefined;
 }
 
-function MedicineHeroPhoto({card}:{card:MarketCard}){
+function MarketHeroPhoto({card,alt}:{card:MarketCard;alt:string}){
   const preview=marketCardImageVariant(card,"preview");
   const image=useMarketImage(preview);
   return <div className="medicine-market-medicine-photo">
-    {image.src ? <ImagePreviewModal src={preview} alt="صورة الصنف" marketImage>
-      <img src={image.src} alt="صورة الصنف" decoding="async"/>
+    {image.src ? <ImagePreviewModal src={preview} alt={alt} marketImage>
+      <img src={image.src} alt={alt} decoding="async"/>
     </ImagePreviewModal> : <span>{image.failed?"الصورة غير متاحة":"جارٍ تحميل الصورة…"}</span>}
   </div>;
 }
@@ -197,6 +197,80 @@ const medicineMissingLabels = {
   manufacturerId:"إضافة شركة مصنّعة", image:"إضافة صورة",
 } as const;
 type MedicineMissingField=keyof typeof medicineMissingLabels;
+
+const directoryMissingLabels = {
+  address:"إضافة عنوان", phone:"إضافة رقم التواصل", landlinePhone:"إضافة هاتف ثابت",
+  contacts:"إضافة أرقام المسؤولين", ingredients:"إضافة أسماء علمية",
+} as const;
+type OverviewField=MedicineMissingField|keyof typeof directoryMissingLabels;
+
+function MarketAddPhoto({onAdd}:{onAdd:()=>void}){
+  return <button type="button" className="medicine-market-medicine-photo medicine-market-add-photo" onClick={onAdd}>
+    <span className="medicine-market-add-field"><Pencil size={15} aria-hidden="true"/>إضافة صورة</span>
+  </button>;
+}
+
+function OverviewAddField({label,onAdd}:{label:string;onAdd:()=>void}){
+  return <button type="button" className="medicine-market-link medicine-market-add-field" onClick={onAdd}>
+    <Pencil size={13} aria-hidden="true"/>{label}
+  </button>;
+}
+
+function DirectoryPhone({value}:{value:string}){
+  return <div className="medicine-market-directory-phones">
+    {value.split(/[,،;؛\n\/]+/).map(entry=>entry.trim()).filter(Boolean).map((entry,i)=>{
+      const normalized=entry.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660))
+        .replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0)).replace(/[\s().-]/g,"");
+      return /^\+?[0-9]{6,20}$/.test(normalized)
+        ? <a key={i} dir="ltr" href={`tel:${normalized}`}>{entry}</a>
+        : <bdi key={i}>{entry}</bdi>;
+    })}
+  </div>;
+}
+
+function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd}:{
+  card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
+  onOpen:(id:number)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;
+}){
+  const composition=card.kind==="composition";
+  const agent=card.kind==="agent";
+  const keys:OverviewField[]=composition?["dosageFormId","ingredients"]:
+    agent?["address","phone","contacts"]:["address","phone","landlinePhone"];
+  const hasPhoto=!composition&&hasMarketCardImage(card);
+  const showAddPhoto=!composition&&!hasPhoto&&canAdd("image");
+  const rows=keys.flatMap(key=>{
+    const field=fields.find(candidate=>candidate.key===key&&candidate.visibility==="public");
+    if(!field)return [];
+    const value=card.data[key];
+    const filled=key==="dosageFormId"?!!marketRelationId(value):present(value);
+    return [{key,field,value,filled}];
+  });
+  return <div className="medicine-market-overview-details">
+    {(hasPhoto||showAddPhoto)&&<div className="medicine-market-directory-cover">
+      {hasPhoto?<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt={agent?"صورة الوكيل":"صورة محل الجملة"}/>:
+        <MarketAddPhoto onAdd={()=>onAdd(card.id,"image")}/>}
+    </div>}
+    <dl className="medicine-market-medicine-relations">
+      {rows.map(({key,field,value,filled})=><div key={key}>
+        <dt>{field.label}</dt>
+        <dd>{filled?(typeof value==="string"&&(key==="phone"||key==="landlinePhone")?
+          <DirectoryPhone value={value}/>:<FieldValue field={field} value={value} onOpen={onOpen}/>):
+          canAdd(key)?<OverviewAddField label={
+            key==="phone"&&!agent?"إضافة رقم موبايل":
+              key==="dosageFormId"?medicineMissingLabels.dosageFormId:directoryMissingLabels[key as keyof typeof directoryMissingLabels]
+          } onAdd={()=>onAdd(card.id,key)}/>:<span className="medicine-market-unset">—</span>}</dd>
+      </div>)}
+      {agent&&linkedManufacturers!==undefined&&<div>
+        <dt>الشركات المصنّعة المرتبطة</dt>
+        <dd>{linkedManufacturers.length?<div className="medicine-market-manufacturer-links">
+          {linkedManufacturers.map(company=><button key={company.id} type="button" className="medicine-market-link" onClick={()=>onOpen(company.id)}>
+            <span>{company.name}</span><ChevronLeft size={13} aria-hidden="true"/>
+          </button>)}
+        </div>:<span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}</dd>
+      </div>}
+    </dl>
+  </div>;
+}
 
 function MedicineDetailHeading({card,onOpen,canAdd,onAdd}:{
   card:MarketCard;onOpen:(id:number)=>void;
@@ -252,12 +326,8 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd}:{
           <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={label==="التصنيف"}/> : missing(key)}</dd>
         </div>)}
       </dl>
-      {hasPhoto&&<MedicineHeroPhoto key={`${card.id}:${card.revision}`} card={card}/>}
-      {showAddPhoto&&<button type="button"
-        className="medicine-market-medicine-photo medicine-market-add-photo"
-        onClick={()=>onAdd(card.id,"image")}>
-        <span className="medicine-market-add-field"><Pencil size={15} aria-hidden="true"/>إضافة صورة</span>
-      </button>}
+      {hasPhoto&&<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt="صورة الصنف"/>}
+      {showAddPhoto&&<MarketAddPhoto onAdd={()=>onAdd(card.id,"image")}/>}
     </div>
     <dl className="medicine-market-medicine-relations medicine-market-medicine-entities">
       {entities.map(([label,id,key])=><div key={label}>
@@ -1577,7 +1647,7 @@ export function MedicineMarketPage({
   const selectedRef = useRef(selected);
   const detailTop = useRef<HTMLDivElement>(null);
   const [catalogOptionsOpen,setCatalogOptionsOpen]=useState(false);
-  const [quickEdit,setQuickEdit]=useState<{cardId:number;field:MedicineMissingField;request:number}|null>(null);
+  const [quickEdit,setQuickEdit]=useState<{cardId:number;field:OverviewField;request:number}|null>(null);
   const quickEditSequence=useRef(0);
   const catalogOptionsId=useId(), catalogSearchId=useId();
   selectedRef.current = selected;
@@ -1918,7 +1988,11 @@ export function MedicineMarketPage({
     !target.archived&&(target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
     (!isMarketAdministrativeKind(target.kind)||(field==="image"&&!!permissions?.canConfigure));
   const requestedEdit=quickEdit?.cardId===card?.id?quickEdit:undefined;
-  function openMissingField(id:number,field:MedicineMissingField){
+  const hasDirectoryOverview=card?.kind==="agent"||card?.kind==="wholesaler";
+  const hasExtraOverview=hasDirectoryOverview||card?.kind==="composition";
+  const canAddOverview=(field:OverviewField)=>!!card&&!busy&&canEditField(card,field)&&
+    detailFields.some(candidate=>candidate.key===field&&candidate.visibility==="public");
+  function openMissingField(id:number,field:OverviewField){
     if(!card||busy||!canEditField(card,field))return;
     if(id!==card.id)openCard(id);
     setQuickEdit({cardId:id,field,request:++quickEditSequence.current});
@@ -2043,16 +2117,26 @@ export function MedicineMarketPage({
                 {card?.kind==="medicine" ? <MedicineDetailHeading card={card} onOpen={openCard} onAdd={openMissingField}
                   canAdd={field=>!busy&&canEditField(card,field)&&
                     (field==="drugClassificationId"||detailFields.some(candidate=>candidate.key===field))}/> :
-                card && <div className="medicine-market-detail-heading">
-                  <span className="medicine-market-card-icon">
-                    <KindIcon kind={card.kind} size={30} />
-                  </span>
-                  <div>
-                    <h2>{card.name}</h2>
-                    {card.kind === "drug-classification" && typeof card.data.englishName === "string" && card.data.englishName &&
-                      <small dir="ltr" lang="en">{card.data.englishName}</small>}
-                  </div>
-                </div>}
+                card && <>
+                  {hasDirectoryOverview ? <div className="medicine-market-detail-heading medicine-market-medicine-heading">
+                    <div className="medicine-market-medicine-title"><h2><bdi>{card.name}</bdi></h2></div>
+                    <MarketOverviewDetails card={card} fields={detailFields} linkedManufacturers={detail.data?.linkedManufacturers}
+                      onOpen={openCard} onAdd={openMissingField} canAdd={canAddOverview}/>
+                  </div> : <>
+                    <div className="medicine-market-detail-heading">
+                      <span className="medicine-market-card-icon"><KindIcon kind={card.kind} size={30} /></span>
+                      <div>
+                        <h2>{card.name}</h2>
+                        {card.kind === "drug-classification" && typeof card.data.englishName === "string" && card.data.englishName &&
+                          <small dir="ltr" lang="en">{card.data.englishName}</small>}
+                      </div>
+                    </div>
+                    {hasExtraOverview&&<div className="medicine-market-overview-actions">
+                      <MarketOverviewDetails card={card} fields={detailFields} onOpen={openCard}
+                        onAdd={openMissingField} canAdd={canAddOverview}/>
+                    </div>}
+                  </>}
+                </>}
               </div>
               <MarketOfflineStatus path={detail.marketPath} detail display="alerts"/>
               {detail.isLoading && <Notice>جارٍ تحميل الكرت…</Notice>}
@@ -2070,7 +2154,7 @@ export function MedicineMarketPage({
                         :"الكرت قيد المراجعة. تستطيع إضافة الحقول، ويظهر للعامة بعد اعتماد الاسم."}
                     </Notice>
                   )}
-                  <MarketCardManagement key={card.id} defer={card.kind==="medicine"} openRequest={requestedEdit?.request}
+                  <MarketCardManagement key={card.id} defer={card.kind==="medicine"||hasExtraOverview} openRequest={requestedEdit?.request}
                     label={`إدارة كرت ${marketCardManagementNames[card.kind]}`}>
                     <div className="medicine-market-card-management-meta">
                       <span className="medicine-market-badge">كرت #{card.id}</span>
@@ -2088,23 +2172,7 @@ export function MedicineMarketPage({
                         editRequest={requestedEdit?.field===field.key?requestedEdit.request:undefined}
                         onEditOpened={()=>setQuickEdit(current=>current?.request===requestedEdit?.request?null:current)}
                         disabled={busy} onOpen={openCard}/>)}
-                      {card.kind === "agent" && detail.data?.linkedManufacturers !== undefined && (
-                        <div className="medicine-market-field">
-                          <div className="medicine-market-inline-content">
-                            <span className="medicine-market-field-label">الشركات المصنّعة المرتبطة</span>
-                            {detail.data.linkedManufacturers.length ? (
-                              <div className="medicine-market-manufacturer-links">
-                                {detail.data.linkedManufacturers.map(manufacturer => (
-                                  <button key={manufacturer.id} type="button" className="medicine-market-link"
-                                    onClick={() => openCard(manufacturer.id)}>
-                                    <span>{manufacturer.name}</span><ChevronLeft size={13} />
-                                  </button>
-                                ))}
-                              </div>
-                            ) : <span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}
-                          </div>
-                        </div>
-                      )}
+
                     </div>
                     {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
                       <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}

@@ -63,3 +63,5 @@ Missing values in the medicine overview show a pencil and a field-specific add a
 The market toolbar places **الخلف** opposite the breadcrumb and **إظهار الخيارات** directly below its start. Both use the same typography and button style. Back follows the tab's in-app navigation history; a directly opened card falls back to its list or section rather than leaving the app.
 
 في كرت الصنف، أزرار «إضافة…» للحقول الفارغة فقط تحمل لونًا كهرمانيًا ولمعة ثابتة بتباين واضح. يظهر نفس الزر داخل مربع «إضافة صورة» عند غياب الصورة. لا يتغير مظهر البيانات المعبّأة ولا صلاحية التعديل أو طريقة فتح الحقول.
+
+في كرت الوكيل ومحل الجملة تظهر الصورة بنسبة عرض 40٪ في مربع بلا قص أو تمديد (حتى 280 بكسل على الكمبيوتر)، ثم العنوان والأرقام. يعرض كرت الوكيل الشركات المصنّعة المرتبطة في موضعها التالي حسب الترتيب الحالي؛ لا ينشئ عرض محلات الجملة روابط مصنّعين غير موجودة. يعرض كرت التركيب الشكل الصيدلاني والأسماء العلمية وقواها في واجهته. أزرار الإضافة الذهبية تفتح الحقول الموجودة في إدارة الكرت فقط للمحررين، دون كتابة تلقائية، وتبقى الروابط العامة في واجهة العرض.
