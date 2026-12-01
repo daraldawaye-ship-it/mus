@@ -310,3 +310,15 @@ export type MarketRelatedMedicinesPage = {
   items: (MarketCard & { englishName: string | null })[];
   nextCursor: number | null;
 };
+
+export const marketRelatedCardRules: Partial<Record<MarketKind, {
+  field: "agentId" | "manufacturerId" | "compositionId" | "drugClassificationId";
+  kind: "medicine" | "composition";
+  pageSize: number;
+}>> = {
+  agent: { field: "agentId", kind: "medicine", pageSize: 20 },
+  manufacturer: { field: "manufacturerId", kind: "medicine", pageSize: 20 },
+  composition: { field: "compositionId", kind: "medicine", pageSize: 20 },
+  medicine: { field: "compositionId", kind: "medicine", pageSize: 20 },
+  "drug-classification": { field: "drugClassificationId", kind: "composition", pageSize: 10 },
+};

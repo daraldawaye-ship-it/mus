@@ -16,6 +16,7 @@ import {
   marketKinds,
   marketCardSortForKind,
   marketCardSortKeys,
+  marketRelatedCardRules,
   type MarketCardSort,
   marketTypes,
   isMarketAdministrativeKind,
@@ -1485,20 +1486,19 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const source = await getCard(pool, id(req.params.cardId), user);
       const cursor = req.query.cursor === undefined
         ? null : id(typeof req.query.cursor === "string" ? req.query.cursor : undefined);
-      const field = source.kind === "agent" ? "agentId"
-        : source.kind === "manufacturer" ? "manufacturerId" : "compositionId";
+      const rule = marketRelatedCardRules[source.kind as MarketKind];
       const relationId = source.kind === "medicine" ? source.data.compositionId : source.id;
-      if (!["agent", "manufacturer", "composition", "medicine"].includes(source.kind) ||
+      if (!rule ||
           (typeof relationId !== "number" && typeof relationId !== "string") ||
           !/^[1-9][0-9]{0,9}$/.test(String(relationId)) || Number(relationId) > 2147483647) {
         sendMarketRead(req, res, { items: [], nextCursor: null } satisfies MarketRelatedMedicinesPage);
         return;
       }
       // The isolated market uses the existing partial relation indexes.
-      const relation = `c.data->>'${field}'`;
+      const relation = `c.data->>'${rule.field}'`;
       const relationFilter = stagingIsolated
         ? `market_ref(${relation})=$2::integer` : `${relation}=$2::text`;
-      const pageSize = 20;
+      const { pageSize } = rule;
       const ordered = source.kind === "agent" || source.kind === "manufacturer";
       // Preserve the public numeric cursor and the previous ID order as the tie-breaker.
       const seek = ordered
@@ -1508,7 +1508,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         : "c.id<$4";
       const order = ordered ? `${displayOrder("c")}, c.id DESC` : "c.id DESC";
       const { rows } = await pool.query(
-        `${cardSelect} WHERE c.kind='medicine' AND c.status='published' AND NOT c.archived
+        `${cardSelect} WHERE c.kind='${rule.kind}' AND c.status='published' AND NOT c.archived
           AND ${relationFilter} AND c.id<>$3 AND ($4::integer IS NULL OR ${seek})
           ORDER BY ${order} LIMIT $5`,
         [user?.id ?? null, relationId, source.id, cursor, pageSize + 1],

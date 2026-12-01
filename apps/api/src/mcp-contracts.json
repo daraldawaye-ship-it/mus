@@ -8384,6 +8384,7 @@
     "source": "routes-medicine-market.ts"
   },
   "GET /medicine-market/cards/:cardId/related-medicines": {
+    "description": "Related published cards. A drug classification returns its active compositions, 10 per cursor page. Medicine, agent, manufacturer and composition cards return medicines, 20 per cursor page.",
     "queryFields": [
       "cursor"
     ],

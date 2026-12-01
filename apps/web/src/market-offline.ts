@@ -1,5 +1,5 @@
 import type { User } from "../../../packages/contracts/src/index";
-import { marketKinds, marketCardSortForKind, type MarketCard, type MarketCardSort } from "../../../packages/contracts/src/medicine-market";
+import { marketKinds, marketCardSortForKind, marketRelatedCardRules, type MarketCard, type MarketCardSort } from "../../../packages/contracts/src/medicine-market";
 
 /** Market snapshots are never shared with company/accounting downloads. */
 const DB_NAME = "alraesy-market-offline-v1";
@@ -485,16 +485,16 @@ export async function readMarketCache<T>(context: MarketCacheContext, path: stri
   } else if (related) {
     const source = cards.find(item => item.id === Number(related[1]));
     if (!source) return undefined;
-    const field = source.kind === "agent" ? "agentId" : source.kind === "manufacturer" ? "manufacturerId" : "compositionId";
+    const rule = marketRelatedCardRules[source.kind];
     const relation = source.kind === "medicine" ? source.data.compositionId : source.id;
     const cursor = new URLSearchParams(path.split("?", 2)[1] ?? "").get("cursor");
-    const matches = ["agent", "manufacturer", "composition", "medicine"].includes(source.kind) && relation != null
-      ? cards.filter(item => item.kind === "medicine" && item.status === "published" && !item.archived &&
-        item.id !== source.id && (!cursor || item.id < Number(cursor)) && String(item.data[field]) === String(relation))
+    const matches = rule && relation != null
+      ? cards.filter(item => item.kind === rule.kind && item.status === "published" && !item.archived &&
+        item.id !== source.id && (!cursor || item.id < Number(cursor)) && String(item.data[rule.field]) === String(relation))
         .sort((a, b) => b.id - a.id) : [];
-    const items = matches.slice(0, 20).map(item => ({ ...item,
+    const items = matches.slice(0, rule?.pageSize ?? 0).map(item => ({ ...item,
       englishName: typeof item.data.englishName === "string" ? item.data.englishName : null }));
-    value = { items, nextCursor: matches.length > 20 ? items[19].id : null };
+    value = { items, nextCursor: matches.length > items.length ? items.at(-1)!.id : null };
   } else if (pathname === `${ROOT}/cards`) {
     value = searchSavedMarketCards(cards, path);
   } else return undefined;

@@ -2218,7 +2218,7 @@ export function MedicineMarketPage({
           )}
           {selected && card && (
             <MarketRelatedMedicines key={card.id} card={card}
-              medicineType={types.find(type => type.key === "medicine")} references={references}
+              types={types} references={references}
               onOpen={id => {
                 openCard(id);
                 detailTop.current?.focus({ preventScroll: true });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from "react";
-import type { MarketCard, MarketKind, MarketMeta, MarketReferenceEntry, MarketRelatedMedicinesPage } from "../../../../packages/contracts/src/medicine-market";
+import { marketRelatedCardRules, type MarketCard, type MarketKind, type MarketMeta, type MarketReferenceEntry, type MarketRelatedMedicinesPage } from "../../../../packages/contracts/src/medicine-market";
 import { useSession } from "../api";
 import { useMarketInfiniteQuery } from "../market-query";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
@@ -12,11 +12,12 @@ const titles: Partial<Record<MarketKind, string>> = {
   manufacturer: "أصناف الشركة المصنّعة",
   composition: "أصناف التركيب",
   medicine: "بدائل نفس التركيب",
+  "drug-classification": "التراكيب المرتبطة",
 };
 
-export function MarketRelatedMedicines({ card, medicineType, references, onOpen }: {
+export function MarketRelatedMedicines({ card, types, references, onOpen }: {
   card: MarketCard;
-  medicineType?: MarketMeta["types"][number];
+  types: MarketMeta["types"];
   references: MarketReferenceEntry[];
   onOpen: (id: number) => void;
 }) {
@@ -24,6 +25,9 @@ export function MarketRelatedMedicines({ card, medicineType, references, onOpen 
   const titleId = useId();
   const loadMore = useRef<HTMLDivElement>(null);
   const title = titles[card.kind];
+  const relatedKind = marketRelatedCardRules[card.kind]?.kind;
+  const itemLabel = relatedKind === "composition" ? "تراكيب" : "أصناف";
+  const itemType = types.find(type => type.key === relatedKind);
   const path = useCallback((cursor: number | null) =>
     `/medicine-market/cards/${card.id}/related-medicines${cursor === null ? "" : `?cursor=${cursor}`}`,
   [card.id]);
@@ -49,6 +53,9 @@ export function MarketRelatedMedicines({ card, medicineType, references, onOpen 
   }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, card.id]);
 
   if (!title) return null;
+  const emptyMessage = card.kind === "medicine" && !list.marketStatus?.partial
+    ? card.data.compositionId ? "لا توجد أصناف أخرى مرتبطة بنفس التركيب." : "لم يُربط هذا الصنف بتركيب بعد."
+    : `لا توجد ${itemLabel} مرتبطة${list.marketStatus?.partial ? " محفوظة على هذا الجهاز" : ""}.`;
   const items = [...new Map((list.data?.pages.flatMap(page => page.items) ?? [])
     .map(item => [item.id, item])).values()];
   return (
@@ -58,24 +65,19 @@ export function MarketRelatedMedicines({ card, medicineType, references, onOpen 
           <h2 id={titleId}>{title}</h2>
         </header>
         <MarketOfflineStatus path={list.marketPath}/>
-        {list.isPending && <Notice>جارٍ تحميل الأصناف…</Notice>}
+        {list.isPending && <Notice>جارٍ تحميل {relatedKind === "composition" ? "التراكيب" : "الأصناف"}…</Notice>}
         {!!list.error && <Notice tone="error">{errorMessage(list.error)}</Notice>}
         {list.isLoadingError && (
           <Button size="compact" variant="secondary" disabled={isFetching}
             onClick={() => void list.refetch()}>إعادة المحاولة</Button>
         )}
         {list.isSuccess && items.length === 0 && (
-          <p className="market-section-empty">
-            {list.marketStatus?.partial ? "لا توجد أصناف مرتبطة محفوظة على هذا الجهاز." :
-              card.kind !== "medicine" ? "لا توجد أصناف مرتبطة." :
-              card.data.compositionId ? "لا توجد أصناف أخرى مرتبطة بنفس التركيب." :
-              "لم يُربط هذا الصنف بتركيب بعد."}
-          </p>
+          <p className="market-section-empty">{emptyMessage}</p>
         )}
         {items.length > 0 && (
           <div className="market-compact-list">
             {items.map(item => <MarketCompactCard key={item.id} item={item}
-              type={medicineType} references={references} onOpen={onOpen} />)}
+              type={itemType} references={references} onOpen={onOpen} />)}
           </div>
         )}
         {hasNextPage && (

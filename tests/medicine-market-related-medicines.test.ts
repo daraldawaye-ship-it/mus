@@ -6,12 +6,12 @@ import { PGlite } from "@electric-sql/pglite";
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { medicineMarketRoutes } from "../apps/api/src/routes-medicine-market.ts";
-import type { MarketKind, MarketRelatedMedicinesPage } from "../packages/contracts/src/medicine-market.ts";
+import type { MarketCard, MarketKind, MarketRelatedMedicinesPage } from "../packages/contracts/src/medicine-market.ts";
 
-test("related market medicines page by exact relation and omit hidden cards and the current medicine", async t => {
+test("related market cards page by exact relation and omit hidden cards and the current medicine", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ["001_market.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261127_agent_manufacturer_statistics.sql"]) {
+  for (const file of ["001_market.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql"]) {
     await db.exec(await readFile("apps/api/market-migrations/" + file, "utf8"));
   }
   await db.exec("INSERT INTO users(id,display_name) VALUES(1,'Owner')");
@@ -28,6 +28,17 @@ test("related market medicines page by exact relation and omit hidden cards and 
   const composition = await add("composition", "Composition");
   const otherComposition = await add("composition", "Other composition");
   const hiddenAgent = await add("agent", "Hidden agent", {}, "pending");
+  const classification = await add("drug-classification", "Classification");
+  const emptyClassification = await add("drug-classification", "Empty classification");
+  const classified = [];
+  for (let i = 0; i < 23; i++) {
+    classified.unshift(await add("composition", `Classified composition ${i}`, {
+      drugClassificationId: i % 2 ? String(classification) : classification,
+    }));
+  }
+  await add("composition", "Archived classification member", { drugClassificationId: classification }, "published", true);
+  await add("composition", "Pending classification member", { drugClassificationId: classification }, "pending");
+  await add("medicine", "Wrong kind for classification", { drugClassificationId: classification });
   const links = { agentId: agent, manufacturerId: manufacturer, compositionId: composition };
   const medicine = await add("medicine", "Current", { compositionId: String(composition) });
   const unlinked = await add("medicine", "Unlinked");
@@ -109,7 +120,7 @@ test("related market medicines page by exact relation and omit hidden cards and 
   const list = async (q: string) => {
     const response = await fetch(`${root}?${q}`);
     assert.equal(response.status, 200);
-    return await response.json();
+    return await response.json() as { items: (MarketCard & { statistics: NonNullable<MarketCard["statistics"]> })[] };
   };
   assert.equal((await detail(medicine)).statistics.relations.alternatives, (await detail(composition)).statistics.relations.medicines);
   assert.equal((await detail(malformed)).statistics.relations.alternatives, 0);
@@ -129,6 +140,17 @@ test("related market medicines page by exact relation and omit hidden cards and 
   assert.deepEqual(await all(composition), [...related, medicine]);
   assert.deepEqual(await all(medicine), related);
   assert.deepEqual((await get(otherComposition)).items.map(item => item.id), [anotherForm]);
+  const classifiedFirst = await get(classification);
+  assert.deepEqual(classifiedFirst.items.map(item => item.id), classified.slice(0, 10));
+  assert.equal(classifiedFirst.nextCursor, classified[9]);
+  assert(classifiedFirst.items.every(item => item.kind === "composition"));
+  const classifiedSecond = await get(classification, classifiedFirst.nextCursor!);
+  assert.deepEqual(classifiedSecond.items.map(item => item.id), classified.slice(10, 20));
+  assert.equal(classifiedSecond.nextCursor, classified[19]);
+  const classifiedLast = await get(classification, classifiedSecond.nextCursor!);
+  assert.deepEqual(classifiedLast.items.map(item => item.id), classified.slice(20));
+  assert.equal(classifiedLast.nextCursor, null);
+  assert.deepEqual(await get(emptyClassification), { items: [], nextCursor: null });
   for (const id of [unlinked, malformed, anotherForm]) {
     assert.deepEqual(await get(id), { items: [], nextCursor: null });
   }
