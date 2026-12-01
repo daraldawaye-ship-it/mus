@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction, Router } from "express";
 import { readFile } from "node:fs/promises";
 import { marketTypes } from "../../../../packages/contracts/src/medicine-market.ts";
 import type { MarketGatewayOptions } from "./gateway.ts";
+import { agentShareImageWidth, agentShareImageHeight } from "./image-variants.ts";
 import { marketPages, signMarketRequest } from "./transport.ts";
 
 export const sitemapSpan = 5000;
@@ -19,7 +20,7 @@ const eligible = available + " AND kind=ANY($1::text[]) AND btrim(name)<>''";
 const cardRows = "SELECT id,kind,name,data FROM medicine_market_cards";
 type Data = Record<string, unknown>;
 type Link = { id:number; name:string; label:string };
-export type PublicMarketCard = { title:string; description:string; image:string|null; links:Link[] };
+export type PublicMarketCard = { title:string; description:string; image:string|null; shareImage?:string; links:Link[] };
 export type Discovery = { high:number } | { ids:number[] } | PublicMarketCard | null;
 type Projection = (row:QueryResultRow) => Data;
 const text = (s:unknown, cap=150) => typeof s==="string" ? s.replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,cap) : "";
@@ -106,17 +107,28 @@ export async function readPublicDiscovery(
     add(labels[kind]); add(d.specialty,"التخصص"); add(city,"المدينة");
     // Do not export free-text addresses, notes, contact data or unreviewed comments.
   }
-  return {title,description:lines.join("؛ ").slice(0,280)||labels[kind]!,image:kind==="doctor"?null:validImage(d.image),links};
+  const image=kind==="doctor"?null:validImage(d.image);
+  const shareImage=kind==="agent"&&image?.startsWith("/api/medicine-market/images/") ? `${image}?variant=share` : undefined;
+  return {title,description:lines.join("؛ ").slice(0,280)||labels[kind]!,image,shareImage,links};
 }
 
 export function publicCardHtml(shell:string, origin:string, id:number, card:PublicMarketCard) {
   const url=origin+publicCardPath(id), imageUrl=card.image?new URL(card.image,origin).href:origin+"/site-icon-512.png";
+  const shareImageUrl=card.shareImage?new URL(card.shareImage,origin).href:imageUrl;
   const meta=(attr:string,k:string,v:string)=>`<meta ${attr}="${k}" content="${esc(v)}" />`;
   const tags=[
     `<title>${esc(card.title)}</title>`,`<link rel="canonical" href="${esc(url)}" />`,
     meta("name","description",card.description),meta("property","og:type","website"),
     meta("property","og:title",card.title),meta("property","og:description",card.description),
-    meta("property","og:image",imageUrl),meta("property","og:url",url),
+    meta("property","og:image",shareImageUrl),
+    ...(card.shareImage?[
+      meta("property","og:image:type","image/webp"),
+      meta("property","og:image:width",String(agentShareImageWidth)),
+      meta("property","og:image:height",String(agentShareImageHeight)),
+      meta("name","twitter:card","summary_large_image"),
+      meta("name","twitter:image",shareImageUrl),
+    ]:[]),
+    meta("property","og:url",url),
     meta("name","robots","max-image-preview:large")
   ].join("\n");
   const links=card.links.map(x=>`<li>${esc(x.label)}: <a href="${publicCardPath(x.id)}">${esc(x.name)}</a></li>`).join("");

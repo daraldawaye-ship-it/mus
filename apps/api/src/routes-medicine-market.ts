@@ -7,7 +7,7 @@ import type { MarketViewer } from "./market/transport.ts";
 import { marketCardCoverage } from "./market/card-coverage.ts";
 import { marketNotModified, sendMarketRead } from "./market/conditional-read.ts";
 import { marketStagingRoutes } from "./routes-market-staging.ts";
-import { buildMarketImageVariants, storeMarketImageVariants, readMarketImageVariant,
+import { buildAgentShareImage, buildMarketImageVariants, storeMarketImageVariants, readMarketImageVariant,
   startMarketImageBackfill, marketImageBackfillStatus, downloadPublicImage, ownerProductImageUrlPattern, validateOwnerProductImageUrl } from "./market/image-variants.ts";
 import { Router, type Request } from "express";
 import { randomUUID } from "node:crypto";
@@ -1282,10 +1282,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   router.get(root+"/images/:imageId",handler(async(req,res)=>{
     await enabled(pool,req);
     const imageId=parse(z.string().uuid(),req.params.imageId);
-    const variant=parse(z.enum(["main","original","icon","preview"]),req.query.variant??"main");
+    const variant=parse(z.enum(["main","original","icon","preview","share"]),req.query.variant??"main");
     const u=await viewer(pool,req);
     const result=await pool.query(
-      "SELECT i.image_bytes,i.uploaded_by,c.created_by,c.status,c.archived,"+
+      "SELECT i.image_bytes,i.uploaded_by,c.created_by,c.kind,c.status,c.archived,"+
       "c.data->>'image' AS published_image FROM market_image_uploads i"+
       " JOIN medicine_market_cards c ON c.id=i.card_id WHERE i.id=$1",
       [imageId],
@@ -1294,11 +1294,14 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const item=result.rows[0];
     const publicImage=item.status==='published'&&!item.archived &&
       item.published_image===marketImagePath(imageId);
+    if(variant==="share"&&(!publicImage||item.kind!=="agent"))missing();
     if(!publicImage && !(u && (u.id===item.uploaded_by || u.id===item.created_by || perms(u).canModerate)))missing();
     res.set("Cache-Control",publicImage?"private, max-age=86400":"no-store");
     res.set("Content-Security-Policy","default-src 'none'; sandbox");
     let bytes:Buffer=item.image_bytes;
-    if(variant==="icon"){
+    if(variant==="share"){
+      bytes=await buildAgentShareImage(item.image_bytes);
+    } else if(variant==="icon"){
       if(!stagingIsolated)missing();
       const source=marketImagePath(imageId);
       const cached=await readMarketImageVariant(pool,source,variant);

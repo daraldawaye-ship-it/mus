@@ -23,6 +23,28 @@ export type ImageVariants = {
 export const imageSourceKey = (source: string) => createHash("sha256").update(source).digest("hex");
 let transformations = 0;
 
+export const agentShareImageWidth = 1200;
+export const agentShareImageHeight = 630;
+
+export async function buildAgentShareImage(bytes: Buffer): Promise<Buffer> {
+  if (!bytes.length || bytes.length > MAX_SOURCE)
+    throw new HttpError(400, "image_size", "حجم الصورة غير مدعوم");
+  if (transformations >= 2)
+    throw new HttpError(429, "image_busy", "تجهيز الصور مشغول؛ أعد المحاولة");
+  transformations++;
+  try {
+    const margin = 48;
+    const background = "#ffffff";
+    return await sharp(bytes, { limitInputPixels: 30_000_000, pages: 1 })
+      .rotate().flatten({ background })
+      .resize(agentShareImageWidth - 2 * margin, agentShareImageHeight - 2 * margin, { fit: "contain", background })
+      .extend({ top: margin, bottom: margin, left: margin, right: margin, background })
+      .webp({ quality: 80, effort: 3 }).timeout({ seconds: 2 }).toBuffer();
+  } catch {
+    throw new HttpError(400, "image_decode", "تعذر تجهيز صورة المشاركة");
+  } finally { transformations--; }
+}
+
 /** Only exterior white/near-white pixels are expendable; keep every darker pixel
  * and a small safety margin, including isolated marks near the image edge. */
 async function exteriorWhitespaceBounds(bytes: Buffer, buttonClickProduct = false) {
