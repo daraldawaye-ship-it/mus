@@ -9,6 +9,7 @@ import {
   Building2,
   Check,
   ChevronLeft,
+  ChevronRight,
   ChevronDown,
   FlaskConical,
   FileText,
@@ -1693,6 +1694,21 @@ export function MedicineMarketPage({
   const fields = types.find((t) => t.key === card?.kind)?.fields ?? [];
   const breadcrumbKind=card?.kind??kind;
   const breadcrumbSection=types.find(t=>t.key===breadcrumbKind)??marketTypes.find(t=>t.key===breadcrumbKind);
+  // A Router index counts entries in this tab's app, not unrelated websites.
+  const historyIndex=typeof window!=="undefined"?window.history.state?.idx:undefined;
+  const hasBrowserBack=Number.isSafeInteger(historyIndex)&&historyIndex>0;
+  function goMarketBack(){
+    if(hasBrowserBack){navigate(-1);return;}
+    if(selected){
+      const search=new URLSearchParams(params);
+      search.delete("card");
+      if(!search.get("q")&&!search.get("kind")&&breadcrumbSection)
+        search.set("kind",breadcrumbSection.key);
+      navigate({pathname:ROOT,search:search.toString()},{replace:true});
+    }else if(!sectionedCatalog){
+      navigate(ROOT,{replace:true});
+    }
+  }
   useEffect(() => {
     setCreateOpen(false);
     setPolicy(null);
@@ -1945,6 +1961,12 @@ export function MedicineMarketPage({
                 </Link>
               </>}
             </nav>
+            <button className="medicine-market-catalog-toggle" type="button"
+              disabled={!hasBrowserBack&&sectionedCatalog} onClick={goMarketBack}>
+              <ChevronRight size={14} aria-hidden="true"/>الخلف
+            </button>
+          </div>
+          <div className="medicine-market-catalog-options-toggle">
             <button className="medicine-market-catalog-toggle" type="button"
               aria-expanded={catalogOptionsOpen} aria-controls={catalogOptionsId}
               onClick={()=>setCatalogOptionsOpen(open=>!open)}>

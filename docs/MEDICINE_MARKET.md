@@ -59,3 +59,5 @@
 فحص `tests/pages.test.ts` العام أظهر أربعة إخفاقات في افتراضات الاختبارات/سجل الصفحات القديمة. أُعيد الفحص على أساس المصدر السابق `cdafe80` دون وحدة السوق وثبتت الإخفاقات الأربعة نفسها؛ لم تُغيّر قواعد صلاحيات الشركات لتجاوزها. بقيت اختبارات السوق المركزة ناجحة بعد دمج أحدث تحديثات الأسئلة والقضايا من `527ec88`. النشر يحتاج تحقق Render live وHTTP؛ هذه النتائج المحلية وحدها لا تثبت النشر.
 
 Missing values in the medicine overview show a pencil and a field-specific add action for users who can edit the field, including a photo tile when no image is present. The action opens the existing editor and never writes by itself. Classification is stored on the linked composition; if it exists, open its classification editor, otherwise begin with the medicine's composition field. Read-only and offline viewers are not offered add actions, and links to existing values work as before.
+
+The market toolbar places **الخلف** opposite the breadcrumb and **إظهار الخيارات** directly below its start. Both use the same typography and button style. Back follows the tab's in-app navigation history; a directly opened card falls back to its list or section rather than leaving the app.

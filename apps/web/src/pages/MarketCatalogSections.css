@@ -214,7 +214,7 @@
   justify-content:space-between;
   align-items:center;
   gap:6px 12px;
-  margin-block:8px;
+  margin-block:8px 0;
   font-size:12px;
   font-weight:700;
 }
@@ -229,6 +229,13 @@
 .medicine-market-breadcrumb > svg { flex:none; }
 .medicine-market-breadcrumb > a { color:var(--muted); line-height:1.35; }
 .medicine-market-breadcrumb > a:hover { color:var(--primary); text-decoration:underline; }
+.medicine-market-catalog-options-toggle {
+  display:flex;
+  justify-content:flex-start;
+  margin-block:0 4px;
+  font-size:12px;
+  font-weight:700;
+}
 .medicine-market-catalog-toggle {
   display:inline-flex;
   align-items:center;
@@ -242,6 +249,8 @@
   cursor:pointer;
   padding:5px 0;
 }
+
+.medicine-market-catalog-toggle:disabled { opacity:.5; cursor:default; }
 
 
 /* Table-like spacing for linked questions without clipping long choices. */
