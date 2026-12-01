@@ -210,3 +210,38 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+.medicine-market-detail-heading.medicine-market-medicine-heading {
+  display: block;
+  padding-block-end: 12px;
+}
+.medicine-market-medicine-title { display:flex; gap:12px; align-items:stretch; }
+.medicine-market-medicine-title > .medicine-market-card-icon {
+  width:clamp(58px, 9vw, 82px);
+  min-height:clamp(58px, 9vw, 76px);
+  height:auto;
+  border-radius:16px;
+}
+.medicine-market-medicine-heading .medicine-market-medicine-title > h2 {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:3px;
+  min-width:0;
+  margin:0;
+  font-size:clamp(19px, 2.5vw, 28px);
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+.medicine-market-medicine-title > h2 bdi { unicode-bidi:isolate; }
+.medicine-market-medicine-relations { display:grid; gap:3px; margin:8px 0 0; }
+.medicine-market-medicine-relations > div {
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  min-width:0;
+}
+.medicine-market-medicine-relations dt { flex:none; color:var(--muted); font-size:12px; }
+.medicine-market-medicine-relations dd { min-width:0; margin:0; overflow-wrap:anywhere; }
+.medicine-market-medicine-relations .medicine-market-link { max-width:100%; }
+.medicine-market-medicine-relations .medicine-market-link > svg { flex:none; }

@@ -170,6 +170,35 @@ function RelationName({
     </button>
   ) : names;
 }
+const medicineHeadingRelations = [
+  ["compositionId", "التركيب"],
+  ["dosageFormId", "الشكل الصيدلاني"],
+  ["agentId", "الوكيل"],
+  ["manufacturerId", "الشركة المصنّعة"],
+] as const;
+
+function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)=>void}){
+  const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
+  const relations=medicineHeadingRelations.flatMap(([key,label])=>{
+    const id=card.data[key];
+    return typeof id==="number"&&Number.isSafeInteger(id)&&id>0?[{id,key,label}]:[];
+  });
+  return <div className="medicine-market-detail-heading medicine-market-medicine-heading">
+    <div className="medicine-market-medicine-title">
+      <span className="medicine-market-card-icon" aria-hidden="true"><KindIcon kind={card.kind} size={32}/></span>
+      <h2><bdi>{card.name}</bdi>
+        {english&&english.toLowerCase()!==card.name.trim().toLowerCase()&&<bdi lang="en" dir="ltr">{english}</bdi>}
+      </h2>
+    </div>
+    {relations.length>0&&<dl className="medicine-market-medicine-relations">
+      {relations.map(({id,key,label})=><div key={key}>
+        <dt>{label}</dt>
+        <dd><RelationName id={id} onOpen={onOpen}/></dd>
+      </div>)}
+    </dl>}
+  </div>;
+}
+
 /**
  * Relations show choices on focus and filter from the first character.
  * Prescription entry explicitly starts with the first character.
@@ -1812,7 +1841,8 @@ export function MedicineMarketPage({
           {selected ? (
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>
-                {card && <div className="medicine-market-detail-heading">
+                {card?.kind==="medicine" ? <MedicineDetailHeading card={card} onOpen={openCard}/> :
+                card && <div className="medicine-market-detail-heading">
                   <span className="medicine-market-card-icon">
                     <KindIcon kind={card.kind} size={30} />
                   </span>
