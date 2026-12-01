@@ -934,6 +934,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         (${hasImage}) AS "hasImage",c.updated_at AS "updatedAt",
         c.revision,${imageRef("c")} AS "medicineImage",
         a.id AS "agentId",a.revision AS "agentRevision",${imageRef("a")} AS "agentImage",
+        m.id AS "manufacturerId",
         ${agentMedicines} AS "agentMedicines",${agentManufacturers} AS "agentManufacturers",
         ${compositionMedicines} AS "compositionMedicines", ${manufacturerMedicines} AS "manufacturerMedicines"${from}${statistics}${where}
         ORDER BY ${order} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST,c.id DESC

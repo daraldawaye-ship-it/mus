@@ -10,6 +10,8 @@ import { usableColumnDefaults, type TableColumnDefault } from "../../../packages
 export type InteractiveTableColumn<Row, Key extends string = string> = {
   key: Key; label: string; width: number; cell: (row: Row) => ReactNode;
   sortable?: boolean; className?: string; header?:ReactNode; scrollText?:boolean; colorValue?:false;
+  /** Place a newly introduced column without resetting an older saved layout. */
+  introduceAfter?: Key;
 };
 type Props<Row, Key extends string> = {
   columns: readonly InteractiveTableColumn<Row, Key>[]; rows: readonly Row[];
@@ -49,7 +51,14 @@ function readLayout<Row, Key extends string>(columns: readonly InteractiveTableC
     const candidate = saved as { order?: unknown; widths?: unknown };
     const order = Array.isArray(candidate.order) ? [...new Set(candidate.order.filter((key): key is Key =>
       typeof key === "string" && fallback.order.includes(key as Key)))] : [];
-    for (const key of fallback.order) if (!order.includes(key)) order.push(key);
+    const anchors = new Map(columns.map(column => [column.key, column.introduceAfter]));
+    for (const key of fallback.order) {
+      if (order.includes(key)) continue;
+      const anchor = anchors.get(key);
+      const index = anchor === undefined ? -1 : order.indexOf(anchor);
+      if (index === -1) order.push(key);
+      else order.splice(index + 1, 0, key);
+    }
     const savedWidths = candidate.widths && typeof candidate.widths === "object" && !Array.isArray(candidate.widths)
       ? candidate.widths as Record<string, unknown> : {};
     const widths = { ...fallback.widths };

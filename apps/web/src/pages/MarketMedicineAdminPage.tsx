@@ -1,22 +1,25 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Image as ImageIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import InteractiveColumnsTable, { type InteractiveTableColumn } from "../InteractiveColumnsTable";
 import { DefineMarketAgentsAction } from "./DefineMarketAgentsAction";
 import { ImagePreviewModal } from "../ImagePreviewModal";
 import { MarketCardIcon, hasMarketCardImage, marketCardImageVariant } from "../MarketCardIcon";
-import { api, useSession } from "../api";
+import { api, useScopeGuard, useSession } from "../api";
+import { useMarketOffline } from "../market-query";
+import { errorMessage } from "../phase2";
 import { Button, Card, Field, Notice, PageHeader, Select } from "../ui";
 
 type Row = {
   id: number; name: string; englishName: string | null; dosageForm: string | null;
   composition: string | null; classification: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
   hasImage: boolean; updatedAt: string; archived: boolean; revision: number;
-  medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null;
+  medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null; manufacturerId: number | null;
   agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null; manufacturerMedicines: number | null;
 };
-type Column = Exclude<keyof Row, "archived" | "revision" | "medicineImage" | "agentId" | "agentRevision" | "agentImage">;
+type SortColumn = Exclude<keyof Row, "archived" | "revision" | "medicineImage" | "agentId" | "agentRevision" | "agentImage" | "manufacturerId">;
+type Column = SortColumn | "raiseCards";
 type Results = { items: Row[]; total: number; page: number; pageSize: number };
 const PAGE_SIZE = 50;
 const root = "/medicine-market";
@@ -49,7 +52,7 @@ function AgentCell({row}: {row: Row}) {
     <span>{row.agent}</span>
   </span>;
 }
-const columns: InteractiveTableColumn<Row, Column>[] = [
+const dataColumns: InteractiveTableColumn<Row, Column>[] = [
   {key:"id", label:"الرقم", width:85, sortable:true, cell: row => row.id},
   {key:"name", label:"اسم الصنف", width:280, sortable:true, cell: row =>
     <Link to={`${root}?kind=medicine&card=${row.id}${row.archived ? "&archived=true" : ""}`}>{row.name}</Link>},
@@ -67,7 +70,6 @@ const columns: InteractiveTableColumn<Row, Column>[] = [
   {key:"hasImage", label:"الصورة", width:102, sortable:true, cell: row => <MedicineIcon row={row}/>},
   {key:"updatedAt", label:"آخر تعديل", width:130, sortable:true, cell: row => <bdi>{showDate(row.updatedAt)}</bdi>},
 ];
-const visibleColumns = columns.map(column => column.key);
 const linkFilters = [
   {key:"agentLink",label:"الوكيل",present:"له وكيل",missing:"بلا وكيل"},
   {key:"compositionLink",label:"التركيب",present:"له تركيب",missing:"بلا تركيب"},
@@ -77,10 +79,17 @@ const linkFilters = [
 
 
 export default function MarketMedicineAdminPage() {
-  const {user} = useSession();
+  const {user,visitorOnly,employeePreview} = useSession();
+  const client = useQueryClient();
+  const guard = useScopeGuard("market-admin-medicine-raise");
+  const offline = useMarketOffline();
+  const canRaise = !!user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview;
+  const inFlight = useRef(new Set<number>());
+  const [raising, setRaising] = useState<ReadonlySet<number>>(() => new Set());
+  const [raiseNotice,setRaiseNotice] = useState<{tone:"success"|"error"; text:string}>();
   const [draft, setDraft] = useState("");
   const [filters, setFilters] = useState({
-    q: "", archived: "false", image: "all", agentLink: "all", compositionLink: "all", classificationLink: "all", manufacturerLink: "all", page: 1, sort: "updatedAt" as Column, direction: "desc" as "asc" | "desc",
+    q: "", archived: "false", image: "all", agentLink: "all", compositionLink: "all", classificationLink: "all", manufacturerLink: "all", page: 1, sort: "updatedAt" as SortColumn, direction: "desc" as "asc" | "desc",
   });
   useEffect(() => {
     const q = draft.trim();
@@ -98,12 +107,50 @@ export default function MarketMedicineAdminPage() {
   const lastPage = Math.max(1,Math.ceil(total/PAGE_SIZE));
   function movePage(next: number) { setFilters(value => ({...value,page:next})); }
   function orderBy(key: Column) {
+    if (key==="raiseCards") return;
     setFilters(value => ({
       ...value, page:1, sort:key,
       direction:value.sort === key ? value.direction === "asc" ? "desc" : "asc"
         : key === "updatedAt" || key === "id" || key === "hasImage" || key.endsWith("Medicines") || key === "agentManufacturers" ? "desc" : "asc",
     }));
   }
+
+  async function raiseCard(cardId:number, name:string) {
+    if (!canRaise || offline || !guard.isCurrent() || inFlight.current.has(cardId)) return;
+    inFlight.current.add(cardId);
+    setRaising(new Set(inFlight.current));
+    setRaiseNotice(undefined);
+    try {
+      const result=await api<{id:number;updatedAt:string}>(`${root}/cards/${cardId}/bump`,{
+        method:"POST", signal:guard.signal, marketRequireNetwork:true,
+      });
+      if (!guard.isCurrent()) return;
+      if (result.id!==cardId || !Number.isFinite(Date.parse(result.updatedAt))) throw Error("لم يتأكد رفع الكرت.");
+      setRaiseNotice({tone:"success",text:`تم رفع كرت «${name}».`});
+      void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
+    } catch (cause) {
+      if (guard.isCurrent()) setRaiseNotice({tone:"error",text:`تعذر رفع كرت «${name}»: ${errorMessage(cause)}`});
+    } finally {
+      inFlight.current.delete(cardId);
+      if (guard.isCurrent()) setRaising(new Set(inFlight.current));
+    }
+  }
+  const raiseColumn:InteractiveTableColumn<Row,Column> = {
+    key:"raiseCards", label:"رفع الكرت", width:220, introduceAfter:"name", colorValue:false,
+    cell:row=><span data-scroll-gesture="ignore" style={{display:"inline-flex",alignItems:"center",gap:4}}>
+      {([
+        [row.id,row.name,"الصنف"],
+        [row.agentId,row.agent,"الوكيل"],
+        [row.manufacturerId,row.manufacturer,"المصنّع"],
+      ] as const).map(([id,name,label]) =>
+        id!=null && name ? <Button key={label} type="button" variant="secondary" size="compact"
+          aria-label={`رفع كرت ${label}: ${name}`} aria-busy={raising.has(id)}
+          disabled={offline||raising.has(id)} onClick={()=>void raiseCard(id,name)}>{label}</Button>
+          : <span key={label} aria-label={label==="الوكيل"?"بلا وكيل":"بلا مصنّع"}>—</span>)}
+    </span>,
+  };
+  const columns=canRaise?[...dataColumns.slice(0,2),raiseColumn,...dataColumns.slice(2)]:dataColumns;
+  const visibleColumns=columns.map(column=>column.key);
 
   return <section dir="rtl">
     <PageHeader title="إدارة أصناف السوق" actions={<><DefineMarketAgentsAction/><Link to={root}>العودة إلى سوق الأدوية</Link></>} />
@@ -139,6 +186,7 @@ export default function MarketMedicineAdminPage() {
         <Button size="compact" variant="secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>تحديث</Button>
       </div>
       <p className="muted" aria-live="polite">{query.data ? `النتائج: ${countFormat.format(total)}` : ""}</p>
+      {raiseNotice&&<Notice tone={raiseNotice.tone}>{raiseNotice.text}</Notice>}
       {query.isError ? <Notice tone="error">تعذر تحميل أصناف السوق. اضغط «تحديث» للمحاولة مجددًا.</Notice> :
         <InteractiveColumnsTable storageKey={`market-admin-medicines:${user?.id}`}
           allowColumnVisibility visibleColumns={visibleColumns} rowKey={row => row.id}

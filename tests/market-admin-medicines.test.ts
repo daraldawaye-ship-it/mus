@@ -72,6 +72,9 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   const second = await (await get("sort=id&direction=desc&pageSize=1&page=2")).json();
   assert.equal(second.items[0].id,b);
   assert.equal(second.items[0].manufacturer,"شركة الاختبار");
+  assert.equal(second.items[0].manufacturerId,manufacturerId);
+  assert.equal(second.items[0].agentId,agentId);
+  assert.equal(page.items[0].agentId,null);
   assert.equal(second.items[0].composition,"Paracetamol 500 mg");
   assert.equal(second.items[0].dosageForm,"أقراص");
   assert.equal(second.items[0].hasImage,true);
@@ -111,6 +114,7 @@ for (const isolated of [false,true]) test(`market admin list guards access and s
   const archivedWithoutManufacturer = await (await get("archived=true&manufacturerLink=missing")).json();
   assert.equal(archivedWithoutManufacturer.items[0].id,archived);
   assert.equal(archivedWithoutManufacturer.items[0].manufacturerMedicines,null);
+  assert.equal(archivedWithoutManufacturer.items[0].manufacturerId,null);
   assert.equal((await get("agentLink=unexpected")).status,400);
   assert.equal((await get("sort=unexpected")).status,400);
   const blank = await add("medicine","صنف مؤهل لتعريف الوكيل",{manufacturerId});
