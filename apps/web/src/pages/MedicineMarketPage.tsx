@@ -9,6 +9,7 @@ import {
   Building2,
   Check,
   ChevronLeft,
+  ChevronDown,
   FlaskConical,
   FileText,
   Heart,
@@ -41,7 +42,7 @@ import { MarketRelatedMedicines } from "./MarketRelatedMedicines";
 import { errorMessage } from "../phase2";
 import { Button, Card, Dialog, Field, Notice, Select } from "../ui";
 
-import { isMarketAdministrativeKind, marketCardSortForKind, marketRelationKeys, marketRelationLabels } from "../../../../packages/contracts/src/medicine-market";
+import { isMarketAdministrativeKind, marketCardSortForKind, marketRelationKeys, marketRelationLabels, marketTypes } from "../../../../packages/contracts/src/medicine-market";
 import type {
   MarketReferenceEntry,
   MarketKind as Kind,
@@ -1461,6 +1462,8 @@ export function MedicineMarketPage({
     selected = Number(params.get("card")) || null;
   const selectedRef = useRef(selected);
   const detailTop = useRef<HTMLDivElement>(null);
+  const [catalogOptionsOpen,setCatalogOptionsOpen]=useState(false);
+  const catalogOptionsId=useId();
   selectedRef.current = selected;
   const status =
       params.get("status") ?? (tab === "contributions" ? "" : "pending"),
@@ -1573,6 +1576,8 @@ export function MedicineMarketPage({
       targetId:card.id,label:card.name,path:"/medicine-market"});
   },[tab,selected,card?.id,card?.kind,card?.name]);
   const fields = types.find((t) => t.key === card?.kind)?.fields ?? [];
+  const breadcrumbKind=card?.kind??kind;
+  const breadcrumbSection=types.find(t=>t.key===breadcrumbKind)??marketTypes.find(t=>t.key===breadcrumbKind);
   useEffect(() => {
     setCreateOpen(false);
     setPolicy(null);
@@ -1810,8 +1815,26 @@ export function MedicineMarketPage({
       {sectionedCatalog && <MarketOfflineStatus path={meta.marketPath} hideOnlineChecked/>}
       {tab === "catalog" && (
         <>
-          <details className="medicine-market-catalog-options">
-            <summary>إظهار الخيارات</summary>
+          <div className="medicine-market-catalog-navigation">
+            <nav className="medicine-market-breadcrumb" aria-label="مسار موقع الصفحة">
+              <Link to={ROOT} aria-current={sectionedCatalog?"page":undefined}
+                onClick={()=>setCatalogOptionsOpen(false)}>السوق الرئيسي</Link>
+              {breadcrumbSection&&<>
+                <ChevronLeft size={13} aria-hidden="true"/>
+                <Link to={`${ROOT}?kind=${encodeURIComponent(breadcrumbSection.key)}`}
+                  aria-current={!selected?"page":undefined} onClick={()=>setCatalogOptionsOpen(false)}>
+                  {breadcrumbSection.label}
+                </Link>
+              </>}
+            </nav>
+            <button className="medicine-market-catalog-toggle" type="button"
+              aria-expanded={catalogOptionsOpen} aria-controls={catalogOptionsId}
+              onClick={()=>setCatalogOptionsOpen(open=>!open)}>
+              {catalogOptionsOpen?<ChevronDown size={14} aria-hidden="true"/>:<ChevronLeft size={14} aria-hidden="true"/>}
+              {catalogOptionsOpen?"إخفاء الخيارات":"إظهار الخيارات"}
+            </button>
+          </div>
+          <div id={catalogOptionsId} hidden={!catalogOptionsOpen}>
             <div className="medicine-market-toolbar">
               <Select
                 label="نوع الكرت"
@@ -1873,7 +1896,7 @@ export function MedicineMarketPage({
                 </button>
               ))}
             </div>
-          </details>
+          </div>
           {selected ? (
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>

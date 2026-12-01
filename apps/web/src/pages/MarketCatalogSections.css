@@ -58,8 +58,8 @@
 .medicine-market.medicine-market-directory .medicine-market-toolbar { gap: 7px; margin-block: 8px; }
 .medicine-market.medicine-market-directory .medicine-market-category-bar { gap: 5px; margin-block: 8px; }
 .medicine-market.medicine-market-directory .medicine-market-category-bar button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
-.medicine-market details:is(.medicine-market-admin-references,.medicine-market-catalog-options) { margin-block: 8px; padding: 7px 10px; }
-.medicine-market details:is(.medicine-market-admin-references,.medicine-market-catalog-options) > summary { cursor: pointer; font-size: 12px; font-weight: 700; }
+.medicine-market details.medicine-market-admin-references { margin-block: 8px; padding: 7px 10px; }
+.medicine-market details.medicine-market-admin-references > summary { cursor: pointer; font-size: 12px; font-weight: 700; }
 @media (max-width: 860px) {
   .medicine-market .market-compact-list { grid-template-columns: minmax(0, 1fr); }
   .medicine-market .market-catalog-sections { gap: 13px; }
@@ -159,9 +159,41 @@
 .inline-disclosure > :is(.inline-disclosure-trigger,.inline-disclosure-panel) { pointer-events: auto; }
 .inline-disclosure[data-open] { position: static; }
 
-.medicine-market details.medicine-market-catalog-options { padding-inline: 0; }
-.medicine-market-catalog-options > summary { width: fit-content; color: var(--text); }
-.medicine-market-catalog-options[open] > summary { margin-block-end: 8px; }
+.medicine-market-catalog-navigation {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:6px 12px;
+  margin-block:8px;
+}
+.medicine-market-breadcrumb {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:2px 5px;
+  min-width:0;
+  color:var(--muted);
+  font-size:12px;
+}
+.medicine-market-breadcrumb > svg { flex:none; }
+.medicine-market-breadcrumb > a { color:var(--muted); line-height:1.35; }
+.medicine-market-breadcrumb > a:hover { color:var(--primary); text-decoration:underline; }
+.medicine-market-catalog-toggle {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  flex:none;
+  white-space:nowrap;
+  border:0;
+  background:none;
+  color:var(--text);
+  font:inherit;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  padding:5px 0;
+}
+
 
 /* Table-like spacing for linked questions without clipping long choices. */
 .market-questions-panel:has(.market-inline-question) { gap: 7px; }
