@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { connectionSnapshot, isOfflineNow, subscribeConnection } from "./connection-mode";
+import { createMarketImageDownloadQueue, type MarketImagePriority } from "./market-image-download-queue";
 import { clearMarketCacheScope, getMarketCacheScope, subscribeMarketCache } from "./market-offline";
 
 const DB = "alraesy-market-images-v1";
@@ -16,18 +17,7 @@ const listeners = new Set<() => void>();
 const objectUrls = new Map<string, Set<string>>();
 const inFlight = new Map<string, Promise<ImageEntry | null>>();
 const blockedScopes = new Set<string>();
-let activeDownloads = 0;
-const downloadQueue: Array<() => void> = [];
-
-async function downloadSlot<T>(work: () => Promise<T>): Promise<T> {
-  await new Promise<void>(resolve => {
-    const enter = () => { activeDownloads++; resolve(); };
-    if (activeDownloads >= 3) downloadQueue.push(enter);
-    else enter();
-  });
-  try { return await work(); }
-  finally { activeDownloads--; downloadQueue.shift()?.(); }
-}
+const downloadSlot = createMarketImageDownloadQueue();
 
 function openDatabase(): Promise<IDBDatabase> {
   if (database) return database;
@@ -167,7 +157,7 @@ async function boundedBlob(response: Response): Promise<Blob> {
   }
   return new Blob(parts, { type: response.headers.get("content-type")?.split(";")[0] ?? "image/webp" });
 }
-function refreshImage(scope: string, url: string, local: boolean, previous: ImageEntry | null, epoch: number): Promise<ImageEntry | null> {
+function refreshImage(scope: string, url: string, local: boolean, previous: ImageEntry | null, epoch: number, priority: MarketImagePriority): Promise<ImageEntry | null> {
   const key = `${epoch}\n${imageKey(scope, url)}`;
   const pending = inFlight.get(key);
   if (pending) return pending;
@@ -203,14 +193,14 @@ function refreshImage(scope: string, url: string, local: boolean, previous: Imag
       await storeImage(row, epoch).catch(() => {});
       return row;
     } finally { clearTimeout(timer); }
-  }).finally(() => inFlight.delete(key));
+  }, priority).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
 
 /** A mounted image gets a scoped Blob URL. No native request can accidentally
  * reuse a previous employee's cookie while the market is in guest-only mode. */
-export function useMarketImage(source: string | null): { src: string | undefined; failed: boolean; pending: boolean } {
+export function useMarketImage(source: string | null, priority: MarketImagePriority = "normal"): { src: string | undefined; failed: boolean; pending: boolean } {
   const identity = useSyncExternalStore(subscribeImages, identitySnapshot, () => "");
   const connection = useSyncExternalStore(subscribeConnection, connectionSnapshot, () => "online");
   const [shown, setShown] = useState<{ identity: string; source: string | null; src?: string; failed: boolean; pending: boolean }>();
@@ -239,7 +229,7 @@ export function useMarketImage(source: string | null): { src: string | undefined
         if (isOfflineNow()) { if (!saved) show(null, true); return; }
         if (saved && saved.checkedAt > Date.now() - CHECK_INTERVAL) return;
         try {
-          const fresh = await refreshImage(scope, target.url, target.local, saved, epoch);
+          const fresh = await refreshImage(scope, target.url, target.local, saved, epoch, priority);
           show(fresh?.blob ?? null, !fresh);
         } catch {
           if (!saved) show(null, target.local, target.local ? undefined : source ?? undefined);
@@ -250,7 +240,7 @@ export function useMarketImage(source: string | null): { src: string | undefined
       active = false;
       if (currentUrl) { URL.revokeObjectURL(currentUrl); if (scope) objectUrls.get(scope)?.delete(currentUrl); }
     };
-  }, [source, identity, connection]);
+  }, [source, identity, connection, priority]);
   return shown?.identity === identity && shown.source === source
     ? { src: shown.src, failed: shown.failed, pending: shown.pending }
     : { src: undefined, failed: false, pending: true };

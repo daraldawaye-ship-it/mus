@@ -184,11 +184,18 @@ function marketRelationId(value: unknown): number | undefined {
 
 function MarketHeroPhoto({card,alt}:{card:MarketCard;alt:string}){
   const preview=marketCardImageVariant(card,"preview");
-  const image=useMarketImage(preview);
-  return <div className="medicine-market-medicine-photo">
+  const image=useMarketImage(preview,"foreground");
+  const [showLoading,setShowLoading]=useState(false);
+  useEffect(()=>{
+    if(!image.pending){setShowLoading(false);return;}
+    const timeout=window.setTimeout(()=>setShowLoading(true),450);
+    return ()=>window.clearTimeout(timeout);
+  },[image.pending,preview]);
+  return <div className="medicine-market-medicine-photo" aria-busy={image.pending}>
     {image.src ? <ImagePreviewModal src={preview} alt={alt} marketImage>
       <img src={image.src} alt={alt} decoding="async"/>
-    </ImagePreviewModal> : <span>{image.failed?"الصورة غير متاحة":"جارٍ تحميل الصورة…"}</span>}
+    </ImagePreviewModal> : image.failed ? <span>الصورة غير متاحة</span> :
+      image.pending&&showLoading ? <span role="status">جارٍ تحميل الصورة…</span> : null}
   </div>;
 }
 
