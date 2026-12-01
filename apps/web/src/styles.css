@@ -6727,12 +6727,12 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-empty p { color:var(--muted); max-width:470px; margin:0 auto 20px; }
 .medicine-market-pagination { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-block:16px; color:var(--muted); font-size:12px; }
 .medicine-market-pagination > div { display:flex; gap:7px; }
-.medicine-market-detail-top { display:flex; align-items:center; justify-content:space-between; margin-block-end:14px; }
+.medicine-market-detail-top:focus { outline:none; }
 .medicine-market-badge { display:inline-flex; border:1px solid var(--border); background:var(--soft); color:var(--on-soft); padding:3px 9px; border-radius:14px; font-size:11px; white-space:nowrap; }
 .medicine-market-detail-heading { display:flex; align-items:center; gap:13px; padding-block-end:18px; }
 .medicine-market-detail-heading > .medicine-market-card-icon { width:58px; height:58px; border-radius:16px; }
 .medicine-market-detail-heading h2 { font-size:22px; margin:3px 0; }
-.medicine-market-detail-heading p { font-size:11px; color:var(--muted); margin:0; }
+
 .medicine-market-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
 .medicine-market-field { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; min-width:0; padding:12px 14px; border-block-end:1px solid var(--border); }
 .medicine-market-field:nth-child(odd) { border-inline-end:1px solid var(--border); }

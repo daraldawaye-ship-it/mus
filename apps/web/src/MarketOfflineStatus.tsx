@@ -12,12 +12,18 @@ const formatTime = (value: number) => new Intl.DateTimeFormat("ar-YE", {
 }).format(new Date(value));
 
 /** Compact provenance for local prices and incomplete downloads. */
-export function MarketOfflineStatus({ path, detail = false, hideOnlineChecked = false }: {
-  path: string; detail?: boolean; hideOnlineChecked?: boolean;
+export function MarketOfflineStatus({ path, detail = false, hideOnlineChecked = false, display = "all" }: {
+  path: string; detail?: boolean; hideOnlineChecked?: boolean; display?: "all" | "alerts" | "checked";
 }) {
   const state = useMarketReadStatus(path);
   const scopeError = useSyncExternalStore(subscribeScope, getMarketCacheScopeError, () => null);
   const connection = useSyncExternalStore(subscribeConnection, connectionSnapshot, () => "online");
+  if (display === "checked") {
+    const checked = state?.checkedAt ?? state?.savedAt;
+    return !scopeError && state?.source !== "missing" && checked != null
+      ? <span>آخر تحقق: <time dateTime={new Date(checked).toISOString()}>{formatTime(checked)}</time></span>
+      : null;
+  }
   if (scopeError) return <p className="market-offline-status is-unavailable" role="status">
     <span>{scopeError}</span>
     <button type="button" className="medicine-market-link" onClick={() => window.location.reload()}>
@@ -30,7 +36,7 @@ export function MarketOfflineStatus({ path, detail = false, hideOnlineChecked = 
     {state.error ?? "هذه البيانات غير محفوظة على الجهاز؛ يلزم اتصال لتحميلها."}
   </p>;
   const checked = state.checkedAt ?? state.savedAt;
-  const showChecked = checked !== null && (!hideOnlineChecked || offline || state.source === "saved" || state.partial || !!state.error);
+  const showChecked = display !== "alerts" && checked !== null && (!hideOnlineChecked || offline || state.source === "saved" || state.partial || !!state.error);
   if (!showChecked && !offline && state.source !== "saved" && !state.refreshing && !state.partial && !state.error) return null;
   return <p className={`market-offline-status${offline ? " is-offline" : ""}`}
     data-market-cache-source={state.source} data-market-cache-partial={state.partial || undefined}>

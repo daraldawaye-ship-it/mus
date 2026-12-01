@@ -61,6 +61,23 @@ type Ingredient = {
 };
 type Mapping = { system: string; identifier: string };
 const ROOT = "/medicine-market";
+const marketCardManagementNames: Record<Kind, string> = {
+  medicine: "الصنف",
+  prescription: "الوصفة",
+  question: "السؤال",
+  composition: "التركيب",
+  "scientific-name": "الاسم العلمي",
+  "drug-classification": "التصنيف الدوائي",
+  "dosage-form": "الشكل الصيدلاني",
+  pharmacy: "الصيدلية",
+  wholesaler: "محل الجملة",
+  agent: "الوكيل",
+  manufacturer: "الشركة المصنّعة",
+  doctor: "الطبيب",
+  hospital: "المستشفى",
+  clinic: "العيادة",
+  college: "الجامعة",
+};
 const statusLabels: Record<string, string> = {
   pending: "بانتظار المصادقة",
   approved: "معتمد",
@@ -1795,38 +1812,24 @@ export function MedicineMarketPage({
           {selected ? (
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>
-                <Button variant="ghost" onClick={() => write({ card: null })}>
-                  <ArrowLeft size={16} /> العودة إلى القائمة
-                </Button>
-                {card && (
-                  <span className="medicine-market-badge">كرت #{card.id}</span>
-                )}
+                {card && <div className="medicine-market-detail-heading">
+                  <span className="medicine-market-card-icon">
+                    <KindIcon kind={card.kind} size={30} />
+                  </span>
+                  <div>
+                    <h2>{card.name}</h2>
+                    {card.kind === "drug-classification" && typeof card.data.englishName === "string" && card.data.englishName &&
+                      <small dir="ltr" lang="en">{card.data.englishName}</small>}
+                  </div>
+                </div>}
               </div>
-              <MarketOfflineStatus path={detail.marketPath} detail/>
+              <MarketOfflineStatus path={detail.marketPath} detail display="alerts"/>
               {detail.isLoading && <Notice>جارٍ تحميل الكرت…</Notice>}
               {detail.error && (
                 <Notice tone="error">{errorMessage(detail.error)}</Notice>
               )}
               {card && (
                 <>
-                  <div className="medicine-market-detail-heading">
-                    <span className="medicine-market-card-icon">
-                      <KindIcon kind={card.kind} size={30} />
-                    </span>
-                    <div>
-                      <span className="medicine-market-eyebrow">
-                        {types.find((t) => t.key === card.kind)?.label}
-                      </span>
-                      <h2>{card.name}</h2>
-                      {card.kind === "drug-classification" && typeof card.data.englishName === "string" && card.data.englishName &&
-                        <small dir="ltr" lang="en">{card.data.englishName}</small>}
-                      <p>
-                        {statusLabels[card.status] ?? card.status}
-                        {card.archived ? " · مؤرشف" : ""} · آخر تحديث{" "}
-                        {date(card.updatedAt)}
-                      </p>
-                    </div>
-                  </div>
                   {card.statistics && user && <RecordMarketCardOpen key={`open:${user.id}:${card.id}`} cardId={card.id} userId={user.id}/>}
                   <MarketCardCounts card={card}/>
                   {card.status === "pending" && (
@@ -1836,32 +1839,69 @@ export function MedicineMarketPage({
                         :"الكرت قيد المراجعة. تستطيع إضافة الحقول، ويظهر للعامة بعد اعتماد الاسم."}
                     </Notice>
                   )}
-                  <div className={`medicine-market-fields${card.kind==="prescription"?" medicine-market-fields-prescription":""}`}>
-                    {detailFields.map(field=><MarketInlineField
-                      key={`${user?.id??"guest"}:${card.id}:${field.key}`}
-                      card={card} field={field} references={references}
-                      canEdit={!marketOffline&&!!permissions?.canContribute&&!card.archived&&(card.kind!=="question"||(!!permissions?.canModerate&&field.key!=="name"))&&(!isMarketAdministrativeKind(card.kind)||(field.key==="image"&&!!permissions?.canConfigure))}
-                      disabled={busy} onOpen={openCard}/>)}
-                    {card.kind === "agent" && detail.data?.linkedManufacturers !== undefined && (
-                      <div className="medicine-market-field">
-                        <div className="medicine-market-inline-content">
-                          <span className="medicine-market-field-label">الشركات المصنّعة المرتبطة</span>
-                          {detail.data.linkedManufacturers.length ? (
-                            <div className="medicine-market-manufacturer-links">
-                              {detail.data.linkedManufacturers.map(manufacturer => (
-                                <button key={manufacturer.id} type="button" className="medicine-market-link"
-                                  onClick={() => openCard(manufacturer.id)}>
-                                  <span>{manufacturer.name}</span><ChevronLeft size={13} />
-                                </button>
-                              ))}
-                            </div>
-                          ) : <span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}
+                  <details key={card.id} className="medicine-market-card-management">
+                    <summary>إدارة كرت {marketCardManagementNames[card.kind]}</summary>
+                    <div className="medicine-market-card-management-meta">
+                      <span className="medicine-market-badge">كرت #{card.id}</span>
+                      <span>{statusLabels[card.status] ?? card.status}
+                        {card.archived ? " · مؤرشف" : ""} · آخر تحديث{" "}
+                        <time dateTime={card.updatedAt}>{date(card.updatedAt)}</time>
+                      </span>
+                      <MarketOfflineStatus path={detail.marketPath} detail display="checked"/>
+                    </div>
+                    <div className={`medicine-market-fields${card.kind==="prescription"?" medicine-market-fields-prescription":""}`}>
+                      {detailFields.map(field=><MarketInlineField
+                        key={`${user?.id??"guest"}:${card.id}:${field.key}`}
+                        card={card} field={field} references={references}
+                        canEdit={!marketOffline&&!!permissions?.canContribute&&!card.archived&&(card.kind!=="question"||(!!permissions?.canModerate&&field.key!=="name"))&&(!isMarketAdministrativeKind(card.kind)||(field.key==="image"&&!!permissions?.canConfigure))}
+                        disabled={busy} onOpen={openCard}/>)}
+                      {card.kind === "agent" && detail.data?.linkedManufacturers !== undefined && (
+                        <div className="medicine-market-field">
+                          <div className="medicine-market-inline-content">
+                            <span className="medicine-market-field-label">الشركات المصنّعة المرتبطة</span>
+                            {detail.data.linkedManufacturers.length ? (
+                              <div className="medicine-market-manufacturer-links">
+                                {detail.data.linkedManufacturers.map(manufacturer => (
+                                  <button key={manufacturer.id} type="button" className="medicine-market-link"
+                                    onClick={() => openCard(manufacturer.id)}>
+                                    <span>{manufacturer.name}</span><ChevronLeft size={13} />
+                                  </button>
+                                ))}
+                              </div>
+                            ) : <span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}
+                          </div>
                         </div>
+                      )}
+                    </div>
+                    {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
+                      <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
+                    {permissions?.canArchive && (
+                      <div className="medicine-market-admin-action">
+                        <Button
+                          variant="secondary"
+                          size="compact"
+                          disabled={busy || marketOffline}
+                          onClick={() =>
+                            void mutate(
+                              () =>
+                                api(`${ROOT}/cards/${card.id}/archive`, {
+                                  method: "PATCH",
+                                  body: {
+                                    archived: !card.archived,
+                                    revision: card.revision,
+                                  },
+                                }),
+                              card.archived
+                                ? "تمت إعادة الكرت إلى الدليل."
+                                : "تمت أرشفة الكرت.",
+                            )
+                          }
+                        >
+                          {card.archived ? "إلغاء الأرشفة" : "أرشفة الكرت"}
+                        </Button>
                       </div>
                     )}
-                  </div>
-                  {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
-                    <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
+                  </details>
                   {(card.kind==="question"||questionTargetKinds.includes(card.kind))&&<MarketQuestionPanel
                     key={`questions:${user?.id??"guest"}:${card.id}`} card={card} offline={marketOffline}
                     canManage={!!permissions?.canModerate&&!card.archived&&card.status==="published"}
@@ -1914,32 +1954,6 @@ export function MedicineMarketPage({
                       />
                     )}
                   </div>
-                  {permissions?.canArchive && (
-                    <div className="medicine-market-admin-action">
-                      <Button
-                        variant="secondary"
-                        size="compact"
-                        disabled={busy || marketOffline}
-                        onClick={() =>
-                          void mutate(
-                            () =>
-                              api(`${ROOT}/cards/${card.id}/archive`, {
-                                method: "PATCH",
-                                body: {
-                                  archived: !card.archived,
-                                  revision: card.revision,
-                                },
-                              }),
-                            card.archived
-                              ? "تمت إعادة الكرت إلى الدليل."
-                              : "تمت أرشفة الكرت.",
-                          )
-                        }
-                      >
-                        {card.archived ? "إلغاء الأرشفة" : "أرشفة الكرت"}
-                      </Button>
-                    </div>
-                  )}
                   {!!detail.data?.contributions.length && (
                     <details className="medicine-market-history">
                       <summary>

@@ -188,3 +188,25 @@
 @media (max-width: 600px) {
   .market-inline-question .question-choice { min-height: 30px; padding-block: 5px; }
 }
+
+.medicine-market-card-management { margin-block: 8px 12px; min-width: 0; }
+.medicine-market-card-management > summary {
+  width: fit-content;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  color: var(--text);
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+.medicine-market-card-management-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-block: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
