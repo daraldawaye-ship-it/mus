@@ -1463,7 +1463,7 @@ export function MedicineMarketPage({
   const selectedRef = useRef(selected);
   const detailTop = useRef<HTMLDivElement>(null);
   const [catalogOptionsOpen,setCatalogOptionsOpen]=useState(false);
-  const catalogOptionsId=useId();
+  const catalogOptionsId=useId(), catalogSearchId=useId();
   selectedRef.current = selected;
   const status =
       params.get("status") ?? (tab === "contributions" ? "" : "pending"),
@@ -1785,22 +1785,15 @@ export function MedicineMarketPage({
   return (
     <div className={`medicine-market${tab === "catalog" && !selected ? " medicine-market-directory" : ""}`} dir="rtl">
       <header className="medicine-market-heading">
-        {tab === "catalog" && (
-          <div className="medicine-market-search">
-            <Search size={16} aria-hidden="true" />
-            <Field
-              label="البحث في الدليل" data-operator-search="market.search"
-              type="search"
-              value={q}
-              placeholder="اسم الصنف، التركيب، الوكيل أو كلمة بحث…"
-              onChange={(e) =>
-                write({ q: e.target.value, page: null, card: null })
-              }
-            />
-          </div>
-        )}
-        <div className="medicine-market-heading-actions">
-          <PageActionsDropdown label="إجراءات" actions={actions} iconOnly />
+        <div className={tab==="catalog"?"medicine-market-search-shell":"medicine-market-heading-actions"}>
+          {tab==="catalog"&&<div className="medicine-market-search">
+            <Search size={16} aria-hidden="true"/>
+            <label htmlFor={catalogSearchId}>البحث في الدليل</label>
+            <input id={catalogSearchId} data-operator-search="market.search" type="search"
+              value={q} placeholder="اسم الصنف، التركيب، الوكيل أو كلمة بحث…"
+              onChange={e=>write({q:e.target.value,page:null,card:null})}/>
+          </div>}
+          <PageActionsDropdown label="إجراءات" actions={actions} iconOnly/>
         </div>
         {user && !permissions?.canContribute && (
           <span className="medicine-market-muted medicine-market-contribution-access">المساهمة غير متاحة لحسابك</span>

@@ -6691,9 +6691,6 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-heading-actions { margin-inline-start:auto; }
 .medicine-market-toolbar { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--card-radius); padding:14px; }
 .medicine-market-toolbar > .field { min-width:180px; }
-.medicine-market-search { position:relative; flex:1; min-width:180px; }
-.medicine-market-search > svg { position:absolute; inset-inline-end:12px; top:7px; color:var(--muted); z-index:1; pointer-events:none; }
-.medicine-market-search .field input { padding-inline-end:38px; }
 .medicine-market-category-bar { display:flex; flex-wrap:wrap; gap:7px; margin-block:13px 20px; }
 .medicine-market-category-bar button { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--border); border-radius:20px; padding:5px 11px; color:var(--muted); background:var(--surface); font:inherit; font-size:12px; cursor:pointer; }
 .medicine-market-category-bar button.is-active { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
@@ -6908,8 +6905,6 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-contribution-note svg { flex-shrink:0; }
 @media(max-width:680px) {
  .medicine-market-toolbar { flex-wrap:wrap; padding:12px; }
- .medicine-market-search { flex-basis:100%; }
- .medicine-market-search > svg { top:10px; }
  .medicine-market-toolbar > .field { flex:1; min-width:130px; }
  .medicine-market-category-bar { flex-wrap:nowrap; overflow:auto; margin-inline-end:-8px; padding-block-end:5px; }
  .medicine-market-category-bar button { flex-shrink:0; }
