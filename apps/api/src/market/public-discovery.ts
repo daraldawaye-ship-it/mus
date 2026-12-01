@@ -59,10 +59,20 @@ export async function readPublicDiscovery(
   const ids=[...new Set([...Object.keys(relKeys).map(k=>asId(d[k])),...ingredientIds(d.ingredients)].filter(Boolean))];
   const refs=ids.length?(await pool.query(`${cardRows} WHERE ${available} AND id=ANY($1::int[])`,[ids])).rows:[];
   const rel=(field:string) => refs.find(x=>x.id===asId(d[field])&&x.kind===relationKind[field]);
-  const links:Link[]=Object.keys(relKeys).flatMap(field=>{const c=rel(field);return c ? [{id:c.id,name:text(c.name),label:relKeys[field]}] : [];});
-  const composition=rel("compositionId"), ingredientData=composition?project(composition).ingredients:d.ingredients;
-  const needed=ingredientIds(ingredientData).filter(id=>!refs.some(x=>x.id===id));
-  if(needed.length) refs.push(...(await pool.query(`${cardRows} WHERE ${available} AND kind='scientific-name' AND id=ANY($1::int[])`,[needed])).rows);
+  const links:Link[]=Object.keys(relKeys).flatMap(field=>{const c=kind==="medicine"&&field==="drugClassificationId"?undefined:rel(field);return c ? [{id:c.id,name:text(c.name),label:relKeys[field]}] : [];});
+  const composition=rel("compositionId"), compositionData=composition?project(composition):undefined;
+  const ingredientData=compositionData?.ingredients??d.ingredients;
+  // The product inherits the public classification of its linked composition.
+  // Read the source live and never resolve links through hidden or archived cards.
+  const classificationId=kind==="medicine"?asId(compositionData?.drugClassificationId):0;
+  const needed=[...new Set([...ingredientIds(ingredientData),classificationId])]
+    .filter(id=>id&&!refs.some(x=>x.id===id));
+  if(needed.length) refs.push(...(await pool.query(`${cardRows} WHERE ${available} AND kind IN ('scientific-name','drug-classification') AND id=ANY($1::int[])`,[needed])).rows);
+  const classification=kind==="medicine"
+    ? refs.find(x=>x.id===classificationId&&x.kind==="drug-classification")
+    : rel("drugClassificationId");
+  if(classification&&!links.some(link=>link.id===classification.id))
+    links.push({id:classification.id,name:text(classification.name),label:"التصنيف"});
   const ingredients=Array.isArray(ingredientData)?ingredientData.slice(0,16).flatMap(x=>{
     const c=refs.find(q=>q.id===asId(x?.scientificId)&&q.kind==="scientific-name");
     if(!c)return [];
@@ -78,10 +88,13 @@ export async function readPublicDiscovery(
   const lines:string[]=[];
   const add=(v:unknown,label="")=>{const s=text(v);if(!dup(title,s)&&!lines.some(x=>key(x)===key(s)))lines.push(label?`${label}: ${s}`:s);};
   if(kind==="medicine") {
-    add(ingredients.join(" + ")||composition?.name,"التركيب");
+    add(composition?.name||ingredients.join(" + "),"التركيب");
+    add(classification?.name,"التصنيف");
+    if(composition)add(ingredients.join(" + "),"المكونات");
     add(rel("manufacturerId")?.name,"المصنّع"); add(rel("agentId")?.name,"الوكيل");
     add(rel("dosageFormId")?.name,"الشكل"); add(d.englishName);
   } else if(kind==="composition") {
+    add(classification?.name,"التصنيف");
     add(ingredients.join(" + "),"المكونات"); add(rel("dosageFormId")?.name,"الشكل");
     add(sectionTitle(counts.medicines,"صنفًا مرتبطًا"));
   } else if(kind==="agent"||kind==="manufacturer") {

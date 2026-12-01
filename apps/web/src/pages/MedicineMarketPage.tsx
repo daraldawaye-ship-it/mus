@@ -201,8 +201,27 @@ type MedicineMissingField=keyof typeof medicineMissingLabels;
 const directoryMissingLabels = {
   address:"إضافة عنوان", phone:"إضافة رقم التواصل", landlinePhone:"إضافة هاتف ثابت",
   contacts:"إضافة أرقام المسؤولين", ingredients:"إضافة أسماء علمية",
+  country:"إضافة بلد التصنيع", specialty:"إضافة تخصص", details:"إضافة تفاصيل",
 } as const;
 type OverviewField=MedicineMissingField|keyof typeof directoryMissingLabels;
+const overviewMissingLabels={...medicineMissingLabels,...directoryMissingLabels};
+const venueOverview=["address","phone","contacts"] as const;
+const storeOverview=["address","phone","landlinePhone"] as const;
+const marketOverviewFields:Partial<Record<Kind,readonly OverviewField[]>>={
+  composition:["dosageFormId","ingredients","drugClassificationId"],
+  agent:venueOverview, pharmacy:storeOverview, wholesaler:storeOverview,
+  hospital:venueOverview, clinic:venueOverview, college:venueOverview,
+  doctor:[...venueOverview,"specialty"],
+  manufacturer:["country","agentId"],
+  "scientific-name":["details"],
+  "dosage-form":[],
+};
+const marketOverviewPhotoAlts:Partial<Record<Kind,string>>={
+  agent:"صورة الوكيل", pharmacy:"صورة الصيدلية", wholesaler:"صورة محل الجملة",
+  hospital:"صورة المستشفى أو المركز", clinic:"صورة العيادة", college:"صورة الكلية",
+  doctor:"صورة الطبيب", manufacturer:"صورة الشركة المصنّعة",
+  "scientific-name":"صورة الاسم العلمي", "dosage-form":"صورة الشكل الصيدلاني",
+};
 
 function MarketAddPhoto({onAdd}:{onAdd:()=>void}){
   return <button type="button" className="medicine-market-medicine-photo medicine-market-add-photo" onClick={onAdd}>
@@ -232,32 +251,30 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
   card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
   onOpen:(id:number)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;
 }){
-  const composition=card.kind==="composition";
   const agent=card.kind==="agent";
-  const keys:OverviewField[]=composition?["dosageFormId","ingredients"]:
-    agent?["address","phone","contacts"]:["address","phone","landlinePhone"];
-  const hasPhoto=!composition&&hasMarketCardImage(card);
-  const showAddPhoto=!composition&&!hasPhoto&&canAdd("image");
+  const keys=marketOverviewFields[card.kind]??[];
+  const photoAlt=marketOverviewPhotoAlts[card.kind];
+  const hasPhoto=!!photoAlt&&hasMarketCardImage(card);
+  const showAddPhoto=!!photoAlt&&!hasPhoto&&canAdd("image");
   const rows=keys.flatMap(key=>{
     const field=fields.find(candidate=>candidate.key===key&&candidate.visibility==="public");
     if(!field)return [];
     const value=card.data[key];
-    const filled=key==="dosageFormId"?!!marketRelationId(value):present(value);
+    const filled=field.type==="relation"?!!marketRelationId(value):present(value);
     return [{key,field,value,filled}];
   });
   return <div className="medicine-market-overview-details">
     {(hasPhoto||showAddPhoto)&&<div className="medicine-market-directory-cover">
-      {hasPhoto?<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt={agent?"صورة الوكيل":"صورة محل الجملة"}/>:
+      {hasPhoto?<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt={photoAlt!}/>:
         <MarketAddPhoto onAdd={()=>onAdd(card.id,"image")}/>}
     </div>}
-    <dl className="medicine-market-medicine-relations">
+    {(rows.length>0||(agent&&linkedManufacturers!==undefined))&&<dl className="medicine-market-medicine-relations">
       {rows.map(({key,field,value,filled})=><div key={key}>
         <dt>{field.label}</dt>
         <dd>{filled?(typeof value==="string"&&(key==="phone"||key==="landlinePhone")?
           <DirectoryPhone value={value}/>:<FieldValue field={field} value={value} onOpen={onOpen}/>):
           canAdd(key)?<OverviewAddField label={
-            key==="phone"&&!agent?"إضافة رقم موبايل":
-              key==="dosageFormId"?medicineMissingLabels.dosageFormId:directoryMissingLabels[key as keyof typeof directoryMissingLabels]
+            key==="phone"&&field.type==="mobile-phone"?"إضافة رقم موبايل":overviewMissingLabels[key]
           } onAdd={()=>onAdd(card.id,key)}/>:<span className="medicine-market-unset">—</span>}</dd>
       </div>)}
       {agent&&linkedManufacturers!==undefined&&<div>
@@ -268,7 +285,7 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
           </button>)}
         </div>:<span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}</dd>
       </div>}
-    </dl>
+    </dl>}
   </div>;
 }
 
@@ -1988,8 +2005,9 @@ export function MedicineMarketPage({
     !target.archived&&(target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
     (!isMarketAdministrativeKind(target.kind)||(field==="image"&&!!permissions?.canConfigure));
   const requestedEdit=quickEdit?.cardId===card?.id?quickEdit:undefined;
-  const hasDirectoryOverview=card?.kind==="agent"||card?.kind==="wholesaler";
-  const hasExtraOverview=hasDirectoryOverview||card?.kind==="composition";
+  const hasPhotoOverview=!!card&&!!marketOverviewPhotoAlts[card.kind];
+  const hasExtraOverview=!!card&&marketOverviewFields[card.kind]!==undefined;
+  const overviewEnglishName=card&&typeof card.data.englishName==="string"?card.data.englishName.trim():"";
   const canAddOverview=(field:OverviewField)=>!!card&&!busy&&canEditField(card,field)&&
     detailFields.some(candidate=>candidate.key===field&&candidate.visibility==="public");
   function openMissingField(id:number,field:OverviewField){
@@ -2118,8 +2136,12 @@ export function MedicineMarketPage({
                   canAdd={field=>!busy&&canEditField(card,field)&&
                     (field==="drugClassificationId"||detailFields.some(candidate=>candidate.key===field))}/> :
                 card && <>
-                  {hasDirectoryOverview ? <div className="medicine-market-detail-heading medicine-market-medicine-heading">
-                    <div className="medicine-market-medicine-title"><h2><bdi>{card.name}</bdi></h2></div>
+                  {hasPhotoOverview ? <div className="medicine-market-detail-heading medicine-market-medicine-heading">
+                    <div className="medicine-market-medicine-title"><h2>
+                      <bdi>{card.name}</bdi>
+                      {overviewEnglishName&&overviewEnglishName.toLowerCase()!==card.name.trim().toLowerCase()&&
+                        <bdi lang="en" dir="ltr">{overviewEnglishName}</bdi>}
+                    </h2></div>
                     <MarketOverviewDetails card={card} fields={detailFields} linkedManufacturers={detail.data?.linkedManufacturers}
                       onOpen={openCard} onAdd={openMissingField} canAdd={canAddOverview}/>
                   </div> : <>

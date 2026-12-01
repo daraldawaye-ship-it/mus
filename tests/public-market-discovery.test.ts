@@ -19,13 +19,15 @@ test("guest HTML and bounded sitemap reflect publish/archive without changing no
     CREATE TABLE market_reference_entries(kind text,code text,name text);
     CREATE TABLE market_card_statistics(card_id int,relations jsonb);
     INSERT INTO medicine_market_cards VALUES
-      (1,'medicine','اسم الصنف & <الأصلي>','{"englishName":"Sample Brand 100mg","compositionId":2,"agentId":4,"manufacturerId":5,"keywords":"internal-no-export","purchasePrice":"secret-333","ministryNotes":"not-public","accountingMappings":["secret"]}','published',false),
-      (2,'composition','تركيب 100','{"ingredients":[{"scientificId":3,"strength":"100","unit":"mg"}]}','published',false),
+      (1,'medicine','اسم الصنف & <الأصلي>','{"englishName":"Sample Brand 100mg","compositionId":2,"drugClassificationId":9,"agentId":4,"manufacturerId":5,"keywords":"internal-no-export","purchasePrice":"secret-333","ministryNotes":"not-public","accountingMappings":["secret"]}','published',false),
+      (2,'composition','تركيب 100','{"drugClassificationId":8,"ingredients":[{"scientificId":3,"strength":"100","unit":"mg"}]}','published',false),
       (3,'scientific-name','مادة علمية','{}','published',false),
       (4,'agent','وكيل عام','{"cityCode":"YE-ADEN-ADEN","contacts":[{"phone":"hidden-contact"}]}','published',false),
       (5,'manufacturer','مصنع مؤرشف','{}','published',true),
       (6,'medicine','مسودة','{}','pending',false),
       (7,'prescription','وصفة لا تفهرس','{"image":"https://example.test/patient.png"}','published',false),
+      (8,'drug-classification','التصنيف المنشور','{}','published',false),
+      (9,'drug-classification','تصنيف مباشر قديم','{}','published',false),
       (5001,'manufacturer','مصنّع معلن','{"country":"اليمن","agentId":4}','published',false);
     INSERT INTO market_reference_entries VALUES ('city','YE-ADEN-ADEN','عدن');
     INSERT INTO market_card_statistics VALUES (2,'{"medicines":1}'),(4,'{"medicines":7,"manufacturers":2}');
@@ -52,6 +54,18 @@ test("guest HTML and bounded sitemap reflect publish/archive without changing no
   assert.match(html,/href="\/medicine-market\?card=2"/);
   assert.doesNotMatch(html,/secret|internal-no-export|مصنع مؤرشف|hidden-contact|not-public|<الأصلي>/);
   assert.match(html,/og:image" content="https:\/\/market.example\/site-icon-512.png"/);
+  assert.match(html,/og:description[^>]+تركيب 100[^>]+التصنيف المنشور/);
+  assert.match(html,/href="\/medicine-market\?card=8"/);
+  assert.doesNotMatch(html,/تصنيف مباشر قديم/);
+  const composition=await (await get("/medicine-market?card=2")).text();
+  assert.match(composition,/<title>تركيب 100<\/title>/);
+  assert.match(composition,/og:description[^>]+التصنيف المنشور/);
+  assert.match(composition,/href="\/medicine-market\?card=8"/);
+  await db.exec("UPDATE medicine_market_cards SET archived=true WHERE id=8");
+  for(const id of [1,2])assert.doesNotMatch(await (await get("/medicine-market?card="+id)).text(),/التصنيف المنشور|تصنيف مباشر قديم/);
+  await db.exec("UPDATE medicine_market_cards SET archived=false WHERE id=8; UPDATE medicine_market_cards SET status='pending' WHERE id=2");
+  assert.doesNotMatch(await (await get("/medicine-market?card=1")).text(),/التصنيف المنشور|تركيب 100|تصنيف مباشر قديم/);
+  await db.exec("UPDATE medicine_market_cards SET status='published' WHERE id=2");
   const agent=await (await get("/medicine-market?card=4")).text();
   assert.match(agent,/<title>وكيل عام<\/title>/);assert.match(agent,/عدن/);assert.match(agent,/7 صنفًا/);
   for(const id of [5,6,7,99999]) {
