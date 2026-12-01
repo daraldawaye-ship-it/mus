@@ -12,10 +12,10 @@ import { HttpError } from "../apps/api/src/errors.ts";
 import { searchSavedMarketCards } from "../apps/web/src/market-offline.ts";
 import { ZodError } from "zod";
 
-test("market questions: all three links, permissions, private solutions, and one historical answer", async t => {
+test("market questions: all three links, permissions, private solutions, cooldown, repeat history and inline pagination", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql"])
+  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql", "20261201_market_question_cooldown.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
   await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member')");
   const query = db.query.bind(db);
@@ -133,12 +133,43 @@ test("market questions: all three links, permissions, private solutions, and one
   const answer=await call("POST",path+"/answer",{selected:1,revision:1},2);
   assert.equal(answer.correct,false);
   assert.equal(answer.correctText,"B");
-  assert.equal((await call("POST",path+"/answer",{selected:2,revision:1},2)).selected,1);
+  await call("POST",path+"/answer",{selected:2,revision:1},2,409);
+  assert.equal(Date.parse(answer.nextAnswerAt)-Date.parse(answer.answeredAt),7*86400000);
+  const control=await call("GET","/owner/question-control");
+  assert.deepEqual(control,{days:7,revision:1});
+  await call("GET","/owner/question-control",undefined,2,403);
+  await call("PATCH","/owner/question-control",{days:3,revision:1},2,403);
+  await call("PATCH","/owner/question-control",{days:0,revision:1},1,400);
+  assert.deepEqual(await call("PATCH","/owner/question-control",{days:3,revision:1}),{days:3,revision:2});
+  await call("PATCH","/owner/question-control",{days:2,revision:1},1,409);
+  const q2=(await call("POST","/questions",{...payload,name:"Second inline?",idempotencyKey:randomUUID()},1,201)).card;
+  const q3=(await call("POST","/questions",{...payload,name:"Third inline?",idempotencyKey:randomUUID()},1,201)).card;
+  await call("POST","/cards/"+q3.id+"/answer",{selected:2,revision:1},2);
+  const parent="/cards/"+composition.id+"/questions?limit=2";
+  let inline=await call("GET",parent,undefined,2);
+  assert.deepEqual(inline.items.map((x:{id:number})=>x.id),[q2.id,q3.id]);
+  assert.deepEqual(inline.items[0].question,{options:["A","B","C","D"],revision:1,answer:null});
+  assert.equal(inline.items[1].question.answer.selected,2);
+  assert.ok(inline.nextCursor);
+  inline=await call("GET",parent+"&cursor="+encodeURIComponent(inline.nextCursor),undefined,2);
+  assert.deepEqual(inline.items.map((x:{id:number})=>x.id),[question.id]);
+  assert.equal(inline.nextCursor,null);
+  assert.equal((await call("GET",parent,undefined,0)).items[0].question.answer,null);
   await call("PATCH",path+"/question",{name:"Updated?",options:["E","F","G","H"],correctAnswer:4,revision:1},1);
   const after=await call("GET",path+"/questions",undefined,2);
   assert.equal(after.question.revision,2);
   assert.equal(after.question.answer.correctText,"B");
   assert.equal(after.question.editor,undefined);
+  assert.equal(after.question.answer.selected,1);
+  await call("POST",path+"/answer",{selected:4,revision:2},2,409);
+  await db.query("UPDATE market_question_answers SET created_at=now()-interval '3 days 1 minute' WHERE question_id=$1 AND user_id=2",[question.id]);
+  await call("POST",path+"/answer",{selected:4,revision:1},2,409);
+  const repeated=await call("POST",path+"/answer",{selected:4,revision:2},2);
+  assert.equal(repeated.correct,true);
+  assert.equal(Date.parse(repeated.nextAnswerAt)-Date.parse(repeated.answeredAt),3*86400000);
+  await call("POST",path+"/answer",{selected:4,revision:2},2,409);
+  assert.deepEqual((await db.query("SELECT revision,selected,correct_text FROM market_question_answer_history WHERE question_id=$1 AND user_id=2",[question.id])).rows,
+    [{revision:1,selected:1,correct_text:"B"}]);
   await call("PUT","/cards/"+scientific.id+"/questions",{questionId:question.id,linked:false},1);
   assert.equal((await call("GET","/cards/"+scientific.id+"/questions",undefined,0)).items.length,0);
   assert.equal((await call("GET","/cards/"+classification.id+"/questions",undefined,0)).items.length,1);

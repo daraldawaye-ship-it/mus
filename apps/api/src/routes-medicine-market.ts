@@ -1595,7 +1595,33 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     res.status(201).json(result);
   }));
 
-  const questionAnswerSelect = "SELECT revision,selected,correct,correct_answer AS \"correctAnswer\",correct_text AS \"correctText\",selected_text AS \"selectedText\",explanation,source FROM market_question_answers WHERE question_id=$1 AND user_id=$2";
+  const questionAnswerColumns = `a.revision,a.selected,a.correct,a.correct_answer AS "correctAnswer",
+    a.correct_text AS "correctText",a.selected_text AS "selectedText",a.explanation,a.source,
+    a.created_at AS "answeredAt", a.created_at + $3::int * interval '24 hours' AS "nextAnswerAt"`;
+  const questionAnswerSelect = `SELECT ${questionAnswerColumns} FROM market_question_answers a
+    WHERE a.question_id=$1 AND a.user_id=$2`;
+  const questionControlSelect = 'SELECT repeat_days AS days, revision FROM market_question_control WHERE singleton';
+  router.get(root+"/owner/question-control",handler(async(req,res)=>{
+    const u=await viewer(pool,req);
+    if(!u?.owner||!perms(u).canConfigure||u.archived)deny();
+    await enabled(pool,req);
+    res.set("Cache-Control","private, no-store").json((await pool.query(questionControlSelect)).rows[0]);
+  }));
+  router.patch(root+"/owner/question-control",handler(async(req,res)=>{
+    const input=parse(z.object({days:z.number().int().min(1).max(365),revision:z.number().int().positive()}).strict(),req.body);
+    const saved=await transaction(pool,async db=>{
+      const u=(await viewer(db,req,true))!;
+      if(!u.owner||!perms(u).canConfigure||u.archived)deny();
+      await enabled(db,req,"medicine-market",true);
+      const previous=(await db.query(questionControlSelect+" FOR UPDATE")).rows[0];
+      if(input.revision!==previous.revision)throw conflict("تغيّر كنترول الأسئلة؛ أعد تحميل الإعداد");
+      if(input.days===previous.days)return previous;
+      const next=(await db.query('UPDATE market_question_control SET repeat_days=$1, revision=revision+1 WHERE singleton RETURNING repeat_days AS days, revision',[input.days])).rows[0];
+      await auditMarket(db,u,"question.control",null,previous,next);
+      return next;
+    });
+    res.set("Cache-Control","private, no-store").json(saved);
+  }));
   async function checkQuestionTarget(db:Database,targetId:number,u:User|null) {
     const target=await getCard(db,targetId,u,true);
     if(!questionTargets.includes(target.kind)||target.archived||target.status!=="published")
@@ -1644,16 +1670,40 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     if(card.kind==="question"){
       const content=(await pool.query("SELECT options,correct_answer,explanation,source,revision FROM market_question_content WHERE card_id=$1",[card.id])).rows[0];
       if(!content)missing();
-      const answer=u?(await pool.query(questionAnswerSelect,[card.id,u.id])).rows[0]??null:null;
-      const linked=(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.target_id WHERE l.question_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.name,c.id",[card.id])).rows;
+      const {days}=(await pool.query(questionControlSelect)).rows[0];
+      const answer=u?(await pool.query(questionAnswerSelect,[card.id,u.id,days])).rows[0]??null:null;
+      const linked=req.query.limit!==undefined?[]:(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.target_id WHERE l.question_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.name,c.id",[card.id])).rows;
       const counts=answer?(await pool.query("SELECT selected,count(*)::int AS total FROM market_question_answers WHERE question_id=$1 AND revision=$2 AND user_id<>$3 GROUP BY selected",[card.id,content.revision,u!.id])).rows:[];
       res.set("Cache-Control","private, no-store").json({items:linked,question:{options:content.options,revision:content.revision,answer,counts,
         ...(p.canModerate?{editor:{correctAnswer:content.correct_answer,explanation:content.explanation,source:content.source}}:{})}});
       return;
     }
     if(!questionTargets.includes(card.kind))throw new HttpError(400,"invalid_question_target","نوع الكرت لا يدعم الأسئلة");
-    const items=(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.question_id WHERE l.target_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.id DESC",[card.id])).rows;
-    res.set("Cache-Control","private, no-store").json({items});
+    const base="FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.question_id";
+    const filter="WHERE l.target_id=$1 AND c.status='published' AND NOT c.archived";
+    if(req.query.limit===undefined){
+      const items=(await pool.query(`SELECT c.id,c.name,c.kind ${base} ${filter} ORDER BY c.id DESC`,[card.id])).rows;
+      res.set("Cache-Control","private, no-store").json({items});
+      return;
+    }
+    const limit=parse(z.coerce.number().int().min(2).max(100),req.query.limit);
+    const cursor=parse(z.string().regex(/^[0-2]:[1-9][0-9]{0,9}$/).optional(),req.query.cursor);
+    const [rank,beforeId]=cursor?cursor.split(":").map(Number):[-1,0];
+    const {days}=(await pool.query(questionControlSelect)).rows[0];
+    const rows=(await pool.query(`SELECT * FROM (
+      SELECT c.id,c.name,c.kind,q.options,q.revision,
+        CASE WHEN a.user_id IS NULL THEN NULL ELSE row_to_json(own) END AS answer,
+        CASE WHEN a.user_id IS NULL THEN 0 WHEN own."nextAnswerAt"<=statement_timestamp() THEN 1 ELSE 2 END AS rank
+      ${base} JOIN market_question_content q ON q.card_id=c.id
+      LEFT JOIN market_question_answers a ON a.question_id=c.id AND a.user_id=$2
+      LEFT JOIN LATERAL (SELECT ${questionAnswerColumns}) own ON true
+      ${filter}
+      ) eligible WHERE rank>$5::int OR (rank=$5::int AND id<$6::bigint)
+      ORDER BY rank, id DESC LIMIT $4`,[card.id,u?.id??null,days,limit+1,rank,beforeId])).rows;
+    const page=rows.slice(0,limit);
+    const items=page.map(({id,name,kind,options,revision,answer})=>({id,name,kind,question:{options,revision,answer}}));
+    const last=page.at(-1);
+    res.set("Cache-Control","private, no-store").json({items,nextCursor:rows.length>limit&&last?`${last.rank}:${last.id}`:null});
   }));
   // Owner bulk linking uses the same published-card, permission and audit rules as the single-link route.
   router.post(root+"/owner/question-links-batch",handler(async(req,res)=>{
@@ -1719,15 +1769,27 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       await enabled(db,req,"medicine-market",true);
       const card=await getCard(db,id(req.params.cardId),u,true);
       if(card.kind!=="question"||card.archived||card.status!=="published")deny();
-      const previous=(await db.query(questionAnswerSelect,[card.id,u.id])).rows[0];
-      if(previous)return previous;
+      if(!perms(u).canContribute||u.archived)deny();
+      // The question row is already locked: submissions from separate tabs serialize.
+      const {days}=(await db.query(questionControlSelect+" FOR SHARE")).rows[0];
+      const previous=(await db.query(`SELECT a.created_at + $3::int * interval '24 hours' > statement_timestamp() AS locked
+        FROM market_question_answers a WHERE a.question_id=$1 AND a.user_id=$2`,[card.id,u.id,days])).rows[0];
+      if(previous?.locked)throw new HttpError(409,"question_answer_cooldown","إجابتك محفوظة؛ لم تنتهِ مدة الانتظار للإجابة من جديد.");
       const content=(await db.query("SELECT * FROM market_question_content WHERE card_id=$1",[card.id])).rows[0];
       if(!content)missing();
       if(content.revision!==input.revision)throw conflict("تغير السؤال؛ حدّث الكرت");
       if(input.selected>content.options.length)throw new HttpError(400,"invalid_option","اختر إجابة من الخيارات المتاحة");
-      await db.query("INSERT INTO market_question_answers(question_id,user_id,revision,selected,correct,correct_answer,correct_text,selected_text,explanation,source) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING",
+      if(previous)await db.query(`INSERT INTO market_question_answer_history
+        (question_id,user_id,revision,selected,correct,correct_answer,correct_text,selected_text,explanation,source,created_at)
+        SELECT question_id,user_id,revision,selected,correct,correct_answer,correct_text,selected_text,explanation,source,created_at
+        FROM market_question_answers WHERE question_id=$1 AND user_id=$2`,[card.id,u.id]);
+      await db.query(`INSERT INTO market_question_answers(question_id,user_id,revision,selected,correct,correct_answer,correct_text,selected_text,explanation,source,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,statement_timestamp())
+        ON CONFLICT (question_id,user_id) DO UPDATE SET revision=EXCLUDED.revision,selected=EXCLUDED.selected,
+        correct=EXCLUDED.correct,correct_answer=EXCLUDED.correct_answer,correct_text=EXCLUDED.correct_text,
+        selected_text=EXCLUDED.selected_text,explanation=EXCLUDED.explanation,source=EXCLUDED.source,created_at=EXCLUDED.created_at`,
         [card.id,u.id,content.revision,input.selected,input.selected===content.correct_answer,content.correct_answer,content.options[content.correct_answer-1],content.options[input.selected-1],content.explanation,content.source]);
-      return (await db.query(questionAnswerSelect,[card.id,u.id])).rows[0];
+      return (await db.query(questionAnswerSelect,[card.id,u.id,days])).rows[0];
     });
     res.set("Cache-Control","private, no-store").json(result);
   }));

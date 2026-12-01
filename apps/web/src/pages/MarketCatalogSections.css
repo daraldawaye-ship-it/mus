@@ -100,3 +100,17 @@
 .medicine-market-heading .medicine-market-search .field > input {
   min-width: 0; padding-block-start: 12px; padding-block-end: 1px; line-height: 16px;
 }
+
+/* Related questions are ready to answer without leaving their parent card. */
+.market-questions-panel {
+  min-width: 0; padding: 12px 14px; border-block-end: 1px solid var(--border);
+  display: grid; gap: 8px; justify-items: start;
+}
+.market-questions-panel :is(h3,h4,p) { margin: 0; }
+.market-questions-panel > :is(article,.market-question-choices,details,form) { width: 100%; min-width: 0; }
+.market-inline-question { border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.market-inline-question > .button { justify-self: start; }
+.market-question-choices { display: grid; min-width: 0; gap: 6px; }
+.market-question-choices .question-options { width: 100%; min-width: 0; }
+.market-question-choices label { overflow-wrap: anywhere; }
+.market-questions-panel > details > summary { cursor: pointer; }

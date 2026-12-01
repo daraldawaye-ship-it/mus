@@ -5,6 +5,7 @@ import { marketTypes, type MarketKind, type MarketReferenceEntry } from "../../.
 import { api, useSession } from "../api";
 import { Button, Card, Notice, PageHeader } from "../ui";
 import { useMarketQuery } from "../market-query";
+import { MarketQuestionControl } from "./MarketQuestionControl";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { MarketImageFilenameStaging, MarketStagingProgress } from "./MarketStagingProgress";
 import "./MarketCatalogSections.css";
@@ -78,6 +79,7 @@ export default function MarketCoveragePage() {
       </> : <Notice>جارٍ حساب أعداد الكروت…</Notice>}
     </Card>
     <MarketOfflineStatus path={meta.marketPath} />
+    <MarketQuestionControl />
     {canConfigure && <details className="medicine-market-admin-references">
       <summary>إدارة بيانات السوق والبيانات المرجعية</summary>
       <p className="medicine-market-muted">للاطلاع والاختيار فقط. إضافة وتصحيح القوائم تتم إداريًا، وليس من أزرار كروت المستخدمين.</p>

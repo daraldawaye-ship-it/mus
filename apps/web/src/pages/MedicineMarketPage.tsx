@@ -2,7 +2,7 @@ import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Building2,
@@ -22,7 +22,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { api, useScopeGuard, useSession } from "../api";
+import { api, ApiFailure, useScopeGuard, useSession } from "../api";
 import { useMarketOffline, useMarketQuery } from "../market-query";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { recordInterest } from "../InterestTracker";
@@ -1202,8 +1202,10 @@ function PrescriptionReviewPhoto({
 type QuestionDraft = {options:string[];correctAnswer:number;explanation:string;source:string};
 const emptyQuestion=():QuestionDraft=>({options:["","","",""],correctAnswer:1,explanation:"",source:""});
 const questionTargetKinds:Kind[]=["composition","scientific-name","drug-classification"];
-type QuestionAnswer={revision:number;selected:number;correct:boolean;correctAnswer:number;correctText:string;selectedText:string;explanation:string;source:string};
-type QuestionPanelData={items:{id:number;name:string;kind:Kind}[];question?:{options:string[];revision:number;answer:QuestionAnswer|null;counts:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">}};
+type QuestionAnswer={revision:number;selected:number;correct:boolean;correctAnswer:number;correctText:string;selectedText:string;explanation:string;source:string;answeredAt:string;nextAnswerAt:string};
+type QuestionData={options:string[];revision:number;answer:QuestionAnswer|null;counts?:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">};
+type QuestionPanelData={items:{id:number;name:string;kind:Kind;question?:QuestionData}[];question?:QuestionData;nextCursor?:string|null};
+const marketAnswerDate=new Intl.DateTimeFormat("ar-YE",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Aden"});
 function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:(v:QuestionDraft)=>void;disabled:boolean}){
   return <div className="stack">
     <Select label="عدد الخيارات" value={String(value.options.length)} disabled={disabled} onChange={e=>{const count=Number(e.target.value);onChange({...value,options:Array.from({length:count},(_,i)=>value.options[i]??""),correctAnswer:Math.min(value.correctAnswer,count)});}}>
@@ -1218,56 +1220,118 @@ function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:
     <Field label="المصدر (اختياري)" value={value.source} maxLength={1000} disabled={disabled} onChange={e=>onChange({...value,source:e.target.value})}/>
   </div>;
 }
-function MarketQuestionPanel({card,canManage,canAnswer,offline,onOpen,onCreate}:{card:MarketCard;canManage:boolean;canAnswer:boolean;offline:boolean;onOpen:(id:number)=>void;onCreate:()=>void}){
+function MarketQuestionChoices({id,question,canAnswer,onAnswer,onConflict}:{
+  id:number;question:QuestionData;canAnswer:boolean;onAnswer:(answer:QuestionAnswer)=>void;onConflict:()=>void;
+}){
+  const {user}=useSession();
+  const guard=useScopeGuard(`market-question-answer:${id}`);
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [now,setNow]=useState(Date.now);
+  const lock=useRef(false);
+  const group=useId();
+  const answer=question.answer;
+  const readyAt=Date.parse(answer?.nextAnswerAt??"");
+  const locked=!!answer&&(!Number.isFinite(readyAt)||readyAt>now);
+  const sameRevision=answer?.revision===question.revision;
+  useEffect(()=>{
+    function tick(){
+      const current=Date.now();setNow(current);
+      if(Number.isFinite(readyAt)&&readyAt>current)
+        timer=window.setTimeout(tick,Math.min(readyAt-current+30,2_147_000_000));
+    }
+    let timer:number|undefined;tick();
+    return ()=>window.clearTimeout(timer);
+  },[readyAt,user?.id]);
+  async function submit(selected:number){
+    if(lock.current||!canAnswer||locked)return;
+    lock.current=true;setBusy(true);setError("");
+    try{
+      const saved=await api<QuestionAnswer>(`${ROOT}/cards/${id}/answer`,{method:"POST",body:{selected,revision:question.revision}});
+      if(guard.isCurrent())onAnswer(saved);
+    }catch(e){if(guard.isCurrent()){
+      setError(errorMessage(e));if(e instanceof ApiFailure&&e.status===409)onConflict();
+    }}finally{lock.current=false;if(guard.isCurrent())setBusy(false);}
+  }
+  return <div className="market-question-choices">
+    <fieldset className="question-options" aria-label="خيارات الإجابة" disabled={busy||locked||!canAnswer}>
+      {question.options.map((option,i)=>{
+        const selected=sameRevision&&answer?.selected===i+1;
+        return <label key={i} className={"question-choice "+(sameRevision?(answer?.correctAnswer===i+1?"question-choice-correct":selected?"question-choice-wrong":""):"")}>
+          <input type="radio" name={group} checked={selected}
+            onClick={()=>{if(selected)void submit(i+1);}} onChange={()=>void submit(i+1)}/>
+          {option}
+          {!!answer&&question.counts&&<small> ({question.counts.find(x=>x.selected===i+1)?.total??0} إجابة من الآخرين)</small>}
+        </label>;
+      })}
+    </fieldset>
+    {answer&&<div className={"question-result "+(answer.correct?"question-result-correct":"question-result-wrong")} role="status">
+      <strong>{answer.correct?"إجابة صحيحة · نقطة تعليمية واحدة":"إجابة غير صحيحة · صفر نقاط"}</strong> · الإجابة الصحيحة: {answer.correctText}
+      {!sameRevision&&<p>إجابتك على الإصدار السابق: {answer.selectedText}</p>}
+      {locked&&Number.isFinite(readyAt)&&<p>يمكنك الإجابة من جديد بعد <time dateTime={answer.nextAnswerAt}>{marketAnswerDate.format(readyAt)}</time>.</p>}
+      {!locked&&canAnswer&&<p>يمكنك الإجابة من جديد الآن.</p>}
+      {answer.explanation&&<p>{answer.explanation}</p>}{answer.source&&<small>المصدر: {answer.source}</small>}
+    </div>}
+    {!canAnswer&&!answer&&<p>سجّل الدخول بحساب يمكنه المشاركة للإجابة.</p>}
+    {error&&<Notice tone="error">{error}</Notice>}
+  </div>;
+}
+function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:MarketCard;canManage:boolean;canAnswer:boolean;offline:boolean;onCreate:()=>void}){
   const {user}=useSession(),client=useQueryClient();
+  const standalone=card.kind==="question";
   const queryKey=["medicine-market",user?.id,"question-panel",card.id];
-  const result=useQuery<QuestionPanelData>({queryKey,queryFn:()=>api(`${ROOT}/cards/${card.id}/questions`),enabled:!offline});
+  const result=useInfiniteQuery({
+    queryKey,initialPageParam:"",
+    queryFn:({pageParam,signal})=>api<QuestionPanelData>(
+      `${ROOT}/cards/${card.id}/questions`+`?limit=${pageParam?8:2}`+(pageParam?"&cursor="+encodeURIComponent(pageParam):""), {signal}),
+    getNextPageParam:last=>last.nextCursor??undefined,
+    refetchOnWindowFocus:false,enabled:!offline,
+  });
   const [linked,setLinked]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[draft,setDraft]=useState<(QuestionDraft&{name:string;revision:number})|null>(null);
   const lock=useRef(false);
-  const q=result.data?.question;
+  const q=result.data?.pages[0]?.question;
+  const items=[...new Map(result.data?.pages.flatMap(page=>page.items).map(item=>[item.id,item])??[]).values()];
+  const canParticipate=canAnswer&&!card.archived&&card.status==="published";
+  function remember(id:number,answer:QuestionAnswer){
+    client.setQueryData<InfiniteData<QuestionPanelData,string>>(queryKey,old=>old&&({
+      ...old,pages:old.pages.map(page=>standalone
+        ? {...page,question:page.question?{...page.question,answer}:undefined}
+        : {...page,items:page.items.map(item=>item.id===id&&item.question?{...item,question:{...item.question,answer}}:item)}),
+    }));
+  }
   async function run(action:()=>Promise<unknown>,after?:()=>void){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
     try{await action();after?.();await client.invalidateQueries({queryKey:["medicine-market",user?.id]});}
     catch(e){setError(errorMessage(e));}finally{lock.current=false;setBusy(false);}
   }
   if(offline)return <Notice>الأسئلة متاحة عند الاتصال بالإنترنت.</Notice>;
-  return <section className="stack medicine-market-field">
-    <h3>{card.kind==="question"?"الإجابة عن السؤال":"الأسئلة المرتبطة"}</h3>
+  return <section className="stack market-questions-panel">
+    <h3>{standalone?"الإجابة عن السؤال":"الأسئلة المرتبطة"}</h3>
     {result.isLoading&&<Notice>جارٍ تحميل الأسئلة…</Notice>}
     {result.error&&<Notice tone="error">{errorMessage(result.error)}</Notice>}
     {error&&<Notice tone="error">{error}</Notice>}
     {q&&<>
-      <fieldset className="question-options" disabled={busy||!!q.answer||!canAnswer||card.archived||card.status!=="published"}>
-        {q.options.map((option,i)=><label key={i} className={"question-choice "+(q.answer?.revision===q.revision?(q.answer.correctAnswer===i+1?"question-choice-correct":q.answer.selected===i+1?"question-choice-wrong":""):"")}>
-          <input type="radio" name={"market-question-"+card.id} checked={q.answer?.revision===q.revision&&q.answer.selected===i+1}
-            onChange={()=>void run(()=>api<QuestionAnswer>(`${ROOT}/cards/${card.id}/answer`,{method:"POST",body:{selected:i+1,revision:q.revision}}))}/>
-          {option}
-          {!!q.answer&&<small> ({q.counts.find(x=>x.selected===i+1)?.total??0} إجابة من الآخرين)</small>}
-        </label>)}
-      </fieldset>
-      {q.answer&&<div className={"question-result "+(q.answer.correct?"question-result-correct":"question-result-wrong")}>
-        <strong>{q.answer.correct?"إجابة صحيحة · نقطة تعليمية واحدة":"إجابة غير صحيحة · صفر نقاط"}</strong> · الإجابة الصحيحة: {q.answer.correctText}
-        {q.answer.revision!==q.revision&&<p>إجابتك محفوظة على إصدار سابق من السؤال.</p>}
-        {q.answer.explanation&&<p>{q.answer.explanation}</p>}{q.answer.source&&<small>المصدر: {q.answer.source}</small>}
-      </div>}
-      {!canAnswer&&!q.answer&&<p>سجّل الدخول للإجابة.</p>}
+      <MarketQuestionChoices id={card.id} question={q} canAnswer={canParticipate&&!busy} onAnswer={answer=>remember(card.id,answer)} onConflict={()=>void result.refetch()}/>
       {canManage&&q.editor&&!draft&&<Button variant="secondary" size="compact" onClick={()=>setDraft({name:card.name,revision:q.revision,options:[...q.options],...q.editor!})}>تعديل الخيارات والإجابة</Button>}
       {canManage&&draft&&<form className="stack" onSubmit={e=>{e.preventDefault();void run(()=>api(`${ROOT}/cards/${card.id}/question`,{method:"PATCH",body:draft}),()=>setDraft(null));}}>
         <Field label="نص السؤال" required maxLength={300} value={draft.name} disabled={busy} onChange={e=>setDraft({...draft,name:e.target.value})}/><QuestionEditor value={draft} onChange={value=>setDraft({...draft,...value})} disabled={busy}/><Button type="submit" disabled={busy}>حفظ السؤال</Button><Button type="button" variant="secondary" onClick={()=>setDraft(null)}>إلغاء</Button>
       </form>}
-      <h4>الكروت المرتبطة بالسؤال</h4>
     </>}
-    {result.data?.items.map(item=><div key={item.id} className="medicine-market-inline-content">
-      <button type="button" className="medicine-market-link" onClick={()=>onOpen(item.id)}>{item.name}</button>
-      {canManage&&card.kind!=="question"&&<Button variant="secondary" size="compact" disabled={busy} onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:item.id,linked:false}}))}>فك الربط</Button>}
-    </div>)}
-    {result.data?.items.length===0&&<p className="medicine-market-muted">لا توجد كروت مرتبطة.</p>}
-    {canManage&&card.kind!=="question"&&<div className="stack">
-      <strong>إضافة كرت سؤال</strong>
-      <RelationPicker kind="question" value={linked} onChange={setLinked} label="البحث عن سؤال موجود" disabled={busy}/>
-      <Button size="compact" disabled={busy||!linked} onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:linked,linked:true}}),()=>setLinked(null))}>ربط السؤال</Button>
-      <Button size="compact" variant="secondary" disabled={busy} onClick={onCreate}><Plus size={14}/> إنشاء كرت سؤال جديد</Button>
-    </div>}
+    {!standalone&&items.map(item=>item.question&&<article className="stack market-inline-question" key={item.id}>
+      <h4>{item.name}</h4>
+      <MarketQuestionChoices id={item.id} question={item.question} canAnswer={canParticipate&&!busy} onAnswer={answer=>remember(item.id,answer)} onConflict={()=>void result.refetch()}/>
+      {canManage&&<Button variant="secondary" size="compact" disabled={busy} onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:item.id,linked:false}}))}>فك الربط</Button>}
+    </article>)}
+    {!standalone&&result.isSuccess&&items.length===0&&<p className="medicine-market-muted">لا توجد أسئلة مرتبطة.</p>}
+    {!standalone&&result.hasNextPage&&<Button variant="secondary" size="compact" disabled={result.isFetchingNextPage}
+      onClick={()=>void result.fetchNextPage()}>{result.isFetchingNextPage?"جارٍ التحميل…":"إظهار المزيد"}</Button>}
+    {canManage&&!standalone&&<details>
+      <summary>إضافة كرت سؤال</summary>
+      <div className="stack">
+        <RelationPicker kind="question" value={linked} onChange={setLinked} label="البحث عن سؤال موجود" disabled={busy}/>
+        <Button size="compact" disabled={busy||!linked} onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:linked,linked:true}}),()=>setLinked(null))}>ربط السؤال</Button>
+        <Button size="compact" variant="secondary" disabled={busy} onClick={onCreate}><Plus size={14}/> إنشاء كرت سؤال جديد</Button>
+      </div>
+    </details>}
   </section>;
 }
 
@@ -1771,7 +1835,7 @@ export function MedicineMarketPage({
                   {(card.kind==="question"||questionTargetKinds.includes(card.kind))&&<MarketQuestionPanel
                     key={`questions:${user?.id??"guest"}:${card.id}`} card={card} offline={marketOffline}
                     canManage={!!permissions?.canModerate&&!card.archived&&card.status==="published"}
-                    canAnswer={!!permissions?.canContribute} onOpen={openCard}
+                    canAnswer={!!permissions?.canContribute&&!user?.archived}
                     onCreate={()=>{setNewKind("question");setNewName("");setQuestionDraft(emptyQuestion());setQuestionParent(card.id);setCreateOpen(true);}}/>}
                   <div className="medicine-market-engagement">
                     <Button

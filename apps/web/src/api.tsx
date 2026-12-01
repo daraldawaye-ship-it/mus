@@ -182,7 +182,7 @@ export async function api<T>(
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const mutation = method !== "GET" && method !== "HEAD";
-  const privateMarketNote = /^\/medicine-market\/cards\/[1-9]\d*\/administrative-notes\/?(?:\?|$)/i.test(path);
+  const privateMarketRead = /^\/medicine-market\/(?:cards\/[1-9]\d*\/(?:administrative-notes|questions)|owner\/question-control)\/?(?:\?|$)/i.test(path);
   // An offline-selected employee must not reuse their old server cookie.
   // Public medicine-market GETs are safe to fetch anonymously instead.
   const anonymousMarketRead = freshOnlineLoginRequired &&
@@ -204,7 +204,7 @@ export async function api<T>(
   // A manual offline switch uses the same user-authorized read cache as
   // a physical outage. Never send new financial mutations while offline.
   async function fallbackRead(): Promise<T | undefined> {
-    if (preview || privateMarketNote || method !== "GET" || options.signal?.aborted) return undefined;
+    if (preview || privateMarketRead || method !== "GET" || options.signal?.aborted) return undefined;
     const offline = await savedRead<T>(path).catch(() => undefined);
     if (offline !== undefined) return offline;
     const reusable = await reuseAuthorizedRead<T>(path).catch(() => undefined);
@@ -234,7 +234,7 @@ export async function api<T>(
     response = await fetch(`/api${path}`, {
       method,
       credentials: anonymousMarketRead ? "omit" : "same-origin",
-      cache: privateMarketNote || path.startsWith("/auth/") ? "no-store" : "default",
+      cache: privateMarketRead || path.startsWith("/auth/") ? "no-store" : "default",
       signal: options.signal,
       headers: {
         "Accept": "application/json",
@@ -289,7 +289,7 @@ export async function api<T>(
       error?.code ?? "unknown",
     );
   }
-  if (method === "GET" && !preview && !privateMarketNote) {
+  if (method === "GET" && !preview && !privateMarketRead) {
     void rememberRead(path, data).catch(() => {});
     void shareAuthorizedRead(path, data).catch(() => {});
   }

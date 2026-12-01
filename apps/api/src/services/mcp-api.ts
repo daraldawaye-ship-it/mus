@@ -37,7 +37,7 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
     description:"اقرأ الملاحظة أولًا ومرّر revision في expectedRevision. عند طلب الإضافة احفظ النص السابق وألحق الجديد فقط دون تكرار؛ لا تستبدله إلا بتوجيه صريح.",
     bodyContract:"ownerMarketCardNotesSchema",bodySchema:z.toJSONSchema(ownerMarketCardNotesSchema,{io:"input"})},
 
-  "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:["cardId"]},
+  "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:["limit","cursor"],pathParams:["cardId"]},
   "POST /medicine-market/owner/questions-batch": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionBatchSchema",bodySchema:z.toJSONSchema(marketSchemas.questionBatchSchema,{io:"input"})},
   "POST /medicine-market/questions": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionCreateSchema",bodySchema:z.toJSONSchema(marketSchemas.questionCreateSchema,{io:"input"})},
   "POST /medicine-market/owner/question-links-batch": {source:"routes-medicine-market.ts",queryFields:[],pathParams:[],bodyContract:"questionLinkBatchSchema",bodySchema:z.toJSONSchema(marketSchemas.questionLinkBatchSchema,{io:"input"})},
