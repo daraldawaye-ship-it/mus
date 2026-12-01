@@ -32,7 +32,6 @@ import { MarketCardIcon } from "../MarketCardIcon";
 import { MarketStarRating } from "../MarketStarRating";
 import { MarketFriendReferral } from "../MarketFriendReferral";
 import { PageActionsDropdown, type PageAction } from "../SalesHeaderActionsDropdown";
-import { MarketStagingProgress, MarketImageFilenameStaging } from "./MarketStagingProgress";
 import { MarketCardCounts, RecordMarketCardOpen } from "./MarketCardStatistics";
 import { MarketCatalogSections, MarketCompactCard, orderPublicMarketTypes } from "./MarketCatalogSections";
 import { MarketRelatedMedicines } from "./MarketRelatedMedicines";
@@ -1337,12 +1336,6 @@ export function MedicineMarketPage({
     sort: marketCardSortForKind(sort, nextKind),
   });
   const sectionedCatalog = tab === "catalog" && !selected && !kind && !q;
-  const dosageList = useMarketQuery<Page<MarketCard>>({
-    queryKey: ["medicine-market", user?.id, "fixed-dosage-forms"],
-    path: `${ROOT}/cards?kind=dosage-form&pageSize=100`,
-    enabled: tab === "catalog" && !!permissions?.canConfigure,
-    staleTime: 60_000,
-  });
   const write = (values: Record<string, string | null>) =>
     setParams((old) => {
       const p = new URLSearchParams(old);
@@ -1614,12 +1607,26 @@ export function MedicineMarketPage({
   return (
     <div className={`medicine-market${tab === "catalog" && !selected ? " medicine-market-directory" : ""}`} dir="rtl">
       <header className="medicine-market-heading">
-        {user && !permissions?.canContribute && (
-          <span className="medicine-market-muted">المساهمة غير متاحة لحسابك</span>
+        {tab === "catalog" && (
+          <div className="medicine-market-search">
+            <Search size={16} aria-hidden="true" />
+            <Field
+              label="البحث في الدليل" data-operator-search="market.search"
+              type="search"
+              value={q}
+              placeholder="اسم الصنف، التركيب، الوكيل أو كلمة بحث…"
+              onChange={(e) =>
+                write({ q: e.target.value, page: null, card: null })
+              }
+            />
+          </div>
         )}
         <div className="medicine-market-heading-actions">
-          <PageActionsDropdown label="إجراءات" actions={actions} />
+          <PageActionsDropdown label="إجراءات" actions={actions} iconOnly />
         </div>
+        {user && !permissions?.canContribute && (
+          <span className="medicine-market-muted medicine-market-contribution-access">المساهمة غير متاحة لحسابك</span>
+        )}
       </header>
       {permissions?.canContribute && (
         <MarketFriendReferral cardId={selected} open={referralOpen} onClose={() => setReferralOpen(false)} />
@@ -1627,49 +1634,10 @@ export function MedicineMarketPage({
       {message && <Notice tone="success">{message}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {meta.error && <Notice tone="error">{errorMessage(meta.error)}</Notice>}
-      {sectionedCatalog && <MarketOfflineStatus path={meta.marketPath}/>}
-      {tab === "catalog" && permissions?.canConfigure && (
-        <details className="medicine-market-admin-references">
-          <summary>إدارة بيانات السوق والبيانات المرجعية</summary>
-          <p className="medicine-market-muted">للاطلاع والاختيار فقط. إضافة وتصحيح القوائم تتم إداريًا، وليس من أزرار كروت المستخدمين.</p>
-          <div className="medicine-market-reference-cards">
-            <details>
-              <summary>الدول ({references.filter(entry=>entry.kind==="country").length})</summary>
-              <ul>{references.filter(entry=>entry.kind==="country").map(entry=>
-                <li key={entry.code}>{entry.name}</li>)}</ul>
-            </details>
-            <details>
-              <summary>المحافظات والمدن ({references.filter(entry=>entry.kind==="governorate").length} محافظة)</summary>
-              <ul>{references.filter(entry=>entry.kind==="governorate").map(governorate=>
-                <li key={governorate.code}>
-                  <strong>{governorate.name}</strong>
-                  {references.filter(city=>city.kind==="city" && city.parentCode===governorate.code)
-                    .map(city=><span key={city.code}> — {city.name}</span>)}
-                </li>)}</ul>
-            </details>
-            <details>
-              <summary>الأشكال الصيدلانية ({dosageList.data?.total ?? 0})</summary>
-              <ul>{dosageList.data?.items.map(card=><li key={card.id}><button type="button" className="medicine-market-link" onClick={()=>openCard(card.id)}>{card.name}</button></li>)}</ul>
-            </details>
-          </div>
-          {user?.owner && <><MarketImageFilenameStaging /><MarketStagingProgress /></>}
-        </details>
-      )}
+      {sectionedCatalog && <MarketOfflineStatus path={meta.marketPath} hideOnlineChecked/>}
       {tab === "catalog" && (
         <>
           <div className="medicine-market-toolbar">
-            <div className="medicine-market-search">
-              <Search size={18} />
-              <Field
-                label="البحث في الدليل" data-operator-search="market.search"
-                type="search"
-                value={q}
-                placeholder="اسم الصنف، التركيب، الوكيل أو كلمة بحث…"
-                onChange={(e) =>
-                  write({ q: e.target.value, page: null, card: null })
-                }
-              />
-            </div>
             <Select
               label="نوع الكرت"
               value={kind}

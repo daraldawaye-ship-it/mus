@@ -101,10 +101,11 @@ export type PageAction = {
   disabled?:boolean;
 };
 export function PageActionsDropdown({
-  actions,label="الإجراءات",
+  actions,label="الإجراءات",iconOnly=false,
 }: {
   actions:readonly PageAction[];
   label?:string;
+  iconOnly?:boolean;
 }) {
   const trigger=useRef<HTMLButtonElement>(null);
   const menu=useRef<HTMLDivElement>(null);
@@ -147,11 +148,11 @@ export function PageActionsDropdown({
   return <>
     <button ref={trigger} type="button"
       className="button button-secondary button-compact sales-header-actions-trigger"
+      aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}
       aria-haspopup="menu" aria-expanded={!!coords}
       onClick={toggle}>
       <ListFilter size={15} aria-hidden="true" />
-      {label}
-      <ChevronDown size={14} aria-hidden="true" />
+      {!iconOnly && <>{label}<ChevronDown size={14} aria-hidden="true" /></>}
     </button>
     {coords&&createPortal(
       <div ref={menu} className="sales-header-actions-dropdown"

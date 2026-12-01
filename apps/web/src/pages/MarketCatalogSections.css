@@ -86,3 +86,17 @@
 .medicine-market-manufacturer-links { display:grid; justify-items:start; gap:5px; }
 .medicine-market-manufacturer-links span { overflow-wrap:anywhere; }
 .medicine-market-manufacturer-links svg { flex-shrink:0; }
+
+/* Search and the compact actions button share the directory's first row. */
+.medicine-market-heading > .medicine-market-search { flex: 1; min-width: 0; }
+.medicine-market-heading .medicine-market-search > svg { top: 50%; transform: translateY(-50%); }
+.medicine-market-heading > .medicine-market-contribution-access { flex-basis: 100%; }
+.medicine-market-heading .medicine-market-search .field { position: relative; gap: 0; }
+.medicine-market-heading .medicine-market-search .field > label {
+  position: absolute; z-index: 1; top: 2px; inset-inline-start: 10px;
+  max-width: calc(100% - 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); font-size: 10px; font-weight: 500; line-height: 11px; pointer-events: none;
+}
+.medicine-market-heading .medicine-market-search .field > input {
+  min-width: 0; padding-block-start: 12px; padding-block-end: 1px; line-height: 16px;
+}

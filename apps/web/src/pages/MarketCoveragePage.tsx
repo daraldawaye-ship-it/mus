@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { marketTypes, type MarketKind } from "../../../../packages/contracts/src/medicine-market";
+import { marketTypes, type MarketKind, type MarketReferenceEntry } from "../../../../packages/contracts/src/medicine-market";
 import { api, useSession } from "../api";
 import { Button, Card, Notice, PageHeader } from "../ui";
+import { useMarketQuery } from "../market-query";
+import { MarketOfflineStatus } from "../MarketOfflineStatus";
+import { MarketImageFilenameStaging, MarketStagingProgress } from "./MarketStagingProgress";
+import "./MarketCatalogSections.css";
 
 type Coverage = { total: number; fields: { key: string; label: string; filled: number }[] };
 const format = new Intl.NumberFormat("en-US");
@@ -27,13 +31,27 @@ export default function MarketCoveragePage() {
     queryKey: ["medicine-market", user?.id, "coverage", kind],
     queryFn: ({signal}) => api<Coverage>("/medicine-market/owner/card-coverage?kind=" + kind, {signal}),
   });
+  const meta = useMarketQuery<{ permissions?: { canConfigure?: boolean }; references?: MarketReferenceEntry[] }>({
+    queryKey: ["medicine-market", user?.id, "meta"],
+    path: "/medicine-market/meta",
+  });
+  const canConfigure = !!meta.data?.permissions?.canConfigure;
+  const dosageForms = useMarketQuery<{ total: number; items: { id: number; name: string }[] }>({
+    queryKey: ["medicine-market", user?.id, "fixed-dosage-forms"],
+    path: "/medicine-market/cards?kind=dosage-form&pageSize=100",
+    enabled: canConfigure,
+    staleTime: 60_000,
+  });
+  const references = meta.data?.references ?? [];
+  const countries = references.filter(entry => entry.kind === "country");
+  const governorates = references.filter(entry => entry.kind === "governorate");
   const rows = [...(query.data?.fields ?? [])];
   if (sort) rows.sort((a, b) => {
     const result = sort.column === "label" ? collator.compare(a.label, b.label)
       : sort.column === "filled" ? a.filled - b.filled : b.filled - a.filled;
     return sort.ascending ? result : -result;
   });
-  return <section dir="rtl">
+  return <section className="medicine-market" dir="rtl">
     <PageHeader title="اكتمال كروت السوق" actions={<Link to="/medicine-market">العودة إلى السوق</Link>} />
     <Card>
       <div className="page-actions">
@@ -59,5 +77,31 @@ export default function MarketCoveragePage() {
         </table>
       </> : <Notice>جارٍ حساب أعداد الكروت…</Notice>}
     </Card>
+    <MarketOfflineStatus path={meta.marketPath} />
+    {canConfigure && <details className="medicine-market-admin-references">
+      <summary>إدارة بيانات السوق والبيانات المرجعية</summary>
+      <p className="medicine-market-muted">للاطلاع والاختيار فقط. إضافة وتصحيح القوائم تتم إداريًا، وليس من أزرار كروت المستخدمين.</p>
+      <div className="medicine-market-reference-cards">
+        <details>
+          <summary>الدول ({countries.length})</summary>
+          <ul>{countries.map(entry => <li key={entry.code}>{entry.name}</li>)}</ul>
+        </details>
+        <details>
+          <summary>المحافظات والمدن ({governorates.length} محافظة)</summary>
+          <ul>{governorates.map(governorate => <li key={governorate.code}>
+            <strong>{governorate.name}</strong>
+            {references.filter(city => city.kind === "city" && city.parentCode === governorate.code)
+              .map(city => <span key={city.code}> · {city.name}</span>)}
+          </li>)}</ul>
+        </details>
+        <details>
+          <summary>الأشكال الصيدلانية ({dosageForms.data?.total ?? 0})</summary>
+          <ul>{dosageForms.data?.items.map(card => <li key={card.id}>
+            <Link to={`/medicine-market?card=${card.id}`}>{card.name}</Link>
+          </li>)}</ul>
+        </details>
+      </div>
+      {user?.owner && <><MarketImageFilenameStaging /><MarketStagingProgress /></>}
+    </details>}
   </section>;
 }

@@ -12,7 +12,9 @@ const formatTime = (value: number) => new Intl.DateTimeFormat("ar-YE", {
 }).format(new Date(value));
 
 /** Compact provenance for local prices and incomplete downloads. */
-export function MarketOfflineStatus({ path, detail = false }: { path: string; detail?: boolean }) {
+export function MarketOfflineStatus({ path, detail = false, hideOnlineChecked = false }: {
+  path: string; detail?: boolean; hideOnlineChecked?: boolean;
+}) {
   const state = useMarketReadStatus(path);
   const scopeError = useSyncExternalStore(subscribeScope, getMarketCacheScopeError, () => null);
   const connection = useSyncExternalStore(subscribeConnection, connectionSnapshot, () => "online");
@@ -28,11 +30,13 @@ export function MarketOfflineStatus({ path, detail = false }: { path: string; de
     {state.error ?? "هذه البيانات غير محفوظة على الجهاز؛ يلزم اتصال لتحميلها."}
   </p>;
   const checked = state.checkedAt ?? state.savedAt;
+  const showChecked = checked !== null && (!hideOnlineChecked || offline || state.source === "saved" || state.partial || !!state.error);
+  if (!showChecked && !offline && state.source !== "saved" && !state.refreshing && !state.partial && !state.error) return null;
   return <p className={`market-offline-status${offline ? " is-offline" : ""}`}
     data-market-cache-source={state.source} data-market-cache-partial={state.partial || undefined}>
     {(offline || state.source === "saved") && <span>المحفوظ على هذا الجهاز</span>}
     {offline && <span>دون إنترنت · للعرض فقط</span>}
-    {checked !== null && <span>آخر تحقق: <time dateTime={new Date(checked).toISOString()}>
+    {showChecked && <span>آخر تحقق: <time dateTime={new Date(checked).toISOString()}>
       {formatTime(checked)}
     </time></span>}
     {!offline && state.refreshing && <span>جارٍ التحقق من التحديثات…</span>}
