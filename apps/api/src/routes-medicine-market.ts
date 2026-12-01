@@ -18,6 +18,8 @@ import {
   marketCardSortForKind,
   marketCardSortKeys,
   marketRelatedCardRules,
+  marketRelatedViews,
+  isMarketRelatedView,
   type MarketCardSort,
   marketTypes,
   isMarketAdministrativeKind,
@@ -1526,19 +1528,47 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const source = await getCard(pool, id(req.params.cardId), user);
       const cursor = req.query.cursor === undefined
         ? null : id(typeof req.query.cursor === "string" ? req.query.cursor : undefined);
+      const view = req.query.view;
+      if (view !== undefined && (!isMarketRelatedView(view) || marketRelatedViews[view].sourceKind !== source.kind)) {
+        throw new HttpError(400, "invalid_related_view", "عرض الروابط غير متاح لهذا الكرت");
+      }
+      const alternate = isMarketRelatedView(view) ? marketRelatedViews[view] : undefined;
       const rule = marketRelatedCardRules[source.kind as MarketKind];
       const relationId = source.kind === "medicine" ? source.data.compositionId : source.id;
-      if (!rule ||
+      if ((!rule && !alternate) ||
+          ((alternate || rule?.field === "ingredients") && (source.archived || source.status !== "published")) ||
           (typeof relationId !== "number" && typeof relationId !== "string") ||
           !/^[1-9][0-9]{0,9}$/.test(String(relationId)) || Number(relationId) > 2147483647) {
         sendMarketRead(req, res, { items: [], nextCursor: null } satisfies MarketRelatedMedicinesPage);
         return;
       }
-      // The isolated market uses the existing partial relation indexes.
-      const relation = `c.data->>'${rule.field}'`;
-      const relationFilter = stagingIsolated
-        ? `market_ref(${relation})=$2::integer` : `${relation}=$2::text`;
-      const { pageSize } = rule;
+      const { kind, pageSize } = alternate ?? rule!;
+      const activeCompositions = "FROM medicine_market_cards comp WHERE comp.kind='composition' AND comp.status='published' AND NOT comp.archived";
+      const ingredients = (alias: "c" | "comp") => `jsonb_array_elements(
+        CASE WHEN jsonb_typeof(${alias}.data->'ingredients')='array' THEN ${alias}.data->'ingredients' ELSE '[]'::jsonb END)`;
+      const includesIngredient = (alias: "c" | "comp") => stagingIsolated
+        ? `market_ingredient_ids(${alias}.data) @> ARRAY[$2::integer]`
+        : `EXISTS (SELECT 1 FROM ${ingredients(alias)} ingredient WHERE ingredient->>'scientificId'=$2::text)`;
+      const classification = "comp.data->>'drugClassificationId'";
+      const compositionInClass = stagingIsolated
+        ? `market_ref(${classification})=$2::integer` : `${classification}=$2::text`;
+      const relation = `c.data->>'${rule?.field}'`;
+      let relationFilter: string;
+      if (view === "scientific-names") {
+        relationFilter = stagingIsolated
+          ? `c.id IN (SELECT unnest(market_ingredient_ids(comp.data)) ${activeCompositions} AND ${compositionInClass})`
+          : `c.id::text IN (SELECT ingredient->>'scientificId' FROM medicine_market_cards comp
+              CROSS JOIN LATERAL ${ingredients("comp")} ingredient
+              WHERE comp.kind='composition' AND comp.status='published' AND NOT comp.archived AND ${compositionInClass})`;
+      } else if (view === "classifications") {
+        relationFilter = stagingIsolated
+          ? `c.id IN (SELECT market_ref(${classification}) ${activeCompositions} AND ${includesIngredient("comp")})`
+          : `c.id::text IN (SELECT ${classification} ${activeCompositions} AND ${includesIngredient("comp")})`;
+      } else if (rule?.field === "ingredients") {
+        relationFilter = includesIngredient("c");
+      } else {
+        relationFilter = stagingIsolated ? `market_ref(${relation})=$2::integer` : `${relation}=$2::text`;
+      }
       const groupByManufacturer = source.kind === "agent";
       const orderByDisplay = source.kind === "manufacturer";
       // The cursor is still the last medicine's ID. Use its full sort key for the next page.
@@ -1562,7 +1592,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
            ${relatedManufacturerJoin("c", "m", stagingIsolated)}`
         : cardSelect;
       const { rows } = await pool.query(
-        `${select} WHERE c.kind='${rule.kind}' AND c.status='published' AND NOT c.archived
+        `${select} WHERE c.kind='${kind}' AND c.status='published' AND NOT c.archived
           AND ${relationFilter} AND c.id<>$3 AND ($4::integer IS NULL OR ${seek})
           ORDER BY ${order} LIMIT $5`,
         [user?.id ?? null, relationId, source.id, cursor, pageSize + 1],

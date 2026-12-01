@@ -2511,15 +2511,16 @@ export function MedicineMarketPage({
               {list.data && pagination(list.data.total, catalogPageSize)}
             </>
           )}
-          {selected && card && (
-            <MarketRelatedMedicines key={card.id} card={card}
-              types={types} references={references}
-              onOpen={id => {
-                openCard(id);
-                detailTop.current?.focus({ preventScroll: true });
-                detailTop.current?.scrollIntoView({ block: "start" });
-              }} />
-          )}
+          {selected && card && (card.kind === "drug-classification" ? [undefined, "scientific-names"] as const
+            : card.kind === "scientific-name" ? [undefined, "classifications"] as const : [undefined]).map(view => (
+              <MarketRelatedMedicines key={`${card.id}:${view ?? "default"}`} card={card} view={view}
+                types={types} references={references}
+                onOpen={id => {
+                  openCard(id);
+                  detailTop.current?.focus({ preventScroll: true });
+                  detailTop.current?.scrollIntoView({ block: "start" });
+                }} />
+            ))}
         </>
       )}
       {(tab === "review" || tab === "contributions") && (

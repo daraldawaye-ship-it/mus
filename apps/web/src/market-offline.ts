@@ -1,5 +1,5 @@
 import type { User } from "../../../packages/contracts/src/index";
-import { marketKinds, marketCardSortForKind, marketRelatedCardRules, type MarketCard, type MarketCardSort } from "../../../packages/contracts/src/medicine-market";
+import { marketKinds, marketCardSortForKind, marketRelatedCardRules, marketRelatedViews, isMarketRelatedView, type MarketCard, type MarketCardSort } from "../../../packages/contracts/src/medicine-market";
 
 /** Market snapshots are never shared with company/accounting downloads. */
 const DB_NAME = "alraesy-market-offline-v1";
@@ -139,7 +139,9 @@ export function isMarketCachePath(path: string): boolean {
   if (pathname === `${ROOT}/meta` || /^\/medicine-market\/cards\/[1-9]\d*(?:\/agent-catalog)?$/.test(pathname))
     return keys.length === 0;
   if (/^\/medicine-market\/cards\/[1-9]\d*\/related-medicines$/.test(pathname))
-    return keys.every(key => key === "cursor") && (!params.has("cursor") || positive(params.get("cursor")));
+    return keys.every(key => key === "cursor" || key === "view") &&
+      (!params.has("cursor") || positive(params.get("cursor"))) &&
+      (!params.has("view") || isMarketRelatedView(params.get("view")));
   if (pathname !== `${ROOT}/cards`) return false;
   return keys.every(key => ["kind", "q", "page", "pageSize", "archived", "sort"].includes(key)) &&
     (!params.has("kind") || params.get("kind") === "" || (marketKinds as readonly string[]).includes(params.get("kind")!)) &&
@@ -487,12 +489,35 @@ export async function readMarketCache<T>(context: MarketCacheContext, path: stri
     if (!source) return undefined;
     const rule = marketRelatedCardRules[source.kind];
     const relation = source.kind === "medicine" ? source.data.compositionId : source.id;
-    const cursor = new URLSearchParams(path.split("?", 2)[1] ?? "").get("cursor");
-    const matches = rule && relation != null
-      ? cards.filter(item => item.kind === rule.kind && item.status === "published" && !item.archived &&
-        item.id !== source.id && (!cursor || item.id < Number(cursor)) && String(item.data[rule.field]) === String(relation))
+    const params = new URLSearchParams(path.split("?", 2)[1] ?? "");
+    const cursor = params.get("cursor");
+    const view = params.get("view");
+    const alternate = isMarketRelatedView(view) ? marketRelatedViews[view] : undefined;
+    if (alternate && alternate.sourceKind !== source.kind) return undefined;
+    const active = cards.filter(item => item.status === "published" && !item.archived);
+    const ingredientIds = (item: MarketCard) => Array.isArray(item.data.ingredients)
+      ? item.data.ingredients.flatMap(row => row && positive(String(row.scientificId)) ? [Number(row.scientificId)] : []) : [];
+    const targets = new Set<number>();
+    if (alternate) {
+      for (const composition of active) {
+        if (composition.kind !== "composition") continue;
+        const classification = String(composition.data.drugClassificationId);
+        if (!positive(classification)) continue;
+        if (view === "scientific-names" && Number(classification) === source.id) {
+          for (const id of ingredientIds(composition)) targets.add(id);
+        } else if (view === "classifications" && ingredientIds(composition).includes(source.id)) {
+          targets.add(Number(classification));
+        }
+      }
+    }
+    const matchRule = alternate ?? rule;
+    const activeSource = !alternate && rule?.field !== "ingredients" || source.status === "published" && !source.archived;
+    const matches = matchRule && relation != null && activeSource
+      ? active.filter(item => item.kind === matchRule.kind && item.id !== source.id && (!cursor || item.id < Number(cursor)) &&
+        (alternate ? targets.has(item.id) : rule!.field === "ingredients" ? ingredientIds(item).includes(source.id) :
+          String(item.data[rule!.field]) === String(relation)))
         .sort((a, b) => b.id - a.id) : [];
-    const items = matches.slice(0, rule?.pageSize ?? 0).map(item => ({ ...item,
+    const items = matches.slice(0, matchRule?.pageSize ?? 0).map(item => ({ ...item,
       englishName: typeof item.data.englishName === "string" ? item.data.englishName : null }));
     value = { items, nextCursor: matches.length > items.length ? items.at(-1)!.id : null };
   } else if (pathname === `${ROOT}/cards`) {

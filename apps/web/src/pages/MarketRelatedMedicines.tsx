@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { ChevronLeft } from "lucide-react";
-import { marketRelatedCardRules, type MarketCard, type MarketKind, type MarketMeta, type MarketReferenceEntry, type MarketRelatedMedicinesPage } from "../../../../packages/contracts/src/medicine-market";
+import { marketRelatedCardRules, marketRelatedViews, type MarketCard, type MarketKind, type MarketMeta, type MarketReferenceEntry, type MarketRelatedMedicinesPage, type MarketRelatedView } from "../../../../packages/contracts/src/medicine-market";
 import { useSession } from "../api";
 import { useMarketInfiniteQuery } from "../market-query";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
@@ -14,26 +14,36 @@ const titles: Partial<Record<MarketKind, string>> = {
   composition: "أصناف التركيب",
   medicine: "بدائل نفس التركيب",
   "drug-classification": "التراكيب المرتبطة",
+  "scientific-name": "التراكيب المرتبطة",
 };
+const viewTitles: Record<MarketRelatedView, string> = {
+  "scientific-names": "الأسماء العلمية المرتبطة",
+  classifications: "التصانيف الدوائية المرتبطة",
+};
+const relatedLabels = { medicine: "الأصناف", composition: "التراكيب", "scientific-name": "الأسماء العلمية", "drug-classification": "التصانيف الدوائية" };
 
-export function MarketRelatedMedicines({ card, types, references, onOpen }: {
+export function MarketRelatedMedicines({ card, types, references, onOpen, view }: {
   card: MarketCard;
   types: MarketMeta["types"];
   references: MarketReferenceEntry[];
   onOpen: (id: number) => void;
+  view?: MarketRelatedView;
 }) {
   const { user } = useSession();
   const titleId = useId();
   const loadMore = useRef<HTMLDivElement>(null);
-  const title = titles[card.kind];
-  const relatedKind = marketRelatedCardRules[card.kind]?.kind;
-  const itemLabel = relatedKind === "composition" ? "تراكيب" : "أصناف";
+  const title = view ? viewTitles[view] : titles[card.kind];
+  const relatedKind = view ? marketRelatedViews[view].kind : marketRelatedCardRules[card.kind]?.kind;
+  const itemLabel = relatedLabels[relatedKind ?? "medicine"];
   const itemType = types.find(type => type.key === relatedKind);
-  const path = useCallback((cursor: number | null) =>
-    `/medicine-market/cards/${card.id}/related-medicines${cursor === null ? "" : `?cursor=${cursor}`}`,
-  [card.id]);
+  const path = useCallback((cursor: number | null) => {
+    const query = new URLSearchParams();
+    if (view) query.set("view", view);
+    if (cursor !== null) query.set("cursor", String(cursor));
+    return `/medicine-market/cards/${card.id}/related-medicines${query.size ? `?${query}` : ""}`;
+  }, [card.id, view]);
   const list = useMarketInfiniteQuery<MarketRelatedMedicinesPage, number | null>({
-    queryKey: ["medicine-market", user?.id, "related-medicines", card.id, card.revision],
+    queryKey: ["medicine-market", user?.id, "related-medicines", card.id, card.revision, view],
     path,
     initialPageParam: null as number | null,
     getNextPageParam: last => last.nextCursor,
@@ -57,7 +67,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
   if (!title) return null;
   const emptyMessage = card.kind === "medicine" && !list.marketStatus?.partial
     ? card.data.compositionId ? "لا توجد أصناف أخرى مرتبطة بنفس التركيب." : "لم يُربط هذا الصنف بتركيب بعد."
-    : `لا توجد ${itemLabel} مرتبطة${list.marketStatus?.partial ? " محفوظة على هذا الجهاز" : ""}.`;
+    : list.marketStatus?.partial ? `لا تتوفر ${itemLabel} المرتبطة على هذا الجهاز.` : `لا توجد روابط ضمن ${itemLabel}.`;
   const pages = list.data?.pages ?? [];
   // Local pages reconstructed from standalone cards do not know the group order.
   const grouped = card.kind === "agent" && pages[0]?.manufacturers !== undefined;
@@ -94,7 +104,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
           <h2 id={titleId}>{title}</h2>
         </header>
         <MarketOfflineStatus path={list.marketPath}/>
-        {list.isPending && <Notice>جارٍ تحميل {relatedKind === "composition" ? "التراكيب" : "الأصناف"}…</Notice>}
+        {list.isPending && <Notice>جارٍ تحميل {itemLabel}…</Notice>}
         {!!list.error && <Notice tone="error">{errorMessage(list.error)}</Notice>}
         {list.isLoadingError && (
           <Button size="compact" variant="secondary" disabled={isFetching}

@@ -30,14 +30,20 @@ test("related market cards page by exact relation and omit hidden cards and the 
   const hiddenAgent = await add("agent", "Hidden agent", {}, "pending");
   const classification = await add("drug-classification", "Classification");
   const emptyClassification = await add("drug-classification", "Empty classification");
+  const firstIngredient = await add("scientific-name", "First ingredient");
+  const otherIngredient = await add("scientific-name", "Other ingredient");
+  const hiddenIngredient = await add("scientific-name", "Archived ingredient", {}, "published", true);
   const classified = [];
   for (let i = 0; i < 23; i++) {
     classified.unshift(await add("composition", `Classified composition ${i}`, {
       drugClassificationId: i % 2 ? String(classification) : classification,
+      ingredients: [{ scientificId: String(firstIngredient) }, { scientificId: hiddenIngredient }],
     }));
   }
-  await add("composition", "Archived classification member", { drugClassificationId: classification }, "published", true);
-  await add("composition", "Pending classification member", { drugClassificationId: classification }, "pending");
+  await add("composition", "Archived classification member", { drugClassificationId: classification,
+    ingredients: [{ scientificId: otherIngredient }] }, "published", true);
+  await add("composition", "Pending classification member", { drugClassificationId: classification,
+    ingredients: [{ scientificId: otherIngredient }] }, "pending");
   await add("medicine", "Wrong kind for classification", { drugClassificationId: classification });
   const links = { agentId: agent, manufacturerId: manufacturer, compositionId: composition };
   const medicine = await add("medicine", "Current", { compositionId: String(composition) });
@@ -181,6 +187,16 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(classifiedLast.items.map(item => item.id), classified.slice(20));
   assert.equal(classifiedLast.nextCursor, null);
   assert.deepEqual(await get(emptyClassification), { items: [], nextCursor: null });
+  const readView = async (id: number, view: string) => {
+    const response = await request(id, `?view=${view}`);
+    assert.equal(response.status, 200);
+    return (await response.json() as MarketRelatedMedicinesPage).items.map(item => item.id);
+  };
+  assert.deepEqual(await readView(classification, "scientific-names"), [firstIngredient]);
+  assert.deepEqual(await readView(firstIngredient, "classifications"), [classification]);
+  assert.deepEqual(await readView(otherIngredient, "classifications"), []);
+  assert.deepEqual((await get(firstIngredient)).items.map(item => item.id), classified.slice(0, 10));
+  assert.equal((await request(firstIngredient, "?view=scientific-names")).status, 400);
   for (const id of [unlinked, malformed, anotherForm]) {
     assert.deepEqual(await get(id), { items: [], nextCursor: null });
   }

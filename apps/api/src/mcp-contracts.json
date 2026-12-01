@@ -8384,9 +8384,10 @@
     "source": "routes-medicine-market.ts"
   },
   "GET /medicine-market/cards/:cardId/related-medicines": {
-    "description": "Related published cards. A drug classification returns active compositions, 10 per cursor page. Medicine, agent, manufacturer and composition cards return medicines, 20 per cursor page. Agent medicines are ordered by manufacturer, with unassigned medicines last. Agent pages include the visible manufacturers for their items.",
+    "description": "Related published cards. A drug classification or scientific name returns active compositions by default, 10 per cursor page. For a classification, view=scientific-names returns its distinct active composition ingredients. For a scientific name, view=classifications returns the distinct active classifications of compositions containing it. Medicine, agent, manufacturer and composition cards return medicines, 20 per cursor page. Agent pages group medicines by manufacturer, with unassigned medicines last.",
     "queryFields": [
-      "cursor"
+      "cursor",
+      "view"
     ],
     "pathParams": [
       "cardId"

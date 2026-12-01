@@ -316,7 +316,7 @@ export type MarketRelatedMedicinesPage = {
 };
 
 export const marketRelatedCardRules: Partial<Record<MarketKind, {
-  field: "agentId" | "manufacturerId" | "compositionId" | "drugClassificationId";
+  field: "agentId" | "manufacturerId" | "compositionId" | "drugClassificationId" | "ingredients";
   kind: "medicine" | "composition";
   pageSize: number;
 }>> = {
@@ -325,4 +325,15 @@ export const marketRelatedCardRules: Partial<Record<MarketKind, {
   composition: { field: "compositionId", kind: "medicine", pageSize: 20 },
   medicine: { field: "compositionId", kind: "medicine", pageSize: 20 },
   "drug-classification": { field: "drugClassificationId", kind: "composition", pageSize: 10 },
+  "scientific-name": { field: "ingredients", kind: "composition", pageSize: 10 },
 };
+
+export const marketRelatedViews = {
+  "scientific-names": { sourceKind: "drug-classification", kind: "scientific-name", pageSize: 10 },
+  classifications: { sourceKind: "scientific-name", kind: "drug-classification", pageSize: 10 },
+} as const;
+export type MarketRelatedView = keyof typeof marketRelatedViews;
+
+export function isMarketRelatedView(value: unknown): value is MarketRelatedView {
+  return typeof value === "string" && Object.hasOwn(marketRelatedViews, value);
+}
