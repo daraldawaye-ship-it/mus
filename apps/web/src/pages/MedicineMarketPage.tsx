@@ -1728,67 +1728,70 @@ export function MedicineMarketPage({
       {sectionedCatalog && <MarketOfflineStatus path={meta.marketPath} hideOnlineChecked/>}
       {tab === "catalog" && (
         <>
-          <div className="medicine-market-toolbar">
-            <Select
-              label="نوع الكرت"
-              value={kind}
-              onChange={(e) =>
-                browseKind(e.target.value)
-              }
-            >
-              <option value="">أقسام السوق</option>
-              {visibleTypes.map((t) => (
-                <option value={t.key} key={t.key}>
-                  {t.label}
-                </option>
-              ))}
-            </Select>
-            <Select label="ترتيب النتائج" value={sort}
-              onChange={e => write({ sort: marketCardSortForKind(e.target.value, kind), page: null, card: null })}>
-              <option value="updated">{kind === "drug-classification" ? "الترتيب الافتراضي" : "الأحدث تحديثًا أو إضافة"}</option>
-              <option value="created">الأحدث إضافة</option>
-              {sectionSorts.length > 0 && <optgroup label="إحصائيات القسم">
-                {sectionSorts.map(key => <option key={key} value={key}>الأكثر حسب عدد {marketRelationLabels[key]}</option>)}
-              </optgroup>}
-              <optgroup label="إحصائيات التفاعل">
-                <option value="opens">الأكثر فتحًا</option>
-                <option value="comments">الأكثر تعليقات معتمدة</option>
-                <option value="likes">الأكثر إعجابًا</option>
-                <option value="ratingAverage">الأعلى تقييمًا</option>
-                <option value="ratingCount">الأكثر حسب عدد التقييمات</option>
-              </optgroup>
-            </Select>
-            {permissions?.canModerate && (
-              <label className="medicine-market-check">
-                <input
-                  type="checkbox"
-                  checked={archived}
-                  onChange={(e) =>
-                    write({
-                      archived: e.target.checked ? "true" : null,
-                      page: null,
-                    })
-                  }
-                />{" "}
-                المؤرشف فقط
-              </label>
-            )}
-          </div>
-          <div
-            className="medicine-market-category-bar"
-            aria-label="تصفية الكروت"
-          >
-            {[{ key: "", label: "أقسام السوق" }, ...visibleTypes].map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={kind === t.key ? "is-active" : ""}
-                onClick={() => browseKind(t.key)}
+          <details className="medicine-market-catalog-options">
+            <summary>إظهار الخيارات</summary>
+            <div className="medicine-market-toolbar">
+              <Select
+                label="نوع الكرت"
+                value={kind}
+                onChange={(e) =>
+                  browseKind(e.target.value)
+                }
               >
-                {t.key && <KindIcon kind={t.key} size={15} />} {t.label}
-              </button>
-            ))}
-          </div>
+                <option value="">أقسام السوق</option>
+                {visibleTypes.map((t) => (
+                  <option value={t.key} key={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+              <Select label="ترتيب النتائج" value={sort}
+                onChange={e => write({ sort: marketCardSortForKind(e.target.value, kind), page: null, card: null })}>
+                <option value="updated">{kind === "drug-classification" ? "الترتيب الافتراضي" : "الأحدث تحديثًا أو إضافة"}</option>
+                <option value="created">الأحدث إضافة</option>
+                {sectionSorts.length > 0 && <optgroup label="إحصائيات القسم">
+                  {sectionSorts.map(key => <option key={key} value={key}>الأكثر حسب عدد {marketRelationLabels[key]}</option>)}
+                </optgroup>}
+                <optgroup label="إحصائيات التفاعل">
+                  <option value="opens">الأكثر فتحًا</option>
+                  <option value="comments">الأكثر تعليقات معتمدة</option>
+                  <option value="likes">الأكثر إعجابًا</option>
+                  <option value="ratingAverage">الأعلى تقييمًا</option>
+                  <option value="ratingCount">الأكثر حسب عدد التقييمات</option>
+                </optgroup>
+              </Select>
+              {permissions?.canModerate && (
+                <label className="medicine-market-check">
+                  <input
+                    type="checkbox"
+                    checked={archived}
+                    onChange={(e) =>
+                      write({
+                        archived: e.target.checked ? "true" : null,
+                        page: null,
+                      })
+                    }
+                  />{" "}
+                  المؤرشف فقط
+                </label>
+              )}
+            </div>
+            <div
+              className="medicine-market-category-bar"
+              aria-label="تصفية الكروت"
+            >
+              {[{ key: "", label: "أقسام السوق" }, ...visibleTypes].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={kind === t.key ? "is-active" : ""}
+                  onClick={() => browseKind(t.key)}
+                >
+                  {t.key && <KindIcon kind={t.key} size={15} />} {t.label}
+                </button>
+              ))}
+            </div>
+          </details>
           {selected ? (
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>

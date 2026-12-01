@@ -58,8 +58,8 @@
 .medicine-market.medicine-market-directory .medicine-market-toolbar { gap: 7px; margin-block: 8px; }
 .medicine-market.medicine-market-directory .medicine-market-category-bar { gap: 5px; margin-block: 8px; }
 .medicine-market.medicine-market-directory .medicine-market-category-bar button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
-.medicine-market details.medicine-market-admin-references { margin-block: 8px; padding: 7px 10px; }
-.medicine-market details.medicine-market-admin-references > summary { cursor: pointer; font-size: 12px; font-weight: 700; }
+.medicine-market details:is(.medicine-market-admin-references,.medicine-market-catalog-options) { margin-block: 8px; padding: 7px 10px; }
+.medicine-market details:is(.medicine-market-admin-references,.medicine-market-catalog-options) > summary { cursor: pointer; font-size: 12px; font-weight: 700; }
 @media (max-width: 860px) {
   .medicine-market .market-compact-list { grid-template-columns: minmax(0, 1fr); }
   .medicine-market .market-catalog-sections { gap: 13px; }
@@ -161,3 +161,7 @@
 @media (max-width: 600px) {
   .inline-disclosure[data-open] { position: static; }
 }
+
+.medicine-market details.medicine-market-catalog-options { padding-inline: 0; }
+.medicine-market-catalog-options > summary { width: fit-content; color: var(--text); }
+.medicine-market-catalog-options[open] > summary { margin-block-end: 8px; }
