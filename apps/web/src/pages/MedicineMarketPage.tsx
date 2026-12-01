@@ -139,10 +139,12 @@ function RelationName({
   id,
   onOpen,
   bilingual=false,
+  arabicOnly=false,
 }: {
   id: number;
   onOpen?: (id: number) => void;
   bilingual?: boolean;
+  arabicOnly?: boolean;
 }) {
   const { user } = useSession();
   const result = useMarketQuery<Detail>({
@@ -152,7 +154,7 @@ function RelationName({
     staleTime: 60000,
   });
   const label = result.data?.card.name ?? `كرت #${id}`;
-  const english = (result.data?.card.kind==="drug-classification" || (bilingual && result.data?.card.kind==="medicine")) &&
+  const english = !arabicOnly && (result.data?.card.kind==="drug-classification" || (bilingual && result.data?.card.kind==="medicine")) &&
     typeof result.data.card.data.englishName==="string" &&
     result.data.card.data.englishName.trim() &&
     result.data.card.data.englishName.trim().toLowerCase()!==label.trim().toLowerCase()
@@ -214,7 +216,7 @@ function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)
       <dl className="medicine-market-medicine-relations">
         {facts.map(([label,id])=><div key={label}>
           <dt>{label}</dt>
-          <dd>{id ? <RelationName id={id} onOpen={onOpen}/> : <span className="medicine-market-unset">غير مضاف</span>}</dd>
+          <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={label==="التصنيف"}/> : <span className="medicine-market-unset">غير مضاف</span>}</dd>
         </div>)}
       </dl>
       {hasPhoto&&<MedicineHeroPhoto key={`${card.id}:${card.revision}`} card={card}/>}
