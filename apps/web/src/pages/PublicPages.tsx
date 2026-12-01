@@ -25,6 +25,7 @@ import {
   type SessionResponse,
   type User,
 } from "../../../../packages/contracts/src/index";
+import { accountMobileHint, cleanAccountPhone } from "../../../../packages/contracts/src/account-phone";
 import { api, usePagedQuery, useScopeGuard, useSession } from "../api";
 import { defaultUserCategory, type UserCategory } from "../../../../packages/contracts/src/user-category";
 import { UserCategoryOptions } from "../UserCategoryOptions";
@@ -250,11 +251,9 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   async function enterVisitor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const phone = visitorPhone.trim().replace(/[\s()\-]/g, "")
-      .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
-      .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+    const phone = cleanAccountPhone(visitorPhone);
     if (!/^\+?[0-9]{3,20}$/.test(phone)) {
-      setError("أدخل رقم هاتف صالحًا");
+      setError(accountMobileHint);
       return;
     }
     setBusy(true);
@@ -275,7 +274,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
       if (response.status !== "authenticated" || !response.user || !response.csrf)
         throw new Error("لم تكتمل جلسة الدخول. أعد المحاولة.");
       await acceptRegistration({ user: response.user, csrf: response.csrf, visitorOnly: true });
-      rememberLoginIdentifier(phone);
+      rememberLoginIdentifier(response.user.phone || phone);
       if (safeReturn) {
         window.location.assign(safeReturn);
         return;

@@ -28,7 +28,8 @@ import { HttpError } from "./errors.ts";
 import { randomUUID } from "node:crypto";
 import { emitNotification } from "./services/notifications.ts";
 import { currentActor } from "./policies/access.ts";
-import { assertPhoneAvailable } from "./services/phone-identity.ts";
+import { accountPhoneAliases, pickPhoneLogin } from "../../../packages/contracts/src/account-phone.ts";
+import { assertPhoneAvailable, phoneForAccountWrite } from "./services/phone-identity.ts";
 import { recordDeviceLogin } from "./services/user-device-activity.ts";
 import { clearVisitorDeviceCookie, publicVisitorUser, visitorAccountStatus } from "./routes-visitor-entry.ts";
 
@@ -79,16 +80,17 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
     handler(async (req, res) => {
       limitAuth(`register:${req.ip}`, 100);
       const input = parse(registerSchema, req.body),
+        phone = phoneForAccountWrite(input.phone),
         hash = await passwordHash(input.password);
       const result = await transaction(pool, async (client) => {
-        await assertPhoneAvailable(client, input.phone);
+        await assertPhoneAvailable(client, phone);
         const inserted = await client.query(
           "INSERT INTO users(name,display_name,email,phone,phone_login_key,image,password_hash) VALUES($1,$2,$3,$4,NULLIF($4,''),$5,$6) RETURNING *",
           [
             input.name,
             input.displayName,
             input.email,
-            input.phone,
+            phone,
             input.image,
             hash,
           ],
@@ -115,11 +117,11 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
       const input = parse(loginSchema, req.body);
       const found = await pool.query(
         input.phone
-          ? "SELECT * FROM users WHERE phone_login_key=$1"
+          ? "SELECT * FROM users WHERE phone_login_key=ANY($1::text[]) LIMIT 3"
           : "SELECT * FROM users WHERE email=$1",
-        [input.phone ?? input.email],
+        [input.phone ? accountPhoneAliases(input.phone) : input.email],
       );
-      const row = found.rows[0];
+      const row = input.phone ? pickPhoneLogin(found.rows, input.phone) : found.rows[0];
       // Unknown accounts perform the same asynchronous derivation to reduce enumeration timing.
       const matches = await passwordMatches(
         input.password,
@@ -234,18 +236,19 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
         }
         if (!input.phone && !input.email)
           throw new HttpError(400, "missing_login_identity", "أدخل رقم هاتف أو بريدًا إلكترونيًا");
-        if (input.phone !== before.phone)
-          await assertPhoneAvailable(client, input.phone, before.id);
+        const phone = input.phone === before.phone ? before.phone : phoneForAccountWrite(input.phone);
+        if (phone !== before.phone)
+          await assertPhoneAvailable(client, phone, before.id);
         const updated = await client.query(
           "UPDATE users SET name=$1,display_name=$2,email=$3,phone=$4,image=$5,phone_login_key=CASE WHEN phone<>$4 THEN $7 ELSE phone_login_key END,phone_verified_at=CASE WHEN phone<>$4 THEN NULL ELSE phone_verified_at END,category=COALESCE($8,category) WHERE id=$6 RETURNING *",
           [
             input.name,
             input.displayName,
             input.email,
-            input.phone,
+            phone,
             input.image,
             before.id,
-            input.phone || null,
+            phone || null,
             input.category ?? null,
           ],
         );

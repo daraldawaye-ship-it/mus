@@ -28,7 +28,7 @@ import { auditDTO, userDTO } from "./repositories/models.ts";
 import { deny, missing, HttpError } from "./errors.ts";
 import { passwordHash, tokenHash } from "./services/auth.ts";
 import { emitNotification } from "./services/notifications.ts";
-import { assertPhoneAvailable } from "./services/phone-identity.ts";
+import { assertPhoneAvailable, phoneForAccountWrite } from "./services/phone-identity.ts";
 import { readDockUserCard } from "./services/dock-user-card.ts";
 import { recordUserPresence } from "./services/user-presence.ts";
 import { recordDeviceActivity, recordReportedPushPermission, requestDevice } from "./services/user-device-activity.ts";
@@ -94,11 +94,12 @@ export function publicRoutes(pool: Pool): Router {
       const owner = await currentActor(client, actor(req));
       ownerOnly(owner);
       await assertRequestPagesEnabled(client, req, true);
-      await assertPhoneAvailable(client, input.phone);
+      const phone=phoneForAccountWrite(input.phone);
+      await assertPhoneAvailable(client, phone);
       const secretHash = await passwordHash(input.password);
       const result = await client.query(
         "INSERT INTO users(name,display_name,phone,email,phone_login_key,password_hash) VALUES($1,$2,$3,$4,$3,$5) RETURNING *",
-        [input.name, input.displayName || input.name, input.phone, input.email, secretHash],
+        [input.name, input.displayName || input.name, phone, input.email, secretHash],
       );
       const newUser = userDTO(result.rows[0]);
       await audit(client, owner, "user.register", "user", newUser.id, null, newUser);
@@ -396,6 +397,7 @@ export function publicRoutes(pool: Pool): Router {
           if (managers.rowCount) deny("أرشفة مدير عام فعال تتطلب مالك المنصة");
         }
         const afterValues = { ...before, ...input };
+        if (input.phone !== undefined && input.phone !== before.phone) afterValues.phone = phoneForAccountWrite(input.phone);
         if (afterValues.phone !== before.phone)
           await assertPhoneAvailable(client, afterValues.phone, before.id);
         const updated = await client.query(

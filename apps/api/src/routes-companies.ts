@@ -20,7 +20,7 @@ import { actor, handler, id, parse } from "./http.ts";
 import { audit } from "./services/audit.ts";
 import { awardCompanyDailyLogin } from "./services/wallet-login.ts";
 import { passwordHash } from "./services/auth.ts";
-import { assertPhoneAvailable } from "./services/phone-identity.ts";
+import { assertPhoneAvailable, phoneForAccountWrite } from "./services/phone-identity.ts";
 import { provisionEmployeeAccounts, employeeAccountsSnapshot, completeEmployeeAccounts } from "./services/employee-accounts.ts";
 import { listQuery, searchPattern } from "./services/lists.ts";
 import {
@@ -558,12 +558,13 @@ export function companyRoutes(pool: Pool): Router {
         let targetUserId = input.userId ?? 0;
         if (input.newUser) {
           ownerOnly(user);
-          await assertPhoneAvailable(client, input.newUser.phone);
+          const phone=phoneForAccountWrite(input.newUser.phone);
+          await assertPhoneAvailable(client, phone);
           const secretHash = await passwordHash(input.newUser.password);
           const createdUser = await client.query(
             "INSERT INTO users(name,display_name,phone,email,phone_login_key,password_hash) VALUES($1,$2,$3,$4,$3,$5) RETURNING *",
             [input.newUser.name, input.newUser.displayName || input.newUser.name,
-              input.newUser.phone, input.newUser.email, secretHash],
+              phone, input.newUser.email, secretHash],
           );
           targetUserId = createdUser.rows[0].id;
           await audit(client, user, "user.register", "user", targetUserId, null,

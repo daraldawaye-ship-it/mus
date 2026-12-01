@@ -10,6 +10,8 @@ import { audit } from "./services/audit.ts";
 import { authLimiter, createSession, passwordHash, tokenHash } from "./services/auth.ts";
 import { recordDeviceLogin } from "./services/user-device-activity.ts";
 import { userDTO } from "./repositories/models.ts";
+import { accountPhoneAliases, canonicalAccountMobile, cleanAccountPhone } from "../../../packages/contracts/src/account-phone.ts";
+import { phoneForAccountWrite } from "./services/phone-identity.ts";
 import type { User } from "../../../packages/contracts/src/index.ts";
 
 /** A phone is not verified ownership. Never advertise higher account roles
@@ -21,10 +23,7 @@ export function publicVisitorUser(user: User): User {
 const cookieName = "alraesy_visitor_device";
 const cookiePath = "/api/auth/visitor/enter";
 const days = 3650;
-const visitorPhone = z.string().trim()
-  .transform(v => v.replace(/[\s()\-]/g, "")
-    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
-    .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))))
+const visitorPhone = z.string().trim().max(40).transform(cleanAccountPhone)
   .refine(v => /^\+?[0-9]{3,20}$/.test(v), "أدخل رقم هاتف صالحًا");
 const entry = z.union([
   z.object({ phone: visitorPhone, name: z.string().trim().max(120).optional() }).strict(),
@@ -76,7 +75,7 @@ export function visitorEntryRoutes(pool:Pool,secure:boolean):Router {
       res.json({status:"not_authenticated"});
       return;
     }
-    if ("phone" in input) limitAuth("visitor-phone:"+input.phone,25);
+    if ("phone" in input) limitAuth("visitor-phone:"+(canonicalAccountMobile(input.phone)??input.phone),25);
     const result=await transaction(pool,async db=>{
       let row;
       if ("resume" in input) {
@@ -90,22 +89,26 @@ export function visitorEntryRoutes(pool:Pool,secure:boolean):Router {
         if (!found.rows.length) return {status:"not_authenticated" as const};
         row=found.rows[0];
       } else {
-        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",["visitor:"+input.phone]);
+        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",["visitor:"+(canonicalAccountMobile(input.phone)??input.phone)]);
         const lookup=await db.query(
-          "SELECT * FROM users WHERE phone=$1 OR phone_login_key=$1 ORDER BY id FOR UPDATE",
-          [input.phone],
+          "SELECT * FROM users WHERE phone=ANY($1::text[]) OR phone_login_key=ANY($1::text[]) ORDER BY id FOR UPDATE",
+          [accountPhoneAliases(input.phone)],
         );
         if(lookup.rows.length>1)return {status:"password_required" as const};
         row=lookup.rows[0];
+        if (row && input.phone !== row.phone &&
+            !(row.phone === canonicalAccountMobile(input.phone) && row.phone_login_key === row.phone))
+          return {status:"password_required" as const};
         if(!row) {
           // A name is optional for the public directory. No usable
           // hardcoded starter password is issued to the new visitor.
+          const phone=phoneForAccountWrite(input.phone);
           const visitorName=input.name?.trim() || "زائر";
           const secret=await passwordHash(randomBytes(24).toString("base64url"));
           const inserted=await db.query(
             "INSERT INTO users(name,display_name,email,phone,phone_login_key,image,password_hash) " +
             "VALUES($1,$1,'',$2,$2,'',$3) RETURNING *",
-            [visitorName,input.phone,secret],
+            [visitorName,phone,secret],
           );
           row=inserted.rows[0];
           await db.query(

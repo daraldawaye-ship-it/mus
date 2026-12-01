@@ -1,3 +1,4 @@
+import { cleanAccountPhone } from "./account-phone.ts";
 import { z } from "zod";
 import { employeePositionListSchema, type EmployeePosition } from "./employee-positions.ts";
 export * from "./employee-positions.ts";
@@ -638,11 +639,7 @@ export interface ApiError {
 const text = (max: number) => z.string().trim().max(max);
 const name = text(120).min(1, "الاسم مطلوب");
 const phone = text(40)
-  .transform((value) =>
-    value
-      .replace(/[\s()\-]/g, "")
-      .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))),
-  )
+  .transform(cleanAccountPhone)
   .refine(
     (value) => value === "" || /^\+?[0-9]{3,20}$/.test(value),
     "رقم الهاتف غير صالح",
