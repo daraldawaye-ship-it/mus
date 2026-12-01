@@ -31,7 +31,7 @@ test("market composition storage choices are adjacent, persisted independently, 
   });
   const root = "/medicine-market";
   function invoke<T>(method: "get" | "post", path: string, cardId?: number, body?: unknown, guest = false) {
-    const layer = router.stack.find(entry=>entry.route?.path===root+path&&entry.route.methods[method]);
+    const layer = router.stack.find(entry=>entry.route?.path===root+path&&entry.route.stack.some(handler=>handler.method===method));
     assert(layer?.route, method + " " + path);
     return new Promise<{ status: number; data: T }>((resolve, reject) => {
       const req = { method: method.toUpperCase(), params: { cardId: String(cardId) }, headers: {}, get() {},
