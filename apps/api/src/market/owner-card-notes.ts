@@ -7,6 +7,7 @@ import { handler, id, parse } from "../http.ts";
 import type { MarketViewer } from "./transport.ts";
 
 export const ownerMarketCardNotesPath = "/medicine-market/cards/:cardId/administrative-notes";
+export const ownerMarketCardBumpPath = "/medicine-market/cards/:cardId/bump";
 export const ownerMarketCardNotesSchema = z.object({
   notes: z.string().max(5000),
   expectedRevision: z.number().int().min(0).max(2147483646),
@@ -51,6 +52,16 @@ export function ownerMarketCardNotesRoutes(pool:Pool,viewer:Viewer,enabled:Enabl
     });
     // Never add note contents to shared audit events or contribution history.
     res.json(result);
+  }));
+  router.post(ownerMarketCardBumpPath,handler(async(req,res)=>{
+    res.set("Cache-Control","private, no-store").vary("Cookie");
+    const {card}=await authorize(req);
+    // Raising a card is not a content edit; leave data, notes and revision alone.
+    const next=(await pool.query<{updated_at:Date}>(
+      "UPDATE medicine_market_cards SET updated_at=clock_timestamp() WHERE id=$1 RETURNING updated_at",
+      [card])).rows[0];
+    if(!next)missing();
+    res.json({id:card,updatedAt:next.updated_at});
   }));
   return router;
 }

@@ -9,7 +9,7 @@ import { createMarketApp } from "../apps/api/src/market/app.ts";
 import { signMarketRequest, type MarketViewer } from "../apps/api/src/market/transport.ts";
 import { readPublicDiscovery } from "../apps/api/src/market/public-discovery.ts";
 import { guestMarketCardData, medicineMarketRoutes } from "../apps/api/src/routes-medicine-market.ts";
-import { ownerMarketCardNotesPath } from "../apps/api/src/market/owner-card-notes.ts";
+import { ownerMarketCardBumpPath, ownerMarketCardNotesPath } from "../apps/api/src/market/owner-card-notes.ts";
 import { isMarketCachePath } from "../apps/web/src/market-offline.ts";
 
 test("signed market note reads and writes are owner-scoped, uncached, revision safe, and absent from public cards",async t=>{
@@ -33,8 +33,8 @@ test("signed market note reads and writes are owner-scoped, uncached, revision s
   const a=server.address();if(!a||typeof a==="string")throw Error("missing test server");
   const origin=`http://127.0.0.1:${a.port}`;
   const path=(cardId:number)=>"/api"+ownerMarketCardNotesPath.replace(":cardId",String(cardId));
-  const call=(method:string,user:MarketViewer|null,cardId:number,body?:unknown)=>{
-    const url=path(cardId), payload=body===undefined?"":JSON.stringify(body);
+  const call=(method:string,user:MarketViewer|null,cardId:number,body?:unknown,bump=false)=>{
+    const url=bump ? "/api"+ownerMarketCardBumpPath.replace(":cardId",String(cardId)) : path(cardId), payload=body===undefined?"":JSON.stringify(body);
     return fetch(origin+url,{method,headers:{...signMarketRequest(secret,method,url,user,[],payload),
       ...(payload?{"content-type":"application/json"}:{})},...(payload?{body:payload}:{})});
   };
@@ -62,6 +62,21 @@ test("signed market note reads and writes are owner-scoped, uncached, revision s
   assert.doesNotMatch(JSON.stringify(pub),/تم متابعة|البيان الجديد/);
   const rows=await query("SELECT revision,data FROM medicine_market_cards WHERE id=1");
   assert.deepEqual(rows.rows[0],{revision:1,data:{}});
+  await query("UPDATE medicine_market_cards SET updated_at=CASE WHEN id=1 THEN '2020-01-01'::timestamptz ELSE '2021-01-01'::timestamptz END");
+  const snapshot=(await query("SELECT id,to_jsonb(c)-'updated_at' AS unchanged FROM medicine_market_cards c ORDER BY id")).rows;
+  for (const u of [admin,employee,null,{...owner,suspended:true},{...owner,archived:true}]) {
+    assert.equal((await call("POST",u,1,undefined,true)).status,u?.archived?401:403);
+  }
+  assert.equal((await call("POST",owner,999,undefined,true)).status,404);
+  const raised=await call("POST",owner,1,undefined,true);
+  assert.equal(raised.status,200);
+  assert.match(raised.headers.get("cache-control")??"",/private, no-store/);
+  const stamp=await raised.json();
+  assert.equal(stamp.id,1);
+  assert.ok(Date.parse(stamp.updatedAt)>Date.parse("2021-01-01"));
+  assert.equal((await query("SELECT id FROM medicine_market_cards ORDER BY updated_at DESC,id DESC LIMIT 1")).rows[0]?.id,1);
+  assert.deepEqual((await query("SELECT id,to_jsonb(c)-'updated_at' AS unchanged FROM medicine_market_cards c ORDER BY id")).rows,snapshot);
+  assert.deepEqual(await (await call("GET",owner,1)).json(),{notes:appended,revision:2});
   assert.equal((await query("SELECT * FROM audit_events")).rows.length,0);
   assert.equal(isMarketCachePath(path(1).slice(4)),false);
   const catalog=apiCatalog(medicineMarketRoutes(pool),{operation:"PATCH "+ownerMarketCardNotesPath});

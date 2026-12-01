@@ -236,12 +236,13 @@ export const marketRelationKeys: Partial<Record<MarketKind, readonly MarketRelat
   manufacturer: ["medicines"],
 };
 export const marketCommonStatistics = ["opens", "comments", "likes", "ratingAverage", "ratingCount"] as const;
-export const marketCardSortKeys = ["updated", "created", ...marketCommonStatistics,
+export const marketCardSortKeys = ["updated", "created", "classificationOrder", ...marketCommonStatistics,
   "medicines", "compositions", "scientificNames", "agents", "manufacturers", "alternatives", "prescriptions", "questions"] as const;
 export type MarketCardSort = typeof marketCardSortKeys[number];
 export function marketCardSortForKind(sort: string | null, kind: string | null): MarketCardSort {
   if (sort === "updated" || sort === "created" || (marketCommonStatistics as readonly string[]).includes(sort ?? ""))
     return sort as MarketCardSort;
+  if (kind === "drug-classification" && (!sort || sort === "classificationOrder")) return "classificationOrder";
   const relations = marketKinds.includes(kind as MarketKind) ? marketRelationKeys[kind as MarketKind] : undefined;
   return relations?.includes(sort as MarketRelationCount) ? sort as MarketRelationCount : "updated";
 }

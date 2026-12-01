@@ -459,10 +459,11 @@ function marketAlternativesSql() {
       WHERE comp.id=${ref} AND comp.kind='composition' AND comp.status='published' AND NOT comp.archived),
     0) END`;
 }
-function marketCardOrder(sort: MarketCardSort, kind: string | null, isolated: boolean) {
+function marketCardOrder(sort: MarketCardSort, isolated: boolean) {
   const fallback = "c.updated_at DESC,c.id DESC";
   switch (sort) {
-    case "updated": return kind === "drug-classification" ? "c.id ASC" : fallback;
+    case "classificationOrder": return "c.id ASC";
+    case "updated": return fallback;
     case "created": return "c.created_at DESC,c.id DESC";
     case "ratingAverage": return `rating_average DESC NULLS LAST,rating_count DESC,${fallback}`;
     case "ratingCount": return `rating_count DESC NULLS LAST,${fallback}`;
@@ -1424,7 +1425,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           : parse(z.enum(marketKinds), req.query.kind);
       const archived = req.query.archived === "true";
       if (archived && !p.canModerate) deny();
-      const sort = marketCardSortForKind(parse(z.enum(marketCardSortKeys), req.query.sort ?? "updated"), kind);
+      const sort = marketCardSortForKind(req.query.sort === undefined ? null : parse(z.enum(marketCardSortKeys), req.query.sort), kind);
       const words = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))];
       const patterns = words.map(word => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
       // Fixed dosage forms stay available by explicit lookup for medicine
@@ -1446,7 +1447,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         ? "EXISTS (SELECT 1 FROM market_question_answers a WHERE a.question_id=c.id AND a.user_id=$1) ASC, "
         : "";
       const rows = await pool.query(
-        `${cardSelect} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, kind, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+        `${cardSelect} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
         [...args, v.pageSize, v.offset],
       );
       const count = await pool.query(

@@ -383,7 +383,7 @@ function savedMarketRank(card: MarketCard, sort: MarketCardSort): number {
     case "ratingCount": return card.ratingCount;
     case "comments": return card.statistics?.comments ?? 0;
     case "opens": return card.statistics?.opens ?? 0;
-    case "updated": case "created": return 0;
+    case "updated": case "created": case "classificationOrder": return 0;
     default: return card.statistics?.relations[sort] ?? 0;
   }
 }
@@ -402,7 +402,7 @@ export function searchSavedMarketCards(cards: readonly MarketCard[], path: strin
   };
   const filtered = cards.filter(item => item.status === "published" && item.archived === archived &&
     (kind ? item.kind === kind : item.kind !== "dosage-form") && matchesQuery(item))
-    .sort((a, b) => sort === "updated" && kind === "drug-classification" ? a.id - b.id :
+    .sort((a, b) => sort === "classificationOrder" ? a.id - b.id :
       savedMarketRank(b, sort) - savedMarketRank(a, sort) ||
       (sort === "ratingAverage" ? b.ratingCount - a.ratingCount : 0) ||
       b[dateField].localeCompare(a[dateField]) || b.id - a.id);

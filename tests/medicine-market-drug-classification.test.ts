@@ -62,6 +62,14 @@ test("public bilingual classifications support ordered lookup, composition links
   const list=await call("GET","/cards?kind=drug-classification",undefined,0);
   assert.deepEqual(list.items.map((x:{id:number})=>x.id),[a.id,b.id]);
   assert.deepEqual(searchSavedMarketCards(list.items, "/medicine-market/cards?kind=drug-classification").items.map(x=>x.id),[a.id,b.id]);
+  await db.query("UPDATE medicine_market_cards SET updated_at='2020-01-01' WHERE id=$1",[a.id]);
+  assert.equal((await call("GET","/cards?kind=drug-classification&sort=updated&pageSize=1",undefined,0)).items[0].id,b.id);
+  const raised=await call("POST","/cards/"+a.id+"/bump");
+  assert.equal(raised.id,a.id);
+  const recent=await call("GET","/cards?kind=drug-classification&sort=updated",undefined,0);
+  assert.deepEqual(recent.items.map((x:{id:number})=>x.id),[a.id,b.id]);
+  assert.deepEqual(searchSavedMarketCards(recent.items,"/medicine-market/cards?kind=drug-classification&sort=updated").items.map(x=>x.id),[a.id,b.id]);
+  assert.deepEqual((await call("GET","/cards?kind=drug-classification&sort=classificationOrder",undefined,0)).items.map((x:{id:number})=>x.id),[a.id,b.id]);
   assert.equal((await call("GET","/cards?kind=drug-classification&q=antibiotics",undefined,0)).items[0].id,a.id);
   const razi = await create("agent", "شركة الرازي فارما للأدوية والمستلزمات الطبية");
   await create("agent", "مستودع الرازي للأدوية");

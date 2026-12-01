@@ -1723,7 +1723,7 @@ export function MedicineMarketPage({
   const sectionSorts = currentType ? marketRelationKeys[currentType.key] ?? [] : [];
   const browseKind = (nextKind: string) => write({
     kind: nextKind, page: null, card: null,
-    sort: marketCardSortForKind(sort, nextKind),
+    sort: marketCardSortForKind(nextKind==="drug-classification"&&!params.has("sort")?null:sort,nextKind),
   });
   const sectionedCatalog = tab === "catalog" && !selected && !kind && !q;
   const write = (values: Record<string, string | null>) =>
@@ -1879,6 +1879,19 @@ export function MedicineMarketPage({
       archiveRequest.current=false;
       if(scopeGuard.isCurrent())setBusy(false);
     }
+  }
+  async function refreshRaisedCard(cardId:number,updatedAt:string){
+    if(!guard.isCurrent())return;
+    const detailKey=["medicine-market",user?.id,"card",cardId,"market-scope",cacheScope] as const;
+    const cacheContext=captureMarketCacheContext();
+    await client.cancelQueries({queryKey:detailKey,exact:true});
+    if(!guard.isCurrent())return;
+    const next=client.setQueryData<Detail>(detailKey,old=>old&&Date.parse(old.card.updatedAt)<Date.parse(updatedAt)
+      ?{...old,card:{...old.card,updatedAt}}:old);
+    if(next?.card.updatedAt===updatedAt)
+      await saveMarketRead(cacheContext,`${ROOT}/cards/${cardId}`,next,null,Date.now()).catch(()=>false);
+    // Keep filters and the open editor intact while refreshing directory order.
+    if(guard.isCurrent())void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
   }
   const openCard = (id: number) => {
     setQuickEdit(null);
@@ -2128,7 +2141,8 @@ export function MedicineMarketPage({
               </Select>
               <Select label="ترتيب النتائج" value={sort}
                 onChange={e => write({ sort: marketCardSortForKind(e.target.value, kind), page: null, card: null })}>
-                <option value="updated">{kind === "drug-classification" ? "الترتيب الافتراضي" : "الأحدث تحديثًا أو إضافة"}</option>
+                {kind==="drug-classification"&&<option value="classificationOrder">الترتيب الافتراضي</option>}
+                <option value="updated">الأحدث تحديثًا أو إضافة</option>
                 <option value="created">الأحدث إضافة</option>
                 {sectionSorts.length > 0 && <optgroup label="إحصائيات القسم">
                   {sectionSorts.map(key => <option key={key} value={key}>الأكثر حسب عدد {marketRelationLabels[key]}</option>)}
@@ -2241,7 +2255,8 @@ export function MedicineMarketPage({
 
                     </div>
                     {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
-                      <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}/>}
+                      <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}
+                        onRaised={updatedAt=>void refreshRaisedCard(card.id,updatedAt)}/>}
                     {permissions?.canArchive && (
                       <div className="medicine-market-admin-action">
                         <Button
