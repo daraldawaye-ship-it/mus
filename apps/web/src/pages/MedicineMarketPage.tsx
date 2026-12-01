@@ -555,13 +555,15 @@ export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
       <ol className="medicine-market-prescription-list">
         {displayedRows.map((row,index)=><li key={index}>
           <div className="medicine-market-prescription-inline-row">
-            <div className="medicine-market-prescription-inline-description">
+            <div className="medicine-market-prescription-inline-description"
+              style={available&&!isEditing ? {cursor:"pointer"} : undefined}
+              onClick={available&&!isEditing ? ()=>begin("edit",index) : undefined}>
               <strong>السطر {index+1}</strong>{" "}
               <span className="medicine-market-prescription-line-kind">
                 ({row.kind==="composition"?"التركيب":"الصنف"})
               </span>{" "}
               {row.id!==null
-                ?<RelationName id={row.id} onOpen={onOpen} bilingual={row.kind==="medicine"}/>
+                ?<RelationName id={row.id} onOpen={canEdit?undefined:onOpen} bilingual={row.kind==="medicine"}/>
                 :<span className="medicine-market-unset">صنف أو تركيب غير محدد</span>}
             </div>
             {canEdit&&<Button type="button" variant="ghost" size="compact"
@@ -971,6 +973,7 @@ function FieldValue({
   value,
   onOpen,
   references = [],
+  editMode = false,
   cardKind,
   cardId,
   cardRevision,
@@ -979,10 +982,12 @@ function FieldValue({
   value: unknown;
   onOpen: (id: number) => void;
   references?: MarketReferenceEntry[];
+  editMode?: boolean;
   cardKind?:Kind;
   cardId?:number;
   cardRevision?:number;
 }) {
+  const openRelated = editMode ? undefined : onOpen;
   if (!present(value))
     return <span className="medicine-market-unset">أكمل هذه المعلومة</span>;
   if(field.type==="prescription-lines" && Array.isArray(value))
@@ -995,7 +1000,7 @@ function FieldValue({
             ({row.kind==="composition"?"التركيب":"الصنف"})
           </span>{" "}
           {row.id!==null
-            ?<RelationName id={row.id} onOpen={onOpen} bilingual={row.kind==="medicine"}/>
+            ?<RelationName id={row.id} onOpen={openRelated} bilingual={row.kind==="medicine"}/>
             :<span className="medicine-market-unset">
                 {row.kind==="composition"?"تركيب غير معروف":"صنف غير معروف"} — متاح لإكماله من الجمهور
               </span>}
@@ -1007,7 +1012,7 @@ function FieldValue({
     return <span className="medicine-market-value-text">{reference?.name ?? value}</span>;
   }
   if (field.type === "relation" && typeof value === "number")
-    return <RelationName id={value} onOpen={onOpen} />;
+    return <RelationName id={value} onOpen={openRelated} />;
   if (field.type === "contacts" && Array.isArray(value))
     return (
       <div className="stack">
@@ -1016,9 +1021,8 @@ function FieldValue({
             <strong>{v.name}</strong>
             {v.role && <span> · {v.role}</span>}
             <br />
-            <a dir="ltr" href={`tel:${v.phone.replace(/[^+\d]/g, "")}`}>
-              {v.phone}
-            </a>
+            {editMode ? <bdi dir="ltr">{v.phone}</bdi> :
+              <a dir="ltr" href={`tel:${v.phone.replace(/[^+\d]/g, "")}`}>{v.phone}</a>}
           </div>
         ))}
       </div>
@@ -1028,7 +1032,7 @@ function FieldValue({
       <div className="stack">
         {(value as Ingredient[]).map((v, i) => (
           <div key={i}>
-            <RelationName id={v.scientificId} onOpen={onOpen} />
+            <RelationName id={v.scientificId} onOpen={openRelated} />
             <span dir="ltr">
               {" "}
               {v.strength} {v.unit}
@@ -1055,7 +1059,9 @@ function FieldValue({
     typeof value === "string" &&
     /^https:\/\//i.test(value)
   )
-    return (
+    return editMode
+      ? <span className="medicine-market-value-text" style={{overflowWrap:"anywhere"}} dir="ltr">{value}</span>
+      : (
       <a href={value} target="_blank" rel="noopener noreferrer">
         فتح الرابط <ArrowLeft size={13} />
       </a>
@@ -1274,7 +1280,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         </div>
       </form>:<>
         <span className="medicine-market-field-label">{field.label}{field.visibility!=="public"&&<ShieldCheck size={13}/>}</span>
-        <FieldValue field={field} value={value} onOpen={onOpen} references={references}
+        <FieldValue field={field} value={value} onOpen={onOpen} references={references} editMode={canEdit}
           cardKind={card.kind} cardId={card.id} cardRevision={card.revision}/>
         {message&&<small className="medicine-market-inline-message" role="status">{message}</small>}
       </>}
