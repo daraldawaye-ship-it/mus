@@ -324,4 +324,33 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     }
     assert.deepEqual(await snapshot(), before, "receipt recovery only reads existing uploads and audit events");
   });
+  await t.test("scientific name import previews, keeps existing IDs and can be retried", async () => {
+    const path = "/owner/scientific-names-batch";
+    const entry = (englishName: string, arabicName?: string) => ({
+      englishName, arabicName, idempotencyKey: randomUUID(), englishIdempotencyKey: randomUUID(),
+    });
+    const input = { source: "isolated test", items: [entry("Scientific"), entry("Example sodium", "مثال صوديوم"), entry("Example calcium")] };
+    const before = await snapshot();
+    assert.equal((await call(path, input, "member")).status, 403);
+    const preview = await call(path, input);
+    assert.equal(preview.status, 200, JSON.stringify(preview.data));
+    assert.deepEqual(preview.data.items.map((row: {status: string}) => row.status), ["existing", "ready", "ready"]);
+    assert.deepEqual(await snapshot(), before);
+    const apply = { ...input, dryRun: false };
+    const imported = await call(path, apply);
+    assert.equal(imported.status, 200, JSON.stringify(imported.data));
+    assert.deepEqual(imported.data.items.map((row: {status: string}) => row.status), ["existing", "created", "created"]);
+    assert.equal(imported.data.items[0].cardIds[0], ids.scientific);
+    const card = (await db.query<{ name: string; data: { englishName: string } }>(
+      "SELECT name,data FROM medicine_market_cards WHERE id=$1", [imported.data.items[1].cardIds[0]],
+    )).rows[0];
+    assert.equal(card?.name, "مثال صوديوم");
+    assert.equal(card?.data.englishName, "Example sodium");
+    const after = await snapshot();
+    const replay = await call(path, apply);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(replay.data.items.map((row: {cardIds: number[]}) => row.cardIds),
+      imported.data.items.map((row: {cardIds: number[]}) => row.cardIds));
+    assert.deepEqual(await snapshot(), after);
+  });
 });

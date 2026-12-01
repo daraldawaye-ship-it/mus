@@ -606,6 +606,17 @@ const createCardSchema = z
   })
   .strict();
 
+const scientificNamesBatchSchema = z.object({
+  dryRun: z.boolean().default(true),
+  source: z.string().trim().min(1).max(1000),
+  items: z.array(z.object({
+    arabicName: text.min(1).optional(),
+    englishName: text.min(1),
+    idempotencyKey: z.string().uuid(),
+    englishIdempotencyKey: z.string().uuid(),
+  }).strict()).min(1).max(100),
+}).strict();
+
 const questionContentSchema = z.object({
   options: z.array(z.string().trim().min(1).max(300)).min(2).max(4).refine(v=>new Set(v.map(norm)).size===v.length,"الخيارات يجب أن تكون مختلفة"),
   correctAnswer: z.number().int().min(1).max(4),
@@ -730,6 +741,7 @@ export const mcpBodySchemas = {
   ownerImagesBatchSchema,
   backfillMarketImagesSchema,
   createCardSchema,
+  scientificNamesBatchSchema,
   prescriptionCreateSchema,
   contributionSchema,
   ownerContributionsBatchSchema,
@@ -1606,6 +1618,66 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       return { card: cardOutput(created ? row : await getCard(db, row.id, u), p) };
     });
     res.status(201).json(result);
+  }));
+
+  router.post(root + "/owner/scientific-names-batch", handler(async (req, res) => {
+    const input = parse(scientificNamesBatchSchema, req.body);
+    const result = await transaction(pool, async db => {
+      const u = await viewer(db, req, true);
+      if (!u?.owner || u.suspended || u.archived) deny("هذه العملية لمالك الموقع فقط");
+      await enabled(db, req, "medicine-market", true);
+      if (!input.dryRun)
+        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["medicine-market/scientific-names-batch"]);
+
+      const keys = input.items.flatMap(item => [item.idempotencyKey, item.englishIdempotencyKey]);
+      if (new Set(keys).size !== keys.length)
+        throw new HttpError(400, "duplicate_batch_item", "تكرر مفتاح الطلب في الدفعة");
+
+      const { rows } = await db.query(
+        `SELECT id, name, normalized_name, data->>'englishName' AS english_name, archived, status
+         FROM medicine_market_cards WHERE kind='scientific-name' AND status<>'rejected' ORDER BY id`,
+      );
+      const seenEnglish = new Set<string>();
+      const seenTitles = new Set<string>();
+      const items = [];
+      for (const item of input.items) {
+        const name = item.arabicName ?? item.englishName;
+        const english = norm(item.englishName);
+        const title = norm(name);
+        if (seenEnglish.has(english) || seenTitles.has(title)) {
+          items.push({ englishName: item.englishName, status: "duplicate-input", cardIds: [] });
+          continue;
+        }
+        seenEnglish.add(english);
+        seenTitles.add(title);
+        const matches = rows.filter(row => row.normalized_name === english || row.normalized_name === title ||
+          (typeof row.english_name === "string" && norm(row.english_name) === english));
+        if (matches.length) {
+          const match = matches[0];
+          const existingEnglish = typeof match.english_name === "string" ? norm(match.english_name) : "";
+          const status = matches.length !== 1 || (existingEnglish && existingEnglish !== english) ||
+            (!existingEnglish && match.normalized_name !== english)
+            ? "review" : match.archived ? "archived" : match.status === "published" ? "existing" : "review";
+          items.push({ englishName: item.englishName, status, cardIds: matches.map(row => row.id) });
+          continue;
+        }
+        if (input.dryRun) {
+          items.push({ englishName: item.englishName, status: "ready", cardIds: [] });
+          continue;
+        }
+        const saved = await createMarketCard(db, req, u, {
+          kind: "scientific-name", name, idempotencyKey: item.idempotencyKey,
+        });
+        if (!saved.created) throw conflict("مفتاح الإنشاء مرتبط بكرت سابق؛ أعد المعاينة");
+        await saveContribution(db, req, u, saved.row.id, {
+          fieldKey: "englishName", value: item.englishName, expectedValue: null,
+          source: input.source, idempotencyKey: item.englishIdempotencyKey,
+        });
+        items.push({ englishName: item.englishName, status: "created", cardIds: [saved.row.id] });
+      }
+      return { dryRun: input.dryRun, items };
+    });
+    res.json(result);
   }));
 
   const questionAnswerColumns = `a.revision,a.selected,a.correct,a.correct_answer AS "correctAnswer",
