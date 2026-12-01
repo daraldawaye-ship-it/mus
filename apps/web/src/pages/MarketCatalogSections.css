@@ -343,3 +343,11 @@
   display:block;
   object-fit:contain;
 }
+
+/* Keep the product preview compact on laptop/desktop; the dialog remains full size. */
+@media (min-width: 900px) {
+  .medicine-market-medicine-photo {
+    width:min(100%, 280px);
+    justify-self:end;
+  }
+}
