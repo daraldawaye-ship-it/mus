@@ -38,6 +38,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
     initialPageParam: null as number | null,
     getNextPageParam: last => last.nextCursor,
     enabled: !!title,
+    preferFreshPage: cursor => card.kind === "agent" && cursor !== null,
   });
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = list;
   useEffect(() => {
@@ -58,11 +59,12 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
     ? card.data.compositionId ? "لا توجد أصناف أخرى مرتبطة بنفس التركيب." : "لم يُربط هذا الصنف بتركيب بعد."
     : `لا توجد ${itemLabel} مرتبطة${list.marketStatus?.partial ? " محفوظة على هذا الجهاز" : ""}.`;
   const pages = list.data?.pages ?? [];
-  const items = [...new Map(pages.flatMap(page => page.items)
+  // Local pages reconstructed from standalone cards do not know the group order.
+  const grouped = card.kind === "agent" && pages[0]?.manufacturers !== undefined;
+  const visiblePages = grouped ? pages.filter(page => page.manufacturers !== undefined) : pages;
+  const items = [...new Map(visiblePages.flatMap(page => page.items)
     .map(item => [item.id, item])).values()];
-  // Pages saved before grouping may still be shown while the cache refreshes.
-  const grouped = card.kind === "agent" && pages.every(page => page.manufacturers !== undefined);
-  const manufacturers = new Map(pages.flatMap(page =>
+  const manufacturers = new Map(visiblePages.flatMap(page =>
     (page.manufacturers ?? []).map(manufacturer => [String(manufacturer.id), manufacturer] as const)));
   const groups = new Map<string, typeof items>();
   const unassigned: typeof items = [];

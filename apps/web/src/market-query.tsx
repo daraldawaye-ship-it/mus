@@ -107,11 +107,12 @@ type MarketInfiniteQueryOptions<T, P> = {
   initialPageParam: P;
   getNextPageParam: (last: T) => P | null | undefined;
   enabled?: boolean;
+  preferFreshPage?: (page: P) => boolean;
 };
 
 /** Replace a refreshed page without joining it to a now-obsolete cursor chain. */
 export function useMarketInfiniteQuery<T, P>({
-  path, queryKey: baseKey, enabled = true, initialPageParam, getNextPageParam,
+  path, queryKey: baseKey, enabled = true, initialPageParam, getNextPageParam, preferFreshPage,
 }: MarketInfiniteQueryOptions<T, P>) {
   const client = useQueryClient();
   const scope = useMarketCacheScope();
@@ -120,7 +121,9 @@ export function useMarketInfiniteQuery<T, P>({
   useMarketReconnect(client, queryKey, enabled && scope !== null);
   const result = useInfiniteQuery<T, Error, InfiniteData<T, P>, QueryKey, P>({
     queryKey,
-    queryFn: ({ pageParam, signal }) => api<T>(path(pageParam as P), { signal }),
+    queryFn: ({ pageParam, signal }) => api<T>(path(pageParam as P), {
+      signal, marketFresh: preferFreshPage?.(pageParam as P),
+    }),
     initialPageParam,
     getNextPageParam,
     enabled: enabled && scope !== null,

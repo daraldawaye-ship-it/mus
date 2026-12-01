@@ -86,6 +86,7 @@ let sessionResponse: { kind: "transport" } | { kind: "html" | "json"; status: nu
 let denyMarket = false;
 let heldSession: Promise<void> | null = null;
 let heldCardResponse: Promise<void> | null = null;
+let heldRelatedResponse: Promise<void> | null = null;
 const responses: { path: string; status: number; conditional: boolean }[] = [];
 const app = express();
 let disconnected = false;
@@ -172,6 +173,7 @@ app.use("/api/medicine-market", async (req, res) => {
   const related = /^\/cards\/(\d+)\/related-medicines$/.exec(req.path);
   if (related) {
     const cursor = Number(req.query.cursor) || Number.MAX_SAFE_INTEGER;
+    if (related[1] === "901" && cursor === 126 && heldRelatedResponse) await heldRelatedResponse;
     const items = cards.filter(c => c.kind === "medicine" && c.id < cursor).sort((a, b) => b.id - a.id);
     const slice = items.slice(0, 20);
     json({
@@ -282,13 +284,25 @@ try {
   console.log("PASS immediate cached display, background refresh and conditional 304");
 
   // Download two relation batches, leaving the third deliberately unvisited.
+  await api(page, "/medicine-market/cards?kind=medicine&pageSize=45", true);
+  let releaseRelatedResponse!: () => void;
+  heldRelatedResponse = new Promise<void>(resolve => { releaseRelatedResponse = resolve; });
+  const nextRelatedPath = "/medicine-market/cards/901/related-medicines?cursor=126";
   await page.goto(`${origin}/?card=901`);
   await page.locator(".medicine-market-detail-heading").waitFor();
   await page.locator(".market-related-medicines .market-compact-card").first().waitFor();
-  await page.locator(".market-related-medicines .market-catalog-section-footer").scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => document.querySelectorAll(".market-related-medicines .market-compact-card").length >= 40);
-  await cacheReady(page, "/medicine-market/cards/901/related-medicines?cursor=126");
   const manufacturerGroups = page.locator(".market-related-manufacturers > div");
+  await manufacturerGroups.getByRole("heading", { name: "المصنع الأول", exact: true }).waitFor();
+  const pendingRelated = page.waitForRequest(request => request.url() === origin + "/api" + nextRelatedPath);
+  await page.locator(".market-related-medicines .market-catalog-section-footer").scrollIntoViewIfNeeded();
+  await pendingRelated;
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  assert.deepEqual(await manufacturerGroups.getByRole("heading", { level: 3 }).allTextContents(), ["المصنع الأول"]);
+  assert.equal(await manufacturerGroups.nth(0).locator(".market-compact-card").count(), 20);
+  heldRelatedResponse = null;
+  releaseRelatedResponse();
+  await page.waitForFunction(() => document.querySelectorAll(".market-related-medicines .market-compact-card").length >= 40);
+  await cacheReady(page, nextRelatedPath);
   assert.deepEqual(await manufacturerGroups.getByRole("heading", { level: 3 }).allTextContents(), ["المصنع الأول", "المصنع الثاني"]);
   assert.equal(await manufacturerGroups.nth(0).locator(".market-compact-card").count(), 26);
   assert.equal(await manufacturerGroups.nth(1).locator(".market-compact-card").count(), 14);
