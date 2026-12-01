@@ -68,10 +68,13 @@ function card(id: number, kind: MarketCard["kind"], name: string, data: Record<s
     statistics: { opens: 0, comments: 0, ratingCount: 0, ratingAverage: null, relations: {} } };
 }
 const image = "/api/medicine-market/images/11111111-1111-4111-8111-111111111111";
-const cards = [card(901, "agent", "وكيل الأوفلاين"), card(902, "composition", "تركيب الأوفلاين"),
+const manufacturers = [card(903, "manufacturer", "المصنع الأول"), card(904, "manufacturer", "المصنع الثاني")];
+const cards = [card(901, "agent", "وكيل الأوفلاين"), card(902, "composition", "تركيب الأوفلاين"), ...manufacturers,
   ...Array.from({ length: 45 }, (_, i) => card(101 + i, "medicine", `دواء الأوفلاين ${i + 1}`, {
     englishName: `Offline medicine ${i + 1}`, purchasePrice: "125", defaultSalePrice: "150",
-    image, agentId: 901, compositionId: 902, ...(i===44?{keywords:"fixture-alias45"}:{}),
+    image, agentId: 901, compositionId: 902,
+    ...(i >= 5 ? { manufacturerId: i >= 19 ? 903 : 904 } : {}),
+    ...(i===44?{keywords:"fixture-alias45"}:{}),
   }))];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2k0AAAAASUVORK5CYII=", "base64");
 const owner = { id: 71, name: "اختبار", displayName: "مالك محلي", email: "offline@example.test",
@@ -171,7 +174,14 @@ app.use("/api/medicine-market", async (req, res) => {
     const cursor = Number(req.query.cursor) || Number.MAX_SAFE_INTEGER;
     const items = cards.filter(c => c.kind === "medicine" && c.id < cursor).sort((a, b) => b.id - a.id);
     const slice = items.slice(0, 20);
-    json({ items: slice.map(c => ({ ...visible(c), englishName: String(c.data.englishName) })), nextCursor: items.length > 20 ? slice.at(-1)!.id : null }); return;
+    json({
+      items: slice.map(c => ({ ...visible(c), englishName: String(c.data.englishName) })),
+      nextCursor: items.length > 20 ? slice.at(-1)!.id : null,
+      ...(related[1] === "901" && {
+        manufacturers: manufacturers.filter(m => slice.some(c => c.data.manufacturerId === m.id))
+          .map(({ id, name }) => ({ id, name })),
+      }),
+    }); return;
   }
   const detail = /^\/cards\/(\d+)$/.exec(req.path);
   if (detail) {
@@ -278,6 +288,10 @@ try {
   await page.locator(".market-related-medicines .market-catalog-section-footer").scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelectorAll(".market-related-medicines .market-compact-card").length >= 40);
   await cacheReady(page, "/medicine-market/cards/901/related-medicines?cursor=126");
+  const manufacturerGroups = page.locator(".market-related-manufacturers > div");
+  assert.deepEqual(await manufacturerGroups.getByRole("heading", { level: 3 }).allTextContents(), ["المصنع الأول", "المصنع الثاني"]);
+  assert.equal(await manufacturerGroups.nth(0).locator(".market-compact-card").count(), 26);
+  assert.equal(await manufacturerGroups.nth(1).locator(".market-compact-card").count(), 14);
   console.log("PASS related medicine batches saved independently");
 
   await context.setOffline(true);
@@ -288,6 +302,7 @@ try {
     await page.locator(".market-related-medicines .market-catalog-section-footer").scrollIntoViewIfNeeded();
   }
   await page.waitForFunction(() => document.querySelectorAll(".market-related-medicines .market-compact-card").length >= 40);
+  assert.deepEqual(await manufacturerGroups.getByRole("heading", { level: 3 }).allTextContents(), ["المصنع الأول", "المصنع الثاني"]);
   assert.match(await page.locator("body").innerText(), /المحفوظ|محفوظ|دون إنترنت/);
   const savedCard = page.getByRole("button", { name: "فتح الكرت: دواء الأوفلاين 45", exact: true });
   await savedCard.click();

@@ -310,6 +310,7 @@ export interface MarketDetail {
 export type MarketRelatedMedicinesPage = {
   items: (MarketCard & { englishName: string | null })[];
   nextCursor: number | null;
+  manufacturers?: NonNullable<MarketDetail["linkedManufacturers"]>;
 };
 
 export const marketRelatedCardRules: Partial<Record<MarketKind, {

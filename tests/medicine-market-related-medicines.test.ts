@@ -139,6 +139,36 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(await all(manufacturer), [...related, manufacturerOnly]);
   assert.deepEqual(await all(composition), [...related, medicine]);
   assert.deepEqual(await all(medicine), related);
+  // Higher IDs and item ranks must not place a different manufacturer in the
+  // middle of a group, even when the group continues onto the next page.
+  const firstMaker = await add("manufacturer", "Zeta", { displayOrder: 1 });
+  const secondMaker = await add("manufacturer", "Alpha");
+  const archivedMaker = await add("manufacturer", "Archived maker", {}, "published", true);
+  const pendingMaker = await add("manufacturer", "Pending maker", {}, "pending");
+  const longerGroup = [];
+  for (let i = 0; i < 22; i++) {
+    longerGroup.unshift(await add("medicine", `Group item ${i}`, {
+      agentId: newAgent, manufacturerId: i % 2 ? firstMaker : String(firstMaker),
+    }));
+  }
+  const secondGroup = await add("medicine", "Second group item", {
+    agentId: newAgent, manufacturerId: secondMaker, displayOrder: -1,
+  });
+  const unassigned = await add("medicine", "Unassigned item", { agentId: newAgent, displayOrder: -2 });
+  const unavailable = [];
+  for (const manufacturerId of [archivedMaker, pendingMaker, newAgent, [firstMaker], "2147483648"]) {
+    unavailable.unshift(await add("medicine", `Unavailable maker item ${unavailable.length}`, {
+      agentId: newAgent, manufacturerId,
+    }));
+  }
+  const groupedFirst = await get(newAgent);
+  assert.deepEqual(groupedFirst.items.map(item => item.id), longerGroup.slice(0, 20));
+  assert.deepEqual(groupedFirst.manufacturers, [{ id: firstMaker, name: "Zeta" }]);
+  assert.equal(groupedFirst.nextCursor, longerGroup[19]);
+  const groupedLast = await get(newAgent, groupedFirst.nextCursor!);
+  assert.deepEqual(groupedLast.items.map(item => item.id), [...longerGroup.slice(20), secondGroup, unassigned, ...unavailable]);
+  assert.deepEqual(groupedLast.manufacturers, [{ id: firstMaker, name: "Zeta" }, { id: secondMaker, name: "Alpha" }]);
+  assert.equal(groupedLast.nextCursor, null);
   assert.deepEqual((await get(otherComposition)).items.map(item => item.id), [anotherForm]);
   const classifiedFirst = await get(classification);
   assert.deepEqual(classifiedFirst.items.map(item => item.id), classified.slice(0, 10));

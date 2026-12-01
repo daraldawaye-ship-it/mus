@@ -475,7 +475,7 @@ function marketCardOrder(sort: MarketCardSort, isolated: boolean) {
     default: return isolated ? `COALESCE((${marketRelationsSql}->>'${sort}')::integer,0) DESC,${fallback}` : fallback;
   }
 }
-function marketCardSelect(isolated: boolean) {
+function marketCardSelect(isolated: boolean, extraColumns = "") {
   // The company database can still serve the legacy embedded catalog in development.
   const counters = isolated
     ? `s.likes, s.opens, s.comments, ${marketRelationsSql} relations, ${marketAlternativesSql()} alternatives_count`
@@ -486,9 +486,24 @@ function marketCardSelect(isolated: boolean) {
       "(SELECT count(r.rating) FROM medicine_market_reactions r WHERE r.card_id=c.id) rating_count";
   return `SELECT c.*, ${counters}, ${ratings},
     COALESCE((SELECT r.liked FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.user_id=$1),false) my_liked,
-    (SELECT r.rating FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.user_id=$1) my_rating
+    (SELECT r.rating FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.user_id=$1) my_rating${extraColumns}
     FROM medicine_market_cards c ${isolated ? "JOIN market_card_statistics s ON s.card_id=c.id" : ""}`;
 }
+
+function relatedManufacturerJoin(medicine: string, manufacturer: string, isolated: boolean) {
+  const ref = `${medicine}.data->>'manufacturerId'`;
+  const manufacturerId = isolated
+    ? `market_ref(${ref})`
+    : `CASE WHEN ${ref} ~ '^[1-9][0-9]{0,9}$' THEN (${ref})::bigint END`;
+  return `LEFT JOIN medicine_market_cards ${manufacturer} ON ${manufacturer}.id=${manufacturerId}
+    AND ${manufacturer}.kind='manufacturer' AND ${manufacturer}.status='published' AND NOT ${manufacturer}.archived`;
+}
+
+function agentMedicineOrder(medicine: string, manufacturer: string, itemId = `${medicine}.id`) {
+  return `${manufacturer}.id IS NULL, ${displayOrder(manufacturer)}, COALESCE(${manufacturer}.name,''),
+    COALESCE(${manufacturer}.id,0), ${displayOrder(medicine)}, -${itemId}`;
+}
+
 async function readCard(
   cardSelect: string,
   db: Database,
@@ -1523,21 +1538,37 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const relationFilter = stagingIsolated
         ? `market_ref(${relation})=$2::integer` : `${relation}=$2::text`;
       const { pageSize } = rule;
-      const ordered = source.kind === "agent" || source.kind === "manufacturer";
-      // Preserve the public numeric cursor and the previous ID order as the tie-breaker.
-      const seek = ordered
+      const groupByManufacturer = source.kind === "agent";
+      const orderByDisplay = source.kind === "manufacturer";
+      // The cursor is still the last medicine's ID. Use its full sort key for the next page.
+      const agentOrder = agentMedicineOrder("c", "m");
+      const seek = groupByManufacturer
+        ? `(${agentOrder}) > (
+            SELECT ${agentMedicineOrder("prev", "pm", "cursor.id")}
+            FROM (SELECT $4::integer AS id) cursor
+            LEFT JOIN medicine_market_cards prev ON prev.id=cursor.id
+            ${relatedManufacturerJoin("prev", "pm", stagingIsolated)}
+          )`
+        : orderByDisplay
         ? `(${displayOrder("c")}, -c.id) > (
             COALESCE((SELECT ${displayOrder("prev")} FROM medicine_market_cards prev WHERE prev.id=$4), 2147483648::bigint), -$4::integer
           )`
         : "c.id<$4";
-      const order = ordered ? `${displayOrder("c")}, c.id DESC` : "c.id DESC";
+      const order = groupByManufacturer ? agentOrder
+        : orderByDisplay ? `${displayOrder("c")}, c.id DESC` : "c.id DESC";
+      const select = groupByManufacturer
+        ? `${marketCardSelect(stagingIsolated, ", m.id AS manufacturer_id, m.name AS manufacturer_name")}
+           ${relatedManufacturerJoin("c", "m", stagingIsolated)}`
+        : cardSelect;
       const { rows } = await pool.query(
-        `${cardSelect} WHERE c.kind='${rule.kind}' AND c.status='published' AND NOT c.archived
+        `${select} WHERE c.kind='${rule.kind}' AND c.status='published' AND NOT c.archived
           AND ${relationFilter} AND c.id<>$3 AND ($4::integer IS NULL OR ${seek})
           ORDER BY ${order} LIMIT $5`,
         [user?.id ?? null, relationId, source.id, cursor, pageSize + 1],
       );
+      const manufacturers = new Map<number, string>();
       const items = rows.slice(0, pageSize).map(row => {
+        if (row.manufacturer_id != null) manufacturers.set(row.manufacturer_id, row.manufacturer_name);
         const card = cardOutput(row, permissions);
         const { englishName } = card.data;
         return { ...card, englishName: typeof englishName === "string" ? englishName : null };
@@ -1545,6 +1576,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       sendMarketRead(req, res, {
         items,
         nextCursor: rows.length > pageSize ? items[pageSize - 1]!.id : null,
+        ...(groupByManufacturer && { manufacturers: [...manufacturers].map(([id, name]) => ({ id, name })) }),
       } satisfies MarketRelatedMedicinesPage);
     }),
   );

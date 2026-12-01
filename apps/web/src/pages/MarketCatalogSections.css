@@ -45,6 +45,12 @@
 .medicine-market .market-section-error { display: grid; justify-items: start; gap: 6px; }
 .medicine-market .medicine-market-detail-top { scroll-margin-top: 90px; }
 .medicine-market .market-related-medicines { margin-block-start: 12px; }
+.medicine-market .market-related-manufacturers { display: grid; gap: 12px; min-width: 0; }
+.medicine-market .market-related-manufacturers h3 {
+  margin: 0 0 5px; padding-block-end: 4px; border-bottom: 1px solid var(--border);
+  font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.medicine-market .market-related-manufacturers h3 svg { flex-shrink: 0; }
 .medicine-market .market-offline-status {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px;
   margin: 4px 0 6px; color: var(--muted); font-size: 11px; line-height: 1.55;

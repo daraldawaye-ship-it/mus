@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from "react";
+import { ChevronLeft } from "lucide-react";
 import { marketRelatedCardRules, type MarketCard, type MarketKind, type MarketMeta, type MarketReferenceEntry, type MarketRelatedMedicinesPage } from "../../../../packages/contracts/src/medicine-market";
 import { useSession } from "../api";
 import { useMarketInfiniteQuery } from "../market-query";
@@ -56,8 +57,34 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
   const emptyMessage = card.kind === "medicine" && !list.marketStatus?.partial
     ? card.data.compositionId ? "لا توجد أصناف أخرى مرتبطة بنفس التركيب." : "لم يُربط هذا الصنف بتركيب بعد."
     : `لا توجد ${itemLabel} مرتبطة${list.marketStatus?.partial ? " محفوظة على هذا الجهاز" : ""}.`;
-  const items = [...new Map((list.data?.pages.flatMap(page => page.items) ?? [])
+  const pages = list.data?.pages ?? [];
+  const items = [...new Map(pages.flatMap(page => page.items)
     .map(item => [item.id, item])).values()];
+  // Pages saved before grouping may still be shown while the cache refreshes.
+  const grouped = card.kind === "agent" && pages.every(page => page.manufacturers !== undefined);
+  const manufacturers = new Map(pages.flatMap(page =>
+    (page.manufacturers ?? []).map(manufacturer => [String(manufacturer.id), manufacturer] as const)));
+  const groups = new Map<string, typeof items>();
+  const unassigned: typeof items = [];
+  if (grouped) {
+    for (const item of items) {
+      const ref = item.data.manufacturerId;
+      const key = typeof ref === "number" || typeof ref === "string" ? String(ref) : "";
+      if (!manufacturers.has(key)) {
+        unassigned.push(item);
+        continue;
+      }
+      const group = groups.get(key);
+      if (group) group.push(item);
+      else groups.set(key, [item]);
+    }
+  }
+  const renderCards = (group: typeof items) => (
+    <div className="market-compact-list">
+      {group.map(item => <MarketCompactCard key={item.id} item={item}
+        type={itemType} references={references} onOpen={onOpen} />)}
+    </div>
+  );
   return (
     <Card className="market-related-medicines">
       <section aria-labelledby={titleId}>
@@ -74,12 +101,29 @@ export function MarketRelatedMedicines({ card, types, references, onOpen }: {
         {list.isSuccess && items.length === 0 && (
           <p className="market-section-empty">{emptyMessage}</p>
         )}
-        {items.length > 0 && (
-          <div className="market-compact-list">
-            {items.map(item => <MarketCompactCard key={item.id} item={item}
-              type={itemType} references={references} onOpen={onOpen} />)}
+        {items.length > 0 && (grouped ? (
+          <div className="market-related-manufacturers">
+            {[...manufacturers].map(([key, manufacturer]) => {
+              const group = groups.get(key);
+              return group && (
+                <div key={key}>
+                  <h3>
+                    <button type="button" className="medicine-market-link" onClick={() => onOpen(manufacturer.id)}>
+                      <bdi>{manufacturer.name}</bdi><ChevronLeft size={13} aria-hidden="true" />
+                    </button>
+                  </h3>
+                  {renderCards(group)}
+                </div>
+              );
+            })}
+            {unassigned.length > 0 && (
+              <div key="unassigned">
+                <h3>أصناف بدون مصنع</h3>
+                {renderCards(unassigned)}
+              </div>
+            )}
           </div>
-        )}
+        ) : renderCards(items))}
         {hasNextPage && (
           <div ref={loadMore} className="market-catalog-section-footer">
             <Button size="compact" variant="secondary" disabled={isFetching}
