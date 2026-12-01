@@ -1,3 +1,4 @@
+import { agentCatalogPath } from "./market/agent-catalog-images.ts";
 import { guestMarketCardData } from "./routes-medicine-market.ts";
 import { mountPublicDiscovery, readPublicDiscovery } from "./market/public-discovery.ts";
 import { userMarketLinksRoutes } from "./routes-user-market-links.ts";
@@ -119,6 +120,8 @@ export async function createApp(options: AppOptions = {}) {
     mcpBusiness.get(["/medicine-market/admin/monitor", "/medicine-market/admin/monitor/count"], market.router);
     mcpBusiness.get("/medicine-market/staging/:sourceId/product-link-status",market.router);
     mcpBusiness.post("/medicine-market/staging/:sourceId/link-product-ids",market.router);
+    mcpBusiness.get(agentCatalogPath,market.router);
+    mcpBusiness.post(agentCatalogPath,market.router);
   }
   // Owner SQL mutations live ONLY on the internal OAuth-dispatched MCP router.
   // This router is never mounted under the website's public /api paths.

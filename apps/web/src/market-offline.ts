@@ -510,6 +510,21 @@ export function publishMarketRead(context: MarketCacheContext, path: string, dat
   }
 }
 
+/** A missing optional gallery must not remove the card or unrelated saved data. */
+export async function invalidateMarketAgentCatalogRead(context:MarketCacheContext,path:string):Promise<void>{
+  if(!context.scope||!isCurrentMarketCacheContext(context))return;
+  const normalized=normalizeMarketPath(path),db=await database();
+  if(!isCurrentMarketCacheContext(context))return;
+  const tx=db.transaction(["entries","metadata"],"readwrite"),done=transactionDone(tx);
+  remove(tx,responseKey(context.scope,normalized));
+  await done;
+  if(!isCurrentMarketCacheContext(context))return;
+  statuses.delete(normalized);
+  dependencies.delete(normalized);
+  emit({type:"cleared",scope:context.scope,path:normalized});
+  broadcastInvalidation({type:"cleared",scope:context.scope,path:normalized});
+}
+
 /** A missing card invalidates its copies, without erasing the market metadata. */
 export async function invalidateMarketCardRead(context: MarketCacheContext, path: string): Promise<void> {
   const match = /^\/medicine-market\/cards\/([1-9]\d*)(?:\/related-medicines)?(?:\?|$)/.exec(path);
@@ -541,7 +556,7 @@ export async function invalidateMarketCardRead(context: MarketCacheContext, path
     for (const row of request.result as Entry[]) {
       const pathname = row.path.split("?", 1)[0];
       if (row.kind === "card" ? (row.data as MarketCard).id === id :
-          pathname === detailPath || pathname === `${detailPath}/related-medicines` ||
+          pathname === detailPath || pathname === `${detailPath}/related-medicines` || pathname === `${detailPath}/agent-catalog` ||
           receivedCards(row.data).some(item => item.id === id)) {
         remove(tx, row.key);
         if (row.kind === "response") affected.add(row.path);

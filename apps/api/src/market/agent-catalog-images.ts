@@ -10,9 +10,9 @@ import { marketNotModified, sendMarketRead } from "./conditional-read.ts";
 import { buildMarketImageVariants } from "./image-variants.ts";
 
 const root="/medicine-market";
-const listPath=root+"/cards/:cardId/agent-catalog";
+export const agentCatalogPath=root+"/cards/:cardId/agent-catalog";
 const maxImages=50;
-const upload=z.object({dataUrl:z.string().max(614424)
+export const agentCatalogUploadSchema=z.object({dataUrl:z.string().max(614424)
   .regex(/^data:image\/webp;base64,[a-zA-Z0-9+/]+={0,2}$/)}).strict();
 type Viewer=(db:Database,req:Request)=>Promise<MarketViewer|null>;
 type Enabled=(db:Database,req:Request)=>Promise<void>;
@@ -30,7 +30,7 @@ export function agentCatalogImagesRoutes(pool:Pool,viewer:Viewer,enabled:Enabled
     if(!row)missing();
     return row;
   };
-  router.get(listPath,handler(async(req,res)=>{
+  router.get(agentCatalogPath,handler(async(req,res)=>{
     const user=await viewer(pool,req);
     await enabled(pool,req);
     const cardId=id(req.params.cardId),card=await getAgent(pool,cardId);
@@ -40,13 +40,13 @@ export function agentCatalogImagesRoutes(pool:Pool,viewer:Viewer,enabled:Enabled
       [cardId]);
     sendMarketRead(req,res,{items});
   }));
-  router.post(listPath,handler(async(req,res)=>{
+  router.post(agentCatalogPath,handler(async(req,res)=>{
     const user=await viewer(pool,req);
     if(!canManage(user)||req.auth?.visitorOnly)deny();
     await enabled(pool,req);
     const cardId=id(req.params.cardId);
     await getAgent(pool,cardId);
-    const input=Buffer.from(parse(upload,req.body).dataUrl.split(",",2)[1]!,"base64");
+    const input=Buffer.from(parse(agentCatalogUploadSchema,req.body).dataUrl.split(",",2)[1]!,"base64");
     if(!input.length||input.length>450*1024)throw new HttpError(413,"agent_catalog_size","حجم الصورة بعد الضغط أكبر من المسموح.");
     const hash=createHash("sha256").update(input).digest("hex");
     const find=async (db:Database)=>(await db.query<Photo>(

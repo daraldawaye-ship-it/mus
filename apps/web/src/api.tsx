@@ -21,7 +21,7 @@ import {readEmployeePreview,isAllowedPreviewRead,useEmployeePreview} from "./emp
 import {
   captureMarketCacheContext, clearMarketCacheScope, confirmMarketRead,
   getMarketCacheScope, isCurrentMarketCacheContext, isMarketCachePath,
-  invalidateMarketCardRead,
+  invalidateMarketAgentCatalogRead, invalidateMarketCardRead,
   normalizeMarketPath, pauseMarketCacheSession, publishMarketRead, readMarketCache, saveMarketRead,
   setMarketCacheSession, setMarketReadStatus,
 } from "./market-offline";
@@ -105,7 +105,9 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
         const error = new ApiFailure(failure?.message ?? "هذه البيانات لم تعد متاحة لهذا الحساب",
           response.status, failure?.code ?? "forbidden");
         markNetworkSuccess();
-        await (response.status === 404 ? invalidateMarketCardRead(context, path) :
+        const galleryMissing=response.status===404 && /^\/medicine-market\/cards\/[1-9]\d*\/agent-catalog$/.test(path);
+        await (galleryMissing ? invalidateMarketAgentCatalogRead(context,path) :
+          response.status === 404 ? invalidateMarketCardRead(context, path) :
           clearMarketCacheScope(context.scope)).catch(() => {});
         const afterClear = captureMarketCacheContext();
         if (afterClear.scope === context.scope && afterClear.generation === context.generation + 1)

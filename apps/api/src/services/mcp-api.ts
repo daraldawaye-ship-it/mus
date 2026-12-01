@@ -1,3 +1,4 @@
+import { agentCatalogPath, agentCatalogUploadSchema } from "../market/agent-catalog-images.ts";
 import { ownerMarketCardNotesPath, ownerMarketCardNotesSchema } from "../market/owner-card-notes.ts";
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
@@ -37,6 +38,11 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
     description:"اقرأ الملاحظة أولًا ومرّر revision في expectedRevision. عند طلب الإضافة احفظ النص السابق وألحق الجديد فقط دون تكرار؛ لا تستبدله إلا بتوجيه صريح.",
     bodyContract:"ownerMarketCardNotesSchema",bodySchema:z.toJSONSchema(ownerMarketCardNotesSchema,{io:"input"})},
 
+  ["GET "+agentCatalogPath]: {source:"market/agent-catalog-images.ts",pathParams:["cardId"],queryFields:[],
+    description:"قائمة صور صفحات كرت الوكيل وحالة ترتيبها."},
+  ["POST "+agentCatalogPath]: {source:"market/agent-catalog-images.ts",pathParams:["cardId"],queryFields:[],
+    description:"للمالك فقط. يضيف صفحة واحدة بصيغة WebP حتى 450 KiB من مصدر مصرح للنشر إلى كرت الوكيل المحدد. يعيد نفس المرجع عند تكرار البايتات.",
+    bodyContract:"agentCatalogUploadSchema",bodySchema:z.toJSONSchema(agentCatalogUploadSchema,{io:"input"})},
   "GET /medicine-market/cards/:cardId/questions": {source:"routes-medicine-market.ts",queryFields:["limit","cursor"],pathParams:["cardId"]},
   "POST /medicine-market/owner/scientific-names-batch": {
     source: "routes-medicine-market.ts", queryFields: [], pathParams: [],
