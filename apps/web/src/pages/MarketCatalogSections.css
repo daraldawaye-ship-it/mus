@@ -104,11 +104,25 @@
 /* Related questions are ready to answer without leaving their parent card. */
 .market-questions-panel {
   min-width: 0; padding: 12px 14px; border-block-end: 1px solid var(--border);
-  display: grid; gap: 8px; justify-items: start;
+  display: grid; gap: 12px; justify-items: start;
 }
 .market-questions-panel :is(h3,h4,p) { margin: 0; }
 .market-questions-panel > :is(article,.market-question-choices,details,form) { width: 100%; min-width: 0; }
-.market-inline-question { border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+/* The frame and heading mark one question; option rows stay visually secondary. */
+.market-inline-question {
+  --question-frame: color-mix(in srgb, var(--primary) 78%, var(--text));
+  border: 2px solid var(--question-frame); border-inline-start-width: 5px;
+  border-radius: 10px; background: var(--surface); padding: 10px;
+  display: grid; gap: 10px;
+}
+.market-questions-panel .market-inline-question > h4 {
+  background: color-mix(in srgb, var(--primary) 15%, var(--surface));
+  border-block-end: 1px solid var(--question-frame); border-radius: 5px 5px 0 0;
+  padding: 8px 10px; font-size: 16px; font-weight: 750; line-height: 1.5; overflow-wrap: anywhere;
+}
+.market-inline-question .question-choice:not(.question-choice-correct,.question-choice-wrong) {
+  border-color: color-mix(in srgb, var(--border) 75%, var(--surface));
+}
 .market-inline-question > .button { justify-self: start; }
 .market-question-choices { display: grid; min-width: 0; gap: 6px; }
 .market-question-choices .question-options { width: 100%; min-width: 0; }
