@@ -15,7 +15,7 @@ import { ZodError } from "zod";
 test("market questions: all three links, permissions, private solutions, cooldown, repeat history and inline pagination", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql", "20261201_market_question_cooldown.sql"])
+  for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql", "20261201_market_question_cooldown.sql", "20261201_scientific_name_insert_statistics.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
   await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member'),(3,'Third'),(4,'Fourth')");
   const query = db.query.bind(db);
@@ -212,6 +212,39 @@ test("market questions: all three links, permissions, private solutions, cooldow
     const final=await call("GET","/cards/"+first.id);
     assert.equal(final.card.revision,first.revision+2);
     assert.equal(final.contributions.length,3);
+  });
+
+  await t.test("bulk scientific inserts initialize statistics and invalidate forward ingredient links", async () => {
+    const aliases = [401001, 401002];
+    const linked = await create("composition", "Fixture with forward links");
+    const unrelated = await create("composition", "Fixture unrelated to forward links");
+    await db.query("UPDATE medicine_market_cards SET data=$2::jsonb WHERE id=$1", [linked.id, JSON.stringify({
+      ingredients: aliases.map(scientificId => ({ scientificId, strength: "10", unit: "mg" })),
+    })]);
+    const seedCache = () => db.query("UPDATE market_card_statistics SET relations='{\"cached\":true}',check_after='infinity' WHERE card_id=ANY($1::integer[])", [[linked.id, unrelated.id]]);
+    const cached = (ids: number[]) => db.query<{ card_id: number; relations: object | null; due: boolean }>(
+      "SELECT card_id,relations,check_after='-infinity' AS due FROM market_card_statistics WHERE card_id=ANY($1::integer[]) ORDER BY card_id", [ids],
+    );
+
+    await seedCache();
+    await db.query(`WITH created AS (
+      INSERT INTO medicine_market_cards(id,kind,name,normalized_name,status,created_by,idempotency_key) OVERRIDING SYSTEM VALUE
+      VALUES ($1,'scientific-name','Forward one','forward one','published',1,$3),
+             ($2,'scientific-name','Forward two','forward two','published',1,$4)
+      RETURNING id
+    ) SELECT id FROM created`, [...aliases, randomUUID(), randomUUID()]);
+    assert.deepEqual((await cached([linked.id, unrelated.id, ...aliases])).rows, [
+      { card_id: linked.id, relations: null, due: true },
+      { card_id: unrelated.id, relations: { cached: true }, due: false },
+      ...aliases.map(card_id => ({ card_id, relations: null, due: true })),
+    ]);
+
+    await seedCache();
+    await db.query("UPDATE medicine_market_cards SET archived=true WHERE id=$1", [aliases[0]]);
+    assert.deepEqual((await cached([linked.id, unrelated.id])).rows, [
+      { card_id: linked.id, relations: null, due: true },
+      { card_id: unrelated.id, relations: { cached: true }, due: false },
+    ]);
   });
 
 });
