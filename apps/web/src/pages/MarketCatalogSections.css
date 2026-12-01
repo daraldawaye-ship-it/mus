@@ -165,3 +165,32 @@
 .medicine-market details.medicine-market-catalog-options { padding-inline: 0; }
 .medicine-market-catalog-options > summary { width: fit-content; color: var(--text); }
 .medicine-market-catalog-options[open] > summary { margin-block-end: 8px; }
+
+/* Table-like spacing for linked questions without clipping long choices. */
+.market-questions-panel:has(.market-inline-question) { gap: 7px; }
+.market-inline-question { padding: 6px; gap: 5px; }
+.market-questions-panel .market-inline-question > h4 {
+  padding: 4px 8px; font-size: 15px; line-height: 1.3;
+}
+.market-questions-panel .market-inline-question > h4.has-details {
+  min-height: 28px; padding-inline-end: 37px;
+}
+.market-inline-question .market-question-choices { gap: 4px; }
+.market-inline-question .question-options { gap: 2px; }
+.market-inline-question .question-choice {
+  min-height: 24px; padding: 2px 7px; gap: 6px; font-size: 14px; line-height: 18px;
+}
+.market-inline-question .question-choice input[type="radio"] {
+  flex-basis: 14px; width: 14px; height: 14px; margin-block-start: 2px;
+}
+.market-inline-question .question-choice input[type="radio"]::before { width: 6px; height: 6px; }
+.market-inline-question .question-result { padding: 4px 7px; line-height: 1.35; }
+.market-inline-question .inline-disclosure-trigger {
+  width: 26px; height: 26px; inset-block-start: 7px; inset-inline-end: 9px;
+}
+@media (min-width: 601px) {
+  .market-inline-question .inline-disclosure-panel:not([hidden]) { inset-block-start: 36px; }
+}
+@media (max-width: 600px) {
+  .market-inline-question .question-choice { min-height: 30px; padding-block: 5px; }
+}
