@@ -312,6 +312,12 @@
 .medicine-market-medicine-overview.has-photo > dl { padding-inline-end:clamp(8px, 2vw, 18px); }
 .medicine-market-medicine-relations { display:grid; align-content:start; gap:8px; min-width:0; margin:0; }
 .medicine-market-medicine-relations > div { display:grid; gap:2px; min-width:0; }
+.medicine-market-medicine-relations > .medicine-market-medicine-fact-inline {
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+}
+.medicine-market-medicine-fact-inline > dt { flex:none; }
 .medicine-market-medicine-relations dt { color:var(--muted); font-size:12px; }
 .medicine-market-medicine-relations dd { min-width:0; margin:0; overflow-wrap:anywhere; }
 .medicine-market-medicine-relations .medicine-market-link { max-width:100%; }
