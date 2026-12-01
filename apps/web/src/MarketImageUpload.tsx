@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { api } from "./api";
 import { MarketProductImage } from "./MarketProductImage";
 
@@ -46,7 +46,7 @@ export async function prepareMarketImage(file:File,profile:PictureProfile="medic
 }
 
 export function MarketImageUpload({
-  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,
+  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,trigger,
 }:{
   cardId:number;
   value:unknown;
@@ -54,7 +54,9 @@ export function MarketImageUpload({
   disabled?:boolean;
   onBusyChange?:(busy:boolean)=>void;
   prescription?:boolean;
+  trigger?:(choose:()=>void,disabled:boolean)=>ReactNode;
 }){
+  const input=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [size,setSize]=useState<number|null>(null);
@@ -79,6 +81,15 @@ export function MarketImageUpload({
       setBusy(false);onBusyChange?.(false);
     }
   }
+  const field=<input ref={input} type="file" accept="image/*,.gif" hidden={!!trigger}
+    aria-label={prescription?"اختر صورة بديلة للوصفة":"اختر صورة للكرت"}
+    onChange={(event)=>void upload(event)} disabled={disabled||busy}/>;
+  if(trigger)return <>
+    {field}
+    {trigger(()=>input.current?.click(),disabled||busy)}
+    {busy&&<small role="status">جارٍ تجهيز الصورة ورفعها…</small>}
+    {error&&<small role="alert" className="image-upload-error">{error}</small>}
+  </>;
   return <div className="field image-upload">
     <label>{prescription?"صورة الوصفة الطبية — قابلة للاستبدال":"صورة الكرت — رفع من الجهاز"}</label>
     {prescription&&<small className="muted">
@@ -89,10 +100,7 @@ export function MarketImageUpload({
         trimLegacyPadding={!prescription}
         style={{maxWidth:260,maxHeight:380,width:"auto",height:"auto",objectFit:"contain"}}
         alt={prescription?"معاينة الوصفة":"معاينة صورة الكرت"}/>}
-      <input type="file" accept="image/*,.gif"
-        aria-label={prescription?"اختر صورة بديلة للوصفة":"اختر صورة للكرت"}
-        onChange={(event)=>void upload(event)}
-        disabled={disabled||busy}/>
+      {field}
       {preview&&!prescription&&<button type="button" disabled={disabled||busy}
         onClick={()=>{onChange(null);setSize(null);setError("");}}>إزالة الصورة</button>}
     </div>

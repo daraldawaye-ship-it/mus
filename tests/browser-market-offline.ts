@@ -288,14 +288,23 @@ try {
   let releaseRelatedResponse!: () => void;
   heldRelatedResponse = new Promise<void>(resolve => { releaseRelatedResponse = resolve; });
   const nextRelatedPath = "/medicine-market/cards/901/related-medicines?cursor=126";
+  const pendingRelated = page.waitForRequest(request => request.url() === origin + "/api" + nextRelatedPath);
   await page.goto(`${origin}/?card=901`);
   await page.locator(".medicine-market-detail-heading").waitFor();
   await page.locator(".market-related-medicines .market-compact-card").first().waitFor();
   const manufacturerGroups = page.locator(".market-related-manufacturers > div");
   await manufacturerGroups.getByRole("heading", { name: "المصنع الأول", exact: true }).waitFor();
-  const pendingRelated = page.waitForRequest(request => request.url() === origin + "/api" + nextRelatedPath);
-  await page.locator(".market-related-medicines .market-catalog-section-footer").scrollIntoViewIfNeeded();
+  const footer = page.locator(".market-related-medicines .market-catalog-section-footer");
+  // Bring the footer within prefetch distance but leave it out of the viewport.
+  await footer.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    if (rect.top > window.innerHeight + 420)
+      window.scrollBy(0, rect.top - window.innerHeight - 400);
+  });
   await pendingRelated;
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > window.innerHeight),
+    "The next agent page starts before the footer enters the viewport");
+  await footer.getByText("جارٍ تحميل المزيد…", { exact: true }).waitFor({ state: "attached" });
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   assert.deepEqual(await manufacturerGroups.getByRole("heading", { level: 3 }).allTextContents(), ["المصنع الأول"]);
   assert.equal(await manufacturerGroups.nth(0).locator(".market-compact-card").count(), 20);

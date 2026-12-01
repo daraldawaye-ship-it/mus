@@ -224,8 +224,8 @@ const marketOverviewPhotoAlts:Partial<Record<Kind,string>>={
   "scientific-name":"صورة الاسم العلمي", "dosage-form":"صورة الشكل الصيدلاني",
 };
 
-function MarketAddPhoto({onAdd}:{onAdd:()=>void}){
-  return <button type="button" className="medicine-market-medicine-photo medicine-market-add-photo" onClick={onAdd}>
+function MarketAddPhoto({onAdd,disabled}:{onAdd:()=>void;disabled:boolean}){
+  return <button type="button" className="medicine-market-medicine-photo medicine-market-add-photo" onClick={onAdd} disabled={disabled}>
     <span className="medicine-market-add-field"><Pencil size={15} aria-hidden="true"/>إضافة صورة</span>
   </button>;
 }
@@ -248,15 +248,15 @@ function DirectoryPhone({value}:{value:string}){
   </div>;
 }
 
-function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd}:{
+function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd,addPhoto}:{
   card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
-  onOpen:(id:number)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;
+  onOpen:(id:number)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;addPhoto?:ReactNode;
 }){
   const agent=card.kind==="agent";
   const keys=marketOverviewFields[card.kind]??[];
   const photoAlt=marketOverviewPhotoAlts[card.kind];
   const hasPhoto=!!photoAlt&&hasMarketCardImage(card);
-  const showAddPhoto=!!photoAlt&&!hasPhoto&&canAdd("image");
+  const showAddPhoto=!!photoAlt&&!hasPhoto&&!!addPhoto;
   const rows=keys.flatMap(key=>{
     const field=fields.find(candidate=>candidate.key===key&&candidate.visibility==="public");
     if(!field)return [];
@@ -268,7 +268,7 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
   return <div className="medicine-market-overview-details">
     {(hasPhoto||showAddPhoto)&&<div className="medicine-market-directory-cover">
       {hasPhoto?<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt={photoAlt!}/>:
-        <MarketAddPhoto onAdd={()=>onAdd(card.id,"image")}/>}
+        addPhoto}
     </div>}
     {(rows.length>0||(agent&&linkedManufacturers!==undefined))&&<dl className="medicine-market-medicine-relations">
       {rows.map(({key,field,value,filled})=><div key={key}>
@@ -291,7 +291,8 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
   </div>;
 }
 
-function MedicineDetailHeading({card,onOpen,canAdd,onAdd}:{
+function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
+  addPhoto?:ReactNode;
   card:MarketCard;onOpen:(id:number)=>void;
   canAdd:(field:MedicineMissingField)=>boolean;
   onAdd:(id:number,field:MedicineMissingField)=>void;
@@ -308,7 +309,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd}:{
   const classificationId=composition.data?.card.id===compositionId&&composition.data?.card.kind==="composition"
     ? marketRelationId(composition.data.card.data.drugClassificationId) : undefined;
   const hasPhoto=hasMarketCardImage(card);
-  const showAddPhoto=!hasPhoto&&canAdd("image");
+  const showAddPhoto=!hasPhoto&&!!addPhoto;
   const classificationTarget=compositionId&&composition.data?.card.id===compositionId&&
     composition.data.card.kind==="composition"&&!composition.data.card.archived
     ?compositionId:undefined;
@@ -346,7 +347,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd}:{
         </div>)}
       </dl>
       {hasPhoto&&<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt="صورة الصنف"/>}
-      {showAddPhoto&&<MarketAddPhoto onAdd={()=>onAdd(card.id,"image")}/>}
+      {showAddPhoto&&addPhoto}
     </div>
     <dl className="medicine-market-medicine-relations medicine-market-medicine-entities">
       {entities.map(([label,id,key])=><div key={label}>
@@ -1208,7 +1209,8 @@ type MarketFieldDraft = {
 };
 
 /** Keep each field's draft and original value independent while another saves. */
-export function MarketInlineField({card,field,references,canEdit,disabled,onOpen,editRequest,onEditOpened}:{
+export function MarketInlineField({card,field,references,canEdit,disabled,onOpen,editRequest,onEditOpened,quickPhoto=false}:{
+  quickPhoto?:boolean;
   card:MarketCard;
   field:FieldDefinition;
   references:MarketReferenceEntry[];
@@ -1341,6 +1343,29 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     const next={...current.current,value};update(next);
     if(immediate||(field.key==="image"&&!uploading.current))void save(next);
   }
+  function imageBusyChanged(value:boolean){
+    uploading.current=value;
+    if(!guard.isCurrent())return;
+    setImageBusy(value);
+    // The URL arrives before busy clears. Failed uploads retain the uploader error.
+    const next=current.current;
+    if(!value&&next&&JSON.stringify(next.value)!==JSON.stringify(next.initialValue))void save(next);
+  }
+  if(quickPhoto&&field.key==="image")return <div className="medicine-market-quick-photo">
+    <MarketImageUpload cardId={card.id} value={draft?.value??value} disabled={!canEdit||disabled||busy||imageBusy}
+      onChange={change} onBusyChange={loading=>{
+        if(loading)start();
+        imageBusyChanged(loading);
+      }} trigger={(choose,unavailable)=><MarketAddPhoto onAdd={choose} disabled={unavailable}/>}/>
+    {busy&&<small role="status">جارٍ حفظ الصورة…</small>}
+    {message&&<small role="status">{message}</small>}
+    {error&&<><Notice tone="error">{error}</Notice>
+      {recovery!=="duplicate"&&<Button type="button" size="compact" disabled={!canEdit||disabled||busy||imageBusy}
+        onClick={()=>recovery==="stale"?void reviewCurrent():void save(undefined,true)}>
+        {recovery==="stale"?"مراجعة القيمة الحالية":recovery==="review"?"حفظ تعديلي":"إعادة المحاولة"}
+      </Button>}
+    </>}
+  </div>;
   if(card.kind==="prescription"&&field.type==="prescription-lines")
     return <PrescriptionLinesInline card={card} canEdit={canEdit}
       disabled={disabled} onOpen={onOpen}/>;
@@ -1382,14 +1407,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         <FieldEditor field={field} value={draft.value} references={references}
           cardData={draft.cardData} cardId={card.id} cardKind={card.kind}
           disabled={!canEdit||disabled||busy||imageBusy} onChange={change}
-          onImageBusyChange={value=>{
-            uploading.current=value;
-            if(!guard.isCurrent())return;
-            setImageBusy(value);
-            // The new URL arrives before busy clears. Failed uploads retain their error.
-            const next=current.current;
-            if(!value&&next&&JSON.stringify(next.value)!==JSON.stringify(next.initialValue))void save(next);
-          }}/>
+          onImageBusyChange={imageBusyChanged}/>
         <details className="medicine-market-inline-source">
           <summary>مصدر المعلومة أو ملاحظتك — اختياري</summary>
           <Field label="مصدر المعلومة أو ملاحظتك" value={draft.source} maxLength={1000}
@@ -2070,6 +2088,10 @@ export function MedicineMarketPage({
   const overviewEnglishName=card&&typeof card.data.englishName==="string"?card.data.englishName.trim():"";
   const canAddOverview=(field:OverviewField)=>!!card&&!busy&&canEditField(card,field)&&
     detailFields.some(candidate=>candidate.key===field&&candidate.visibility==="public");
+  const photoField=detailFields.find(field=>field.key==="image"&&field.visibility==="public");
+  const addPhoto=card&&photoField&&!hasMarketCardImage(card)&&canEditField(card,"image")?
+    <MarketInlineField key={`quick-photo:${user?.id??"guest"}:${card.id}`} card={card} field={photoField}
+      references={references} canEdit disabled={busy} onOpen={openCard} quickPhoto/>:undefined;
   function openMissingField(id:number,field:OverviewField){
     if(!card||busy||!canEditField(card,field))return;
     if(id!==card.id)openCard(id);
@@ -2193,7 +2215,7 @@ export function MedicineMarketPage({
           {selected ? (
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>
-                {card?.kind==="medicine" ? <MedicineDetailHeading card={card} onOpen={openCard} onAdd={openMissingField}
+                {card?.kind==="medicine" ? <MedicineDetailHeading card={card} onOpen={openCard} onAdd={openMissingField} addPhoto={addPhoto}
                   canAdd={field=>!busy&&canEditField(card,field)&&
                     (field==="drugClassificationId"||detailFields.some(candidate=>candidate.key===field))}/> :
                 card && <>
@@ -2204,7 +2226,7 @@ export function MedicineMarketPage({
                         <bdi lang="en" dir="ltr">{overviewEnglishName}</bdi>}
                     </h2></div>
                     <MarketOverviewDetails card={card} fields={detailFields} linkedManufacturers={detail.data?.linkedManufacturers}
-                      onOpen={openCard} onAdd={openMissingField} canAdd={canAddOverview}/>
+                      onOpen={openCard} onAdd={openMissingField} addPhoto={addPhoto} canAdd={canAddOverview}/>
                   </div> : <>
                     <div className="medicine-market-detail-heading">
                       <span className="medicine-market-card-icon"><KindIcon kind={card.kind} size={30} /></span>
@@ -2216,7 +2238,7 @@ export function MedicineMarketPage({
                     </div>
                     {hasExtraOverview&&<div className="medicine-market-overview-actions">
                       <MarketOverviewDetails card={card} fields={detailFields} onOpen={openCard}
-                        onAdd={openMissingField} canAdd={canAddOverview}/>
+                        onAdd={openMissingField} addPhoto={addPhoto} canAdd={canAddOverview}/>
                     </div>}
                   </>}
                 </>}

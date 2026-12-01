@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { marketRelatedCardRules, marketRelatedViews, type MarketCard, type MarketKind, type MarketMeta, type MarketReferenceEntry, type MarketRelatedMedicinesPage, type MarketRelatedView } from "../../../../packages/contracts/src/medicine-market";
 import { useSession } from "../api";
@@ -32,6 +32,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
   const { user } = useSession();
   const titleId = useId();
   const loadMore = useRef<HTMLDivElement>(null);
+  const [delayedNextPage, setDelayedNextPage] = useState(false);
   const title = view ? viewTitles[view] : titles[card.kind];
   const relatedKind = view ? marketRelatedViews[view].kind : marketRelatedCardRules[card.kind]?.kind;
   const itemLabel = relatedLabels[relatedKind ?? "medicine"];
@@ -50,7 +51,12 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
     enabled: !!title,
     preferFreshPage: cursor => card.kind === "agent" && cursor !== null,
   });
-  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = list;
+  const { fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = list;
+  useEffect(() => {
+    if (!isFetchingNextPage) { setDelayedNextPage(false); return; }
+    const timer = window.setTimeout(() => setDelayedNextPage(true), 500);
+    return () => window.clearTimeout(timer);
+  }, [isFetchingNextPage, card.id, view]);
   useEffect(() => {
     if (!loadMore.current || !hasNextPage || isFetching || isFetchNextPageError ||
         typeof IntersectionObserver === "undefined") return;
@@ -59,10 +65,10 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
         observer.disconnect();
         void fetchNextPage({ cancelRefetch: false });
       }
-    }, { rootMargin: "160px" });
+    }, { rootMargin: card.kind === "agent" ? "0px 0px 640px 0px" : "160px" });
     observer.observe(loadMore.current);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, card.id]);
+  }, [fetchNextPage, hasNextPage, isFetching, isFetchNextPageError, card.id, card.kind, view]);
 
   if (!title) return null;
   const emptyMessage = card.kind === "medicine" && !list.marketStatus?.partial
@@ -140,7 +146,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
           <div ref={loadMore} className="market-catalog-section-footer">
             <Button size="compact" variant="secondary" disabled={isFetching}
               onClick={() => void fetchNextPage({ cancelRefetch: false })}>
-              {list.isFetchingNextPage ? "جارٍ تحميل المزيد…" :
+              {isFetchingNextPage && delayedNextPage ? "جارٍ تحميل المزيد…" :
                 isFetchNextPageError ? "إعادة المحاولة" : "عرض المزيد"}
             </Button>
           </div>

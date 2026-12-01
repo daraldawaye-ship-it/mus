@@ -24,7 +24,7 @@ function Fixture(){
  const field=marketTypes.find(t=>t.key===card.kind).fields.find(f=>f.key===key);
  return <><MarketInlineField card={card} field={{...field,points:{add:0,edit:0},policyRevision:0}}
    references={[{kind:'city',code:'test-city',name:'مدينة الاختبار',parentCode:null}]}
-   canEdit={!params.has("readonly")} disabled={false} onOpen={id=>document.body.dataset.opened=String(id)}/>
+   canEdit={!params.has("readonly")} disabled={false} quickPhoto={params.has("quickPhoto")} onOpen={id=>document.body.dataset.opened=String(id)}/>
    <button id='outside' type='button'>خارج الحقل</button></>;
 }
 const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
@@ -40,7 +40,7 @@ const testOrigin=`http://127.0.0.1:${address.port}`;
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,headless:true,args:["--no-sandbox"]});
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(check:()=>boolean){for(let i=0;i<250;i++){if(check())return;await pause(20);}assert.ok(check(),"Expected auto-save did not occur");}
-async function setup(field:string,kind:string,data:Record<string,unknown>={},pending=false,viewport={width:1280,height:800},readonly=false){
+async function setup(field:string,kind:string,data:Record<string,unknown>={},pending=false,viewport={width:1280,height:800},readonly=false,quickPhoto=false){
  const page=await browser.newPage({viewport});
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  const card={id:101,kind,name:"كرت الاختبار",data,status:"published",archived:false,revision:1,createdBy:1,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),likes:0,ratingCount:0,ratingAverage:null,myLiked:false,myRating:null};
@@ -69,8 +69,8 @@ async function setup(field:string,kind:string,data:Record<string,unknown>={},pen
    if(/\/cards\/\d+$/.test(url.pathname))return send({card:{...card,id:202,name:"اختيار الاختبار"}});
    return send({});
  });
- await page.goto(`${testOrigin}/autosave-test.html?field=${field}${readonly?"&readonly":""}`);
- await page.locator(".medicine-market-field").waitFor();
+ await page.goto(`${testOrigin}/autosave-test.html?field=${field}${readonly?"&readonly":""}${quickPhoto?"&quickPhoto":""}`);
+ await page.locator(quickPhoto?".medicine-market-quick-photo":".medicine-market-field").waitFor();
  const edit=async()=>{
    await page.locator("button[title^='تعديل']").first().click();
    assert.equal(await page.getByRole("button",{name:"حفظ المساهمة",exact:true}).count(),0);
@@ -92,6 +92,27 @@ try{
  const gif=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
  t=await setup("image","agent");await t.edit();await t.page.locator("input[type=file]").setInputFiles({name:"test.gif",mimeType:"image/gif",buffer:gif});await until(()=>!!t.card.data.image);assert.equal(t.uploads(),1);assert.equal(t.calls.length,1);await t.close();
  t=await setup("image","agent");await t.edit();t.failUpload();await t.page.locator("input[type=file]").setInputFiles({name:"test.gif",mimeType:"image/gif",buffer:gif});await t.page.locator(".image-upload-error").waitFor();assert.equal(t.calls.length,0);assert.equal(await t.page.locator("input[type=file]").count(),1);await t.close();
+ for(const width of [390,1280]){
+   t=await setup("image","scientific-name",{},false,{width,height:800},false,true);
+   const picker=t.page.waitForEvent("filechooser");
+   await t.page.getByRole("button",{name:"إضافة صورة",exact:true}).click();
+   const chooser=await picker;
+   assert.equal(t.uploads(),0,"Opening the picker must not upload before a file is chosen");
+   assert.equal(t.calls.length,0,"Opening the picker must not send a contribution");
+   await chooser.setFiles({name:"photo.gif",mimeType:"image/gif",buffer:gif});
+   await until(()=>!!t.card.data.image);
+   assert.equal(t.uploads(),1);
+   assert.equal(t.calls.length,1);
+   assert.equal(t.calls[0].fieldKey,"image");
+   assert.equal(t.calls[0].expectedValue,null);
+   await t.close();
+ }
+ t=await setup("image","scientific-name",{},true,{width:390,height:800},false,true);
+ await t.page.locator("input[type=file]").setInputFiles({name:"pending.gif",mimeType:"image/gif",buffer:gif});
+ await t.page.getByText("تم إرسال المساهمة للمصادقة.",{exact:true}).waitFor();
+ assert.equal(t.card.data.image,undefined,"Unapproved contribution must not be published");
+ assert.equal(t.calls.length,1);
+ await t.close();
  t=await setup("name","agent",{},true);await t.edit();await t.page.getByLabel("الاسم",{exact:true}).fill("مقترح فقط");await t.outside();await t.page.getByText("تم إرسال المساهمة للمصادقة.",{exact:true}).waitFor();assert.equal(t.card.name,"كرت الاختبار");await t.close();
  t=await setup("prescriptionLines","prescription",{prescriptionLines:[{kind:"medicine",id:null}]});await t.edit();assert.equal(await t.page.getByRole("button",{name:"حفظ السطر",exact:true}).count(),0);await t.page.getByRole("combobox").fill("اختيار");await t.page.getByRole("option").first().click();await until(()=>t.calls.length===1);await t.page.getByRole("button",{name:"+ إضافة سطر",exact:true}).click();await until(()=>t.calls.length===2);await t.page.getByRole("button",{name:"− حذف السطر الأخير",exact:true}).click();await pause(100);assert.equal(t.calls.length,2,"Deletion must still require confirmation");await t.page.getByRole("button",{name:"تأكيد حذف السطر الأخير",exact:true}).click();await until(()=>t.calls.length===3);await t.close();
  for(const width of [390,1280]){
