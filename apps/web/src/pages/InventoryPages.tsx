@@ -18,7 +18,6 @@ import {
   inventorySettingsSchema,
   stockAdjustmentSchema,
   stockMovementKinds,
-  countedStockSmallest,
   stockMovementKindLabels,
   stockTransferSchema,
   type InventorySettings,
@@ -46,6 +45,7 @@ import { usePageDirectory } from "../page-directory";
 import { firstUnitStockText, invoiceSearchStock } from "../sale-stock-quantity";
 import { signedStockMovementQuantity, stockMovementOperationReference } from "../stock-movement-display";
 import { adenInvoiceToday } from "../invoice-save-date";
+import { stockCountPreview, stockCountSmallestLabel } from "../stock-count-preview";
 import {
   Button,
   Card,
@@ -1549,24 +1549,24 @@ function OperationEditor({
     if (dirty && !window.confirm("توجد بيانات جرد غير محفوظة. هل تريد الإغلاق دون حفظ؟")) return;
     onClose();
   }
-  let preview = "";
-  if (item) {
+  const adjustmentPreview = mode === "adjustment" && item
+    ? stockCountPreview(
+        { unit1: fields.countUnit1 || "0", unit2: fields.countUnit2 || "0", unit3: fields.countUnit3 || "0" },
+        item,
+        targetReady && !batch.isFetching && !batch.error && !unknown && !result ? batchQuantity : null,
+      )
+    : null;
+  const smallestUnitLabel = item ? stockCountSmallestLabel(item) : "أصغر جزء";
+  let preview = adjustmentPreview ? `الإجمالي ${adjustmentPreview.counted} (${smallestUnitLabel})` : "";
+  if (mode === "transfer" && item) {
     try {
-      if (mode === "adjustment") {
-        const total = countedStockSmallest({
-          unit1: fields.countUnit1 || "0",
-          unit2: item.factor2 > 1 ? fields.countUnit2 || "0" : undefined,
-          unit3: item.factor3 > 1 ? fields.countUnit3 || "0" : undefined,
-        }, item);
-        preview = `الإجمالي ${total.toString()} من أصغر جزء`;
-      } else {
-        const conversion = convertItemQuantity({ quantity: fields.quantity, unit: fields.unit }, item);
-        preview = `${quantityText(conversion.unit1)} ${item.unit1Name} · ${conversion.smallestUnits} من أصغر جزء`;
-      }
+      const conversion = convertItemQuantity({ quantity: fields.quantity, unit: fields.unit }, item);
+      preview = `${quantityText(conversion.unit1)} ${item.unit1Name} · ${conversion.smallestUnits} من أصغر جزء`;
     } catch {
       /* Keep the user's incomplete input intact. */
     }
   }
+  const adjustmentDelta = adjustmentPreview?.delta ?? null;
   // "Zero" is an explicit BUTTON action, never inferred from the count.
   // Counted quantities (even 0) stay ordinary physical reconciliations;
   // only the zero-location button bypasses shelf/expiry/composition inputs.
@@ -2056,7 +2056,21 @@ function OperationEditor({
                     "تعذر تحميل إجمالي رصيد الصنف. أعد تحميل الرصيد قبل الترحيل."
                   ) : (
                     <>
-                      إجمالي الرصيد قبل الجرد: {exact(batchQuantity)} من أصغر جزء.
+                      إجمالي الرصيد قبل الجرد: {exact(batchQuantity)} ({smallestUnitLabel}).
+                      {adjustmentDelta !== null && (
+                        <>
+                          <br />
+                          <strong aria-live="polite">
+                            فرق الجرد المتوقع:{" "}
+                            {adjustmentDelta === 0n ? "لا فرق" : (
+                              <>
+                                {adjustmentDelta > 0n ? "زيادة" : "عجز"}{" "}
+                                {exact(`${adjustmentDelta > 0n ? "+" : ""}${adjustmentDelta}`)} ({smallestUnitLabel})
+                              </>
+                            )}
+                          </strong>
+                        </>
+                      )}
                       {batch.data && batch.data.batchCount > 1
                         ? ` الرصيد موزع على ${batch.data.batchCount} دفعات؛ سيتم خصم أي عجز من أقرب انتهاء دون دمج تواريخ الدفعات.`
                         : ""}
