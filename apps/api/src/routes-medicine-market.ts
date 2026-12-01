@@ -572,11 +572,19 @@ async function applyField(
   field: MarketField,
   value: unknown,
 ) {
-  if (field.key === "name")
-    await db.query(
-      "UPDATE medicine_market_cards SET name=$2,normalized_name=$3,status='published',revision=revision+1,updated_at=now() WHERE id=$1",
-      [row.id, value, norm(value as string)],
-    );
+  if (field.key === "name") {
+    try {
+      await db.query(
+        "UPDATE medicine_market_cards SET name=$2,normalized_name=$3,status='published',revision=revision+1,updated_at=now() WHERE id=$1",
+        [row.id, value, norm(value as string)],
+      );
+    } catch (cause) {
+      const pg = cause as { code?: string; constraint?: string } | null;
+      if (pg?.code === "23505" && pg.constraint === "medicine_market_name_unique")
+        throw new HttpError(409, "market_duplicate_name", "هذا الاسم موجود في كرت آخر من النوع نفسه. ابحث عن الاسم لفتح الكرت الموجود، أو اختر اسمًا مختلفًا.");
+      throw cause;
+    }
+  }
   else
     await db.query(
       "UPDATE medicine_market_cards SET data=jsonb_set(data,ARRAY[$2]::text[],$3::jsonb,true),revision=revision+1,updated_at=now() WHERE id=$1",
@@ -1870,7 +1878,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       deny("هذا الكرت مؤرشف أو مرفوض");
     const previous =
       field.key === "name" ? card.name : (card.data[field.key] ?? null);
-    if (!same(previous, expected)) throw conflict();
+    if (!same(previous, expected))
+      throw new HttpError(409, "market_field_changed", "تغيّرت قيمة الحقل منذ فتحه. راجع القيمة الحالية قبل الحفظ.");
     if (same(previous, value))
       throw new HttpError(400, "unchanged", "لم تتغير قيمة الحقل");
     if (

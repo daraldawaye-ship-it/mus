@@ -25,8 +25,9 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiFailure, useScopeGuard, useSession } from "../api";
-import { useMarketOffline, useMarketQuery } from "../market-query";
+import { useMarketCacheScope, useMarketOffline, useMarketQuery } from "../market-query";
 import { useMarketImage } from "../market-offline-images";
+import { captureMarketCacheContext, saveMarketRead } from "../market-offline";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { recordInterest } from "../InterestTracker";
 import { MarketImageUpload, prepareMarketImage } from "../MarketImageUpload";
@@ -1091,9 +1092,25 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   const pending=useRef(false),cancelled=useRef(false),uploading=useRef(false);
   const retry=useRef<{json:string;key:string}|null>(null);
   const editor=useRef<HTMLFormElement>(null);
+  const blocked=useRef<"stale"|"duplicate"|"review"|null>(null);
+  const [recovery,setRecovery]=useState<typeof blocked.current>(null);
+  const scope=useMarketCacheScope();
+  const detailKey=["medicine-market",user?.id,"card",card.id,"market-scope",scope] as const;
+  const confirmed=useRef<{scope:typeof scope;card:MarketCard}|null>(null);
+  function block(next:typeof blocked.current){blocked.current=next;setRecovery(next);}
+  function applyServerCard(saved:MarketCard){
+    const remembered=confirmed.current;
+    if(remembered?.scope===scope&&remembered.card.id===saved.id&&remembered.card.revision>saved.revision)return;
+    confirmed.current={scope,card:saved};
+    client.setQueryData<Detail>(detailKey,previous=>
+      previous&&saved.revision>=previous.card.revision?{...previous,card:saved}:previous);
+  }
   const [busy,setBusy]=useState(false),[imageBusy,setImageBusy]=useState(false);
   const [error,setError]=useState(""),[message,setMessage]=useState("");
-  const value=field.key==="name"?card.name:card.data[field.key];
+  const remembered=confirmed.current;
+  const shown=remembered?.scope===scope&&remembered.card.id===card.id&&remembered.card.revision>card.revision
+    ?remembered.card:card;
+  const value=field.key==="name"?shown.name:shown.data[field.key];
   const complex=field.key==="image"||["contacts","ingredients","accounting","prescription-lines"].includes(field.type);
   // Discrete choices commit immediately; text/compound values commit on field exit.
   const immediate=!complex&&(["boolean","reference","relation","date"].includes(field.type)||!!field.options?.length);
@@ -1105,17 +1122,41 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   function update(next:MarketFieldDraft|null){current.current=next;setDraft(next);}
   function start(){
     if(!canEdit||disabled||pending.current)return;
-    cancelled.current=false;setError("");setMessage("");
+    cancelled.current=false;block(null);setError("");setMessage("");
     const initialValue=structuredClone(value??(field.type==="boolean"?false:
       ["contacts","ingredients","accounting","prescription-lines"].includes(field.type)?[]:""));
     update({value:initialValue,initialValue:structuredClone(initialValue),
-      expectedValue:structuredClone(value??null),cardData:structuredClone(card.data),source:""});
+      expectedValue:structuredClone(value??null),cardData:structuredClone(shown.data),source:""});
   }
   function cancel(){
     if(pending.current||uploading.current)return;
-    cancelled.current=true;update(null);setError("");
+    cancelled.current=true;block(null);update(null);setError("");
   }
-  async function save(next=current.current){
+  async function reviewCurrent(){
+    const next=current.current;
+    if(!next||blocked.current!=="stale"||pending.current||!guard.isCurrent())return;
+    pending.current=true;setBusy(true);
+    try{
+      const latest=await api<Detail>(`${ROOT}/cards/${card.id}`,{marketRequireNetwork:true});
+      if(!guard.isCurrent())return;
+      const known=client.getQueryData<Detail>(detailKey)?.card;
+      const fresh=known&&known.revision>latest.card.revision?known:latest.card;
+      const actual=(field.key==="name"?fresh.name:fresh.data[field.key])??null;
+      applyServerCard(fresh);
+      if(JSON.stringify(actual)===JSON.stringify(next.value)){
+        update(null);block(null);retry.current=null;setError("");setMessage("القيمة محفوظة بالفعل.");return;
+      }
+      update({...next,expectedValue:structuredClone(actual),initialValue:structuredClone(actual),cardData:structuredClone(fresh.data)});
+      retry.current=null;block("review");
+      setError(field.key==="name"?"الاسم المحفوظ الآن: "+String(actual)+". راجع تعديلك ثم اختر حفظه.":"حُمّلت القيمة الحالية. راجع تعديلك قبل حفظه.");
+    }catch(cause){
+      if(guard.isCurrent())setError("تعذر تحديث الكرت. "+errorMessage(cause));
+    }finally{
+      pending.current=false;if(guard.isCurrent())setBusy(false);
+    }
+  }
+  async function save(next=current.current,explicit=false){
+    if(blocked.current&&!(blocked.current==="review"&&explicit))return;
     if(!next||cancelled.current||pending.current||uploading.current||disabled||!canEdit||!guard.isCurrent())return;
     if(JSON.stringify(next.value)===JSON.stringify(next.initialValue)){update(null);return;}
     const payload={fieldKey:field.key,value:next.value,expectedValue:next.expectedValue,
@@ -1123,13 +1164,20 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     const json=JSON.stringify(payload);
     const idempotencyKey=retry.current?.json===json?retry.current.key:crypto.randomUUID();
     retry.current={json,key:idempotencyKey};
-    pending.current=true;setBusy(true);setError("");setMessage("");
-    const requestGuard=guard;
+    block(null);pending.current=true;setBusy(true);setError("");setMessage("");
+    const requestGuard=guard,cacheContext=captureMarketCacheContext(),requestedAt=Date.now();
     try{
-      const result=await api<{contribution?:{status:string;published:boolean}}>(`${ROOT}/cards/${card.id}/contributions`,{
+      const result=await api<{card:MarketCard;contribution?:{status:string;published:boolean}}>(`${ROOT}/cards/${card.id}/contributions`,{
         method:"POST",body:{...payload,idempotencyKey},
       });
       if(!requestGuard.isCurrent())return;
+      if(result.card&&result.contribution?.published){
+        applyServerCard(result.card);
+        const updated=client.getQueryData<Detail>(detailKey);
+        if(updated?.card.revision===result.card.revision)
+          await saveMarketRead(cacheContext,`${ROOT}/cards/${card.id}`,updated,null,requestedAt).catch(()=>false);
+        if(!requestGuard.isCurrent())return;
+      }
       update(null);retry.current=null;
       setMessage(result.contribution?.status==="pending"&&!result.contribution.published
         ?"تم إرسال المساهمة للمصادقة.":"تم الحفظ تلقائيًا.");
@@ -1137,8 +1185,10 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     }catch(cause){
       if(requestGuard.isCurrent()){
         setError("لم يُحفظ التعديل. "+errorMessage(cause));
-        if(cause&&typeof cause==="object"&&"status" in cause&&cause.status===409)
-          void client.invalidateQueries({queryKey:["medicine-market",user?.id,"card",card.id]});
+        if(cause instanceof ApiFailure){
+          if(cause.code==="market_duplicate_name")block("duplicate");
+          else if(cause.code==="market_field_changed")block("stale");
+        }
       }
     }finally{
       pending.current=false;
@@ -1147,6 +1197,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   }
   function change(value:unknown){
     if(!current.current||pending.current||cancelled.current||!guard.isCurrent())return;
+    if(blocked.current==="duplicate"){block(null);setError("");}
     const next={...current.current,value};update(next);
     if(immediate||(field.key==="image"&&!uploading.current))void save(next);
   }
@@ -1215,8 +1266,10 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
               field.key==="image"?"تُحفظ الصورة تلقائيًا بعد الرفع.":
               immediate?"يُحفظ الاختيار تلقائيًا.":"يُحفظ التعديل تلقائيًا عند مغادرة الحقل أو الضغط على Enter."}
           </small>
-          {error&&<Button type="button" size="compact" disabled={!canEdit||disabled||busy||imageBusy}
-            onClick={()=>void save()}>إعادة المحاولة</Button>}
+          {error&&recovery!=="duplicate"&&<Button type="button" size="compact" disabled={!canEdit||disabled||busy||imageBusy}
+            onClick={()=>recovery==="stale"?void reviewCurrent():void save(undefined,true)}>
+            {recovery==="stale"?"مراجعة القيمة الحالية":recovery==="review"?"حفظ تعديلي":"إعادة المحاولة"}
+          </Button>}
           <Button type="button" variant="ghost" size="compact" disabled={busy||imageBusy} onClick={cancel}>إلغاء</Button>
         </div>
       </form>:<>

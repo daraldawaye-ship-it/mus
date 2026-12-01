@@ -20,3 +20,8 @@ idempotency and review rules are unchanged. Errors keep the draft and provide
 Retry, reusing the same idempotency key for the unchanged request. No production
 cards, images, prices or prescriptions are created for regression testing.
 Browser regression: tests/browser-market-autosave.ts (intercepted local API).
+
+### Duplicate names and stale edits (2026-12-01)
+- A published rename that violates the market card name index rolls back the contribution and returns `market_duplicate_name`. The editor explains that the name already belongs to another card and does not retry it automatically.
+- A changed original field value returns `market_field_changed`. The draft remains open; explicitly checking the current value requires the network and never submits the draft. A separate deliberate save uses the confirmed baseline. A subsequent intervening edit is still protected.
+- A published save applies the server's returned card to the scoped detail cache before reopening the editor. Generic temporary failures can still retry the same idempotent request. No changes to card records, links, moderation, or write permissions are bundled with this release.

@@ -54,7 +54,7 @@ function notifyAuthRestored() {
 }
 const marketReads = new Map<string, Promise<unknown>>();
 /** Read-only market data has its own scoped cache, independent of money APIs. */
-async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; marketFresh?: boolean }): Promise<T> {
+async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; marketFresh?: boolean; marketRequireNetwork?: boolean }): Promise<T> {
   path = normalizeMarketPath(path);
   const context = captureMarketCacheContext();
   const current = () => {
@@ -70,6 +70,7 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
   });
   if (isOfflineNow()) {
     savedStatus(false, saved ? undefined : "هذه البيانات لم تُحفظ على هذا الجهاز بعد؛ افتحها مرة أثناء الاتصال.");
+    if (options.marketRequireNetwork) throw new TypeError("يلزم الاتصال لقراءة القيمة الحالية.");
     if (saved) return saved.data;
     throw new TypeError("هذه البيانات لم تُحفظ على هذا الجهاز بعد؛ افتحها مرة أثناء الاتصال.");
   }
@@ -159,7 +160,7 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
       throw error;
     }
     // HTTP rejection is authoritative. Only outages can retain saved data.
-    if (saved && (error instanceof TypeError || error instanceof ApiFailure && error.status >= 500)) {
+    if (!options.marketRequireNetwork && saved && (error instanceof TypeError || error instanceof ApiFailure && error.status >= 500)) {
       current();
       savedStatus(false, "تعذر التحقق من التحديث؛ المعروض هو المحفوظ على الجهاز.");
       return saved.data;
@@ -168,7 +169,7 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
       savedStatus(false, error instanceof Error ? error.message : "تعذر تحميل بيانات السوق");
     throw error;
   };
-  if (saved && !options.marketFresh) {
+  if (saved && !options.marketFresh && !options.marketRequireNetwork) {
     savedStatus(true);
     void refresh().catch(error => { try { recover(error); } catch { /* Status/event carries the failure. */ } });
     return saved.data;
@@ -178,7 +179,7 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
 }
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal; marketFresh?: boolean } = {},
+  options: { method?: string; body?: unknown; signal?: AbortSignal; marketFresh?: boolean; marketRequireNetwork?: boolean } = {},
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const mutation = method !== "GET" && method !== "HEAD";

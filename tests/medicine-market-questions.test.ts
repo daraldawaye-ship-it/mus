@@ -32,7 +32,7 @@ test("market questions: all three links, permissions, private solutions, cooldow
   }, true));
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error instanceof HttpError ? error.status : error instanceof ZodError ? 400 : 500)
-      .json({message:error.message});
+      .json({message:error.message,code:error instanceof HttpError ? error.code : undefined});
   };
   app.use(errors);
   const server = app.listen(0, "127.0.0.1");
@@ -195,4 +195,23 @@ test("market questions: all three links, permissions, private solutions, cooldow
   assert.equal((await call("GET","/cards/"+classification.id+"/questions",undefined,0)).items.length,1);
   await call("PATCH",path+"/archive",{archived:true,revision:(await call("GET",path)).card.revision},1);
   assert.equal((await call("GET","/cards/"+classification.id+"/questions",undefined,0)).items.length,0);
+  await t.test("existing name and changed field are distinct; failed saves leave no changes",async()=>{
+    const first=await create("composition","Fixture Alpha 500 mg Vial");
+    const second=await create("composition","Fixture Beta 500 mg Vial");
+    const duplicate=await set(first.id,"name","Fixture Beta 500 mg Vial",first.name,409);
+    assert.equal(duplicate.code,"market_duplicate_name");
+    assert.equal((await call("GET","/cards/"+first.id)).card.name,first.name);
+    assert.equal((await call("GET","/cards/"+second.id)).card.name,second.name);
+    const renamed=await set(first.id,"name","Fixture Gamma 500 mg Vial",first.name);
+    assert.equal(renamed.card.name,"Fixture Gamma 500 mg Vial");
+    const stale=await set(first.id,"name","Fixture Delta 500 mg Vial",first.name,409);
+    assert.equal(stale.code,"market_field_changed");
+    assert.equal((await call("GET","/cards/"+first.id)).card.name,renamed.card.name);
+    const saved=await set(first.id,"name","Fixture Delta 500 mg Vial",renamed.card.name);
+    assert.equal(saved.card.name,"Fixture Delta 500 mg Vial");
+    const final=await call("GET","/cards/"+first.id);
+    assert.equal(final.card.revision,first.revision+2);
+    assert.equal(final.contributions.length,3);
+  });
+
 });
