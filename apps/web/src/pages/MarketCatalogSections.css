@@ -423,3 +423,13 @@
 @media (min-width:900px) {
   .medicine-market-directory-cover { width:min(40%, 280px); }
 }
+
+.medicine-market-admin-action { display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; }
+.medicine-market-admin-action > [role="status"]:empty { position:absolute; width:1px; height:1px; overflow:hidden; }
+.medicine-market-archive-notice {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border-radius:7px;
+  font-size:12px; font-weight:650; color:var(--muted); overflow-wrap:anywhere;
+}
+.medicine-market-archive-notice > svg { flex:none; }
+.medicine-market-archive-notice.is-success { background:var(--success-bg); color:var(--success-text); }
+.medicine-market-archive-notice.is-error { background:var(--error-bg); color:var(--error-text); }

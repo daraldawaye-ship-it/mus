@@ -1655,6 +1655,7 @@ export function MedicineMarketPage({
     guard = useScopeGuard(`public:medicine-market:${tab}`);
   const navigate=useNavigate();
   const marketOffline = useMarketOffline();
+  const cacheScope = useMarketCacheScope();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "",
     kind = params.get("kind") ?? "",
@@ -1689,6 +1690,16 @@ export function MedicineMarketPage({
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [archiveNotice,setArchiveNotice]=useState<{
+    cardId:number;tone:"pending"|"success"|"error";text:string;
+  }|null>(null);
+  const archiveRequest=useRef(false);
+  useEffect(()=>setArchiveNotice(null),[selected,user?.id,tab]);
+  useEffect(()=>{
+    if(archiveNotice?.tone!=="success")return;
+    const timeout=window.setTimeout(()=>setArchiveNotice(current=>current===archiveNotice?null:current),4000);
+    return ()=>window.clearTimeout(timeout);
+  },[archiveNotice]);
   const [comment, setComment] = useState(""),
     [reviewReason, setReviewReason] = useState("");
   const [policy, setPolicy] = useState<{
@@ -1835,6 +1846,37 @@ export function MedicineMarketPage({
       if (requestGuard.isCurrent()) setError(errorMessage(cause));
     } finally {
       if (requestGuard.isCurrent()) setBusy(false);
+    }
+  }
+  async function toggleCardArchive(target:MarketCard){
+    if(busy||archiveRequest.current||marketOffline||!permissions?.canArchive)return;
+    archiveRequest.current=true;
+    setBusy(true);
+    setArchiveNotice({cardId:target.id,tone:"pending",
+      text:target.archived?"جارٍ إلغاء الأرشفة…":"جارٍ الأرشفة…"});
+    const archived=!target.archived;
+    const scopeGuard=guard;
+    const detailKey=["medicine-market",user?.id,"card",target.id,"market-scope",cacheScope] as const;
+    try {
+      const {card:saved}=await api<{card:MarketCard}>(`${ROOT}/cards/${target.id}/archive`,{
+        method:"PATCH",body:{archived,revision:target.revision},
+      });
+      if(!scopeGuard.isCurrent())return;
+      if(saved?.id!==target.id||saved.archived!==archived||saved.revision<=target.revision)
+        throw Error("لم تُؤكَّد حالة الأرشفة. حدّث الكرت وتحقق قبل إعادة المحاولة.");
+      await client.cancelQueries({queryKey:detailKey,exact:true});
+      if(!scopeGuard.isCurrent())return;
+      client.setQueryData<Detail>(detailKey,previous=>
+        previous&&saved.revision>=previous.card.revision?{...previous,card:saved}:previous);
+      if(selectedRef.current===target.id)setArchiveNotice({cardId:target.id,tone:"success",
+        text:archived?"تمت أرشفة الكرت.":"تمت إعادة الكرت إلى الدليل."});
+      void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
+    } catch(cause){
+      if(scopeGuard.isCurrent()&&selectedRef.current===target.id)
+        setArchiveNotice({cardId:target.id,tone:"error",text:errorMessage(cause)});
+    } finally {
+      archiveRequest.current=false;
+      if(scopeGuard.isCurrent())setBusy(false);
     }
   }
   const openCard = (id: number) => {
@@ -2005,6 +2047,7 @@ export function MedicineMarketPage({
     !target.archived&&(target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
     (!isMarketAdministrativeKind(target.kind)||(field==="image"&&!!permissions?.canConfigure));
   const requestedEdit=quickEdit?.cardId===card?.id?quickEdit:undefined;
+  const visibleArchiveNotice=archiveNotice&&archiveNotice.cardId===card?.id?archiveNotice:null;
   const hasPhotoOverview=!!card&&!!marketOverviewPhotoAlts[card.kind];
   const hasExtraOverview=!!card&&marketOverviewFields[card.kind]!==undefined;
   const overviewEnglishName=card&&typeof card.data.englishName==="string"?card.data.englishName.trim():"";
@@ -2204,24 +2247,19 @@ export function MedicineMarketPage({
                           variant="secondary"
                           size="compact"
                           disabled={busy || marketOffline}
-                          onClick={() =>
-                            void mutate(
-                              () =>
-                                api(`${ROOT}/cards/${card.id}/archive`, {
-                                  method: "PATCH",
-                                  body: {
-                                    archived: !card.archived,
-                                    revision: card.revision,
-                                  },
-                                }),
-                              card.archived
-                                ? "تمت إعادة الكرت إلى الدليل."
-                                : "تمت أرشفة الكرت.",
-                            )
-                          }
+                          onClick={()=>void toggleCardArchive(card)}
                         >
                           {card.archived ? "إلغاء الأرشفة" : "أرشفة الكرت"}
                         </Button>
+                        <span role="status" aria-atomic="true"
+                          className={visibleArchiveNotice&&visibleArchiveNotice.tone!=="error"
+                            ?`medicine-market-archive-notice is-${visibleArchiveNotice.tone}`:undefined}>
+                          {visibleArchiveNotice?.tone==="success"&&<Check size={15} aria-hidden="true"/>}
+                          {visibleArchiveNotice?.tone!=="error"?visibleArchiveNotice?.text:null}
+                        </span>
+                        {visibleArchiveNotice?.tone==="error"&&<span role="alert" className="medicine-market-archive-notice is-error">
+                          {visibleArchiveNotice.text}
+                        </span>}
                       </div>
                     )}
                   </MarketCardManagement>
