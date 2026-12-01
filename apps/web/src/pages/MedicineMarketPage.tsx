@@ -2048,6 +2048,26 @@ export function MedicineMarketPage({
       void client.invalidateQueries({ queryKey: ["medicine-market", user?.id, "cards"] });
     },
   }];
+  actions.push({
+    label: "مشاركة رابط الصفحة الحالية",
+    onClick: async () => {
+      const url = window.location.href;
+      if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ url }))) {
+        try {
+          await navigator.share({ url });
+          return;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        setMessage("تم نسخ رابط الصفحة الحالية.");
+      } catch {
+        window.prompt("انسخ رابط الصفحة الحالية", url);
+      }
+    },
+  });
   if (permissions?.canContribute) {
     actions.push({
       label: "إضافة كرت",
