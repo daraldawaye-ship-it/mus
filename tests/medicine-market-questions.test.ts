@@ -145,6 +145,14 @@ test("market questions: all three links, permissions, private solutions, cooldow
   const q2=(await call("POST","/questions",{...payload,name:"Second inline?",idempotencyKey:randomUUID()},1,201)).card;
   const q3=(await call("POST","/questions",{...payload,name:"Third inline?",idempotencyKey:randomUUID()},1,201)).card;
   await call("POST","/cards/"+q3.id+"/answer",{selected:2,revision:1},2);
+  const questionCatalog="/cards?kind=question&sort=created&pageSize=2";
+  const firstQuestions=await call("GET",questionCatalog,undefined,2);
+  const remainingQuestions=await call("GET",questionCatalog+"&page=2",undefined,2);
+  assert.deepEqual(firstQuestions.items.map((x:{id:number})=>x.id),[q2.id,q3.id]);
+  assert.deepEqual(remainingQuestions.items.map((x:{id:number})=>x.id),[bid,question.id]);
+  // Same catalog is not reordered based on another person's answers.
+  assert.deepEqual((await call("GET",questionCatalog,undefined,1)).items.map((x:{id:number})=>x.id),[q3.id,q2.id]);
+  assert.equal((await call("GET","/cards/"+question.id+"/questions?limit=2",undefined,2)).items.length,0);
   const parent="/cards/"+composition.id+"/questions?limit=2";
   let inline=await call("GET",parent,undefined,2);
   assert.deepEqual(inline.items.map((x:{id:number})=>x.id),[q2.id,q3.id]);

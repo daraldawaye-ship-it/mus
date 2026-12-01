@@ -1418,8 +1418,13 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const condition =
         "c.status='published' AND c.archived=$2 AND ($3::text IS NULL OR c.kind=$3)" + searchFilter + referenceFilter;
       const args = [u?.id ?? null, archived, kind, ...(patterns.length ? [v.q, ...patterns] : [])];
+      // Rank the viewer's unanswered questions before pagination; other kinds
+      // and anonymous results retain the usual catalog sort.
+      const responseOrder = kind === "question" && u
+        ? "EXISTS (SELECT 1 FROM market_question_answers a WHERE a.question_id=c.id AND a.user_id=$1) ASC, "
+        : "";
       const rows = await pool.query(
-        `${cardSelect} WHERE ${condition} ORDER BY ${marketCardOrder(sort, kind, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+        `${cardSelect} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, kind, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
         [...args, v.pageSize, v.offset],
       );
       const count = await pool.query(

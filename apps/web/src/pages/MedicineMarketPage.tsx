@@ -1297,6 +1297,7 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:M
         ? {...page,question:page.question?{...page.question,answer}:undefined}
         : {...page,items:page.items.map(item=>item.id===id&&item.question?{...item,question:{...item.question,answer}}:item)}),
     }));
+    void client.invalidateQueries({queryKey:["medicine-market",user?.id,"cards","question"]});
   }
   async function run(action:()=>Promise<unknown>,after?:()=>void){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");
@@ -1408,9 +1409,10 @@ export function MedicineMarketPage({
         else p.set(k, v);
       return p;
     });
+  const catalogPageSize = kind === "question" ? 20 : 18;
   const list = useMarketQuery<Page<MarketCard>>({
     queryKey: ["medicine-market", user?.id, "cards", kind, q, page, archived, sort],
-    path: `${ROOT}/cards?${new URLSearchParams({ kind, q, page: String(page), pageSize: "18", archived: String(archived), sort })}`,
+    path: `${ROOT}/cards?${new URLSearchParams({ kind, q, page: String(page), pageSize: String(catalogPageSize), archived: String(archived), sort })}`,
     enabled: tab === "catalog" && !sectionedCatalog,
     refetchInterval: tab === "catalog" && !selected && !sectionedCatalog ? 20_000 : false,
     refetchIntervalInBackground: false,
@@ -2077,7 +2079,7 @@ export function MedicineMarketPage({
         type={types.find(type => type.key === item.kind)} references={references}
         onOpen={openCard} />)}
     </div>
-              {list.data && pagination(list.data.total, 18)}
+              {list.data && pagination(list.data.total, catalogPageSize)}
             </>
           )}
           {selected && card && (
