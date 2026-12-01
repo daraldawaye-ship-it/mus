@@ -29,7 +29,8 @@ import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { recordInterest } from "../InterestTracker";
 import { MarketImageUpload, prepareMarketImage } from "../MarketImageUpload";
 import { MarketProductImage } from "../MarketProductImage";
-import { MarketCardIcon } from "../MarketCardIcon";
+import { hasMarketCardImage, marketCardImageVariant, MarketCardIcon } from "../MarketCardIcon";
+import { ImagePreviewModal } from "../ImagePreviewModal";
 import { MarketStarRating } from "../MarketStarRating";
 import { MarketFriendReferral } from "../MarketFriendReferral";
 import { PageActionsDropdown, type PageAction } from "../SalesHeaderActionsDropdown";
@@ -185,7 +186,12 @@ function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)
   });
   return <div className="medicine-market-detail-heading medicine-market-medicine-heading">
     <div className="medicine-market-medicine-title">
-      <span className="medicine-market-card-icon" aria-hidden="true"><KindIcon kind={card.kind} size={32}/></span>
+      <span className="medicine-market-card-icon">
+        {hasMarketCardImage(card) ? <ImagePreviewModal
+          key={card.id} src={marketCardImageVariant(card,"preview")} alt="صورة الصنف" marketImage>
+          <MarketCardIcon card={card} fallback={<KindIcon kind={card.kind} size={32}/>}/>
+        </ImagePreviewModal> : <span aria-hidden="true"><KindIcon kind={card.kind} size={32}/></span>}
+      </span>
       <h2><bdi>{card.name}</bdi>
         {english&&english.toLowerCase()!==card.name.trim().toLowerCase()&&<bdi lang="en" dir="ltr">{english}</bdi>}
       </h2>
