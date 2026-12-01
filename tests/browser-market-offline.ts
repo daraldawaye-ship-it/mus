@@ -291,8 +291,13 @@ try {
   assert.match(await page.locator("body").innerText(), /المحفوظ|محفوظ|دون إنترنت/);
   const savedCard = page.getByRole("button", { name: "فتح الكرت: دواء الأوفلاين 45", exact: true });
   await savedCard.click();
-  await page.getByRole("heading", { name: "دواء الأوفلاين 45", exact: true }).waitFor();
-  assert.match(await page.locator("body").innerText(), /دواء الأوفلاين 45/);
+  // The medicine detail uses a single heading with separate Arabic and English lines.
+  const savedHeading = page.locator(".medicine-market-detail-heading").getByRole("heading", { level: 2 });
+  const savedArabic = savedHeading.getByText("دواء الأوفلاين 45", { exact: true });
+  const savedEnglish = savedHeading.getByText("Offline medicine 45", { exact: true });
+  await Promise.all([savedArabic.waitFor(), savedEnglish.waitFor()]);
+  assert.equal(await savedEnglish.getAttribute("lang"), "en");
+  assert.equal(await savedEnglish.getAttribute("dir"), "ltr");
   assert.match(await page.locator("body").innerText(), /جزئي|التفاصيل|المحمّل|المحمل/);
   await page.waitForFunction(() => Array.from(document.querySelectorAll("img")).some(img =>
     img.src.startsWith("blob:") && img.complete && img.naturalWidth > 0));
