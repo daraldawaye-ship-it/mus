@@ -1335,6 +1335,8 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:M
       const hasDetails=canManage||!!question.author||!!source||!!answer?.explanation||!!question.audience;
       return <article className="stack market-inline-question" key={item.id}>
         <h4 className={hasDetails?"has-details":undefined}>{item.name}</h4>
+        <MarketQuestionChoices id={item.id} question={question} canAnswer={canParticipate&&!busy}
+          onAnswer={answer=>remember(item.id,answer)} onConflict={()=>void result.refetch()} showExplanation={false}/>
         {hasDetails&&<InlineDisclosure>
           {question.author&&<p><strong>بواسطة:</strong> {question.author}</p>}
           {source&&<p><strong>المصدر:</strong> {source}</p>}
@@ -1343,8 +1345,6 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:M
           {canManage&&<Button variant="secondary" size="compact" disabled={busy}
             onClick={()=>void run(()=>api(`${ROOT}/cards/${card.id}/questions`,{method:"PUT",body:{questionId:item.id,linked:false}}))}>فك الارتباط</Button>}
         </InlineDisclosure>}
-        <MarketQuestionChoices id={item.id} question={question} canAnswer={canParticipate&&!busy}
-          onAnswer={answer=>remember(item.id,answer)} onConflict={()=>void result.refetch()} showExplanation={false}/>
       </article>;
     })}
     {!standalone&&result.isSuccess&&items.length===0&&<p className="medicine-market-muted">لا توجد أسئلة مرتبطة.</p>}
