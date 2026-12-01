@@ -61,3 +61,5 @@
 Missing values in the medicine overview show a pencil and a field-specific add action for users who can edit the field, including a photo tile when no image is present. The action opens the existing editor and never writes by itself. Classification is stored on the linked composition; if it exists, open its classification editor, otherwise begin with the medicine's composition field. Read-only and offline viewers are not offered add actions, and links to existing values work as before.
 
 The market toolbar places **الخلف** opposite the breadcrumb and **إظهار الخيارات** directly below its start. Both use the same typography and button style. Back follows the tab's in-app navigation history; a directly opened card falls back to its list or section rather than leaving the app.
+
+في كرت الصنف، أزرار «إضافة…» للحقول الفارغة فقط تحمل لونًا كهرمانيًا ولمعة ثابتة بتباين واضح. يظهر نفس الزر داخل مربع «إضافة صورة» عند غياب الصورة. لا يتغير مظهر البيانات المعبّأة ولا صلاحية التعديل أو طريقة فتح الحقول.
