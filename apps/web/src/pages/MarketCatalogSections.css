@@ -363,3 +363,16 @@
     justify-self:end;
   }
 }
+
+
+.medicine-market-add-field {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.medicine-market-add-photo {
+  cursor:pointer;
+  color:var(--accent);
+  border:1px dashed var(--border);
+}
+.medicine-market-add-photo .medicine-market-add-field { padding:4px; }
