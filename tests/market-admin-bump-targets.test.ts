@@ -71,11 +71,11 @@ test("market owner table exposes exact bump targets and raising only changes tar
   assert.deepEqual(list.data.items.map(r=>[r.id,r.agentId,r.manufacturerId]),[[hollow,null,null],[medicineId,agentId,manufacturerId]]);
   for (const cardId of [medicineId,agentId,manufacturerId]) {
     assert.equal((await invoke("post","/cards/:cardId/bump",cardId,undefined,true)).status,403);
-    const before=await db.query("SELECT id,updated_at,to_jsonb(c)-'updated_at' AS content FROM medicine_market_cards c ORDER BY id");
+    const before=await db.query<{id:number;updated_at:Date;content:unknown}>("SELECT id,updated_at,to_jsonb(c)-'updated_at' AS content FROM medicine_market_cards c ORDER BY id");
     const raised=await invoke<{id:number;updatedAt:Date}>("post","/cards/:cardId/bump",cardId);
     assert.equal(raised.status,200);
     assert.equal(raised.data.id,cardId);
-    const after=await db.query("SELECT id,updated_at,to_jsonb(c)-'updated_at' AS content FROM medicine_market_cards c ORDER BY id");
+    const after=await db.query<{id:number;updated_at:Date;content:unknown}>("SELECT id,updated_at,to_jsonb(c)-'updated_at' AS content FROM medicine_market_cards c ORDER BY id");
     assert.deepEqual(after.rows.map(r=>r.content),before.rows.map(r=>r.content));
     assert.deepEqual(after.rows.filter((r,i)=>String(r.updated_at)!==String(before.rows[i]!.updated_at)).map(r=>r.id),[cardId]);
   }
