@@ -206,8 +206,10 @@ function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)
     ["الشكل الصيدلاني",marketRelationId(card.data.dosageFormId)],
     ["التركيب",compositionId],
     ["التصنيف",classificationId],
-    ["الوكيل",marketRelationId(card.data.agentId),true],
-    ["الشركة المصنّعة",marketRelationId(card.data.manufacturerId),true],
+  ] as const;
+  const entities=[
+    ["الوكيل",marketRelationId(card.data.agentId)],
+    ["الشركة المصنّعة",marketRelationId(card.data.manufacturerId)],
   ] as const;
   return <div className="medicine-market-detail-heading medicine-market-medicine-heading">
     <div className="medicine-market-medicine-title">
@@ -217,13 +219,19 @@ function MedicineDetailHeading({card,onOpen}:{card:MarketCard;onOpen:(id:number)
     </div>
     <div className={`medicine-market-medicine-overview${hasPhoto?" has-photo":""}`}>
       <dl className="medicine-market-medicine-relations">
-        {facts.map(([label,id,inline])=><div key={label} className={inline?"medicine-market-medicine-fact-inline":undefined}>
+        {facts.map(([label,id])=><div key={label}>
           <dt>{label}</dt>
           <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={label==="التصنيف"}/> : <span className="medicine-market-unset">غير مضاف</span>}</dd>
         </div>)}
       </dl>
       {hasPhoto&&<MedicineHeroPhoto key={`${card.id}:${card.revision}`} card={card}/>}
     </div>
+    <dl className="medicine-market-medicine-relations medicine-market-medicine-entities">
+      {entities.map(([label,id])=><div key={label}>
+        <dt>{label}</dt>
+        <dd>{id ? <RelationName id={id} onOpen={onOpen}/> : <span className="medicine-market-unset">غير مضاف</span>}</dd>
+      </div>)}
+    </dl>
   </div>;
 }
 
