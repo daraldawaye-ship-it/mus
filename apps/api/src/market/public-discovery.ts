@@ -107,7 +107,8 @@ export function publicCardHtml(shell:string, origin:string, id:number, card:Publ
     meta("name","robots","max-image-preview:large")
   ].join("\n");
   const links=card.links.map(x=>`<li>${esc(x.label)}: <a href="${publicCardPath(x.id)}">${esc(x.name)}</a></li>`).join("");
-  const markup=`<main lang="ar" dir="rtl"><h1>${esc(card.title)}</h1><p>${esc(card.description)}</p>${card.image?`<img src="${esc(imageUrl)}" alt="${esc(card.title)}" width="240" loading="lazy" />`:""}${links?`<ul>${links}</ul>`:""}<a href="/medicine-market">سوق الأدوية الرئيسي</a></main>`;
+  // React supplies its own photo; avoid downloading the original before it mounts.
+  const markup=`<main lang="ar" dir="rtl"><h1>${esc(card.title)}</h1><p>${esc(card.description)}</p>${card.image?`<noscript><img src="${esc(imageUrl)}" alt="${esc(card.title)}" width="240" loading="lazy" /></noscript>`:""}${links?`<ul>${links}</ul>`:""}<a href="/medicine-market">سوق الأدوية الرئيسي</a></main>`;
   return shell.replace(/<title>[^]*?<\/title>/i,()=>tags).replace(/(<div id="root">)\s*(<\/div>)/,(_m,a,b)=>a+markup+b);
 }
 const mapPath=(n:number)=>`/sitemap-market-${n}.xml`;
