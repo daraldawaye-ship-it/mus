@@ -1202,8 +1202,9 @@ function PrescriptionReviewPhoto({
 type QuestionDraft = {options:string[];correctAnswer:number;explanation:string;source:string};
 const emptyQuestion=():QuestionDraft=>({options:["","","",""],correctAnswer:1,explanation:"",source:""});
 const questionTargetKinds:Kind[]=["composition","scientific-name","drug-classification"];
-type QuestionAnswer={revision:number;selected:number;correct:boolean;correctAnswer:number;correctText:string;selectedText:string;explanation:string;source:string;answeredAt:string;nextAnswerAt:string};
-type QuestionData={options:string[];revision:number;answer:QuestionAnswer|null;counts?:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">};
+type QuestionAudience={correct:number;incorrect:number};
+type QuestionAnswer={audience?:QuestionAudience;revision:number;selected:number;correct:boolean;correctAnswer:number;correctText:string;selectedText:string;explanation:string;source:string;answeredAt:string;nextAnswerAt:string};
+type QuestionData={audience?:QuestionAudience;options:string[];revision:number;answer:QuestionAnswer|null;counts?:{selected:number;total:number}[];editor?:Omit<QuestionDraft,"options">};
 type QuestionPanelData={items:{id:number;name:string;kind:Kind;question?:QuestionData}[];question?:QuestionData;nextCursor?:string|null};
 const marketAnswerDate=new Intl.DateTimeFormat("ar-YE",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Aden"});
 function QuestionEditor({value,onChange,disabled}:{value:QuestionDraft;onChange:(v:QuestionDraft)=>void;disabled:boolean}){
@@ -1267,6 +1268,11 @@ function MarketQuestionChoices({id,question,canAnswer,onAnswer,onConflict}:{
     {answer&&<div className={"question-result "+(answer.correct?"question-result-correct":"question-result-wrong")} role="status">
       <strong>{answer.correct?"إجابة صحيحة · نقطة تعليمية واحدة":"إجابة غير صحيحة · صفر نقاط"}</strong> · الإجابة الصحيحة: {answer.correctText}
       {!sameRevision&&<p>إجابتك على الإصدار السابق: {answer.selectedText}</p>}
+      {question.audience&&<div className="market-question-audience" aria-label="إجابات الجمهور">
+        <span>إجابات الجمهور</span>
+        <span>✓ صحيحة: <b>{question.audience.correct}</b></span>
+        <span>✕ خاطئة: <b>{question.audience.incorrect}</b></span>
+      </div>}
       {locked&&Number.isFinite(readyAt)&&<p>يمكنك الإجابة من جديد بعد <time dateTime={answer.nextAnswerAt}>{marketAnswerDate.format(readyAt)}</time>.</p>}
       {!locked&&canAnswer&&<p>يمكنك الإجابة من جديد الآن.</p>}
       {answer.explanation&&<p>{answer.explanation}</p>}{answer.source&&<small>المصدر: {answer.source}</small>}
@@ -1294,8 +1300,8 @@ function MarketQuestionPanel({card,canManage,canAnswer,offline,onCreate}:{card:M
   function remember(id:number,answer:QuestionAnswer){
     client.setQueryData<InfiniteData<QuestionPanelData,string>>(queryKey,old=>old&&({
       ...old,pages:old.pages.map(page=>standalone
-        ? {...page,question:page.question?{...page.question,answer}:undefined}
-        : {...page,items:page.items.map(item=>item.id===id&&item.question?{...item,question:{...item.question,answer}}:item)}),
+        ? {...page,question:page.question?{...page.question,answer,audience:answer.audience??page.question.audience}:undefined}
+        : {...page,items:page.items.map(item=>item.id===id&&item.question?{...item,question:{...item.question,answer,audience:answer.audience??item.question.audience}}:item)}),
     }));
     void client.invalidateQueries({queryKey:["medicine-market",user?.id,"cards","question"]});
   }

@@ -17,7 +17,7 @@ test("market questions: all three links, permissions, private solutions, cooldow
   t.after(() => db.close());
   for (const path of ["001_market.sql", "002_reference_geography.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_z_market_question_options.sql", "20261201_card_extended_relation_statistics.sql", "20261201_market_question_cooldown.sql"])
     await db.exec(await readFile("apps/api/market-migrations/" + path, "utf8"));
-  await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member')");
+  await db.exec("INSERT INTO users(id,display_name) VALUES (1,'Owner'),(2,'Member'),(3,'Third'),(4,'Fourth')");
   const query = db.query.bind(db);
   const pool = { query, connect: async () => ({query, release() {}}) } as unknown as Pool;
   const app = express();
@@ -130,7 +130,17 @@ test("market questions: all three links, permissions, private solutions, cooldow
   assert.equal(before.question.answer,null);
   assert.deepEqual(before.question.counts,[]);
   assert.equal((await call("GET",path,undefined,0)).card.data.correctAnswer,undefined);
+  await call("POST",path+"/answer",{selected:2,revision:1},1);
+  await call("POST",path+"/answer",{selected:3,revision:1},3);
+  await call("POST",path+"/answer",{selected:2,revision:1},4);
+  assert.equal((await call("GET",path+"/questions",undefined,2)).question.audience,undefined);
   const answer=await call("POST",path+"/answer",{selected:1,revision:1},2);
+  assert.deepEqual(answer.audience,{correct:2,incorrect:1});
+  assert.deepEqual((await call("GET",path+"/questions",undefined,2)).question.audience,answer.audience);
+  const expanded=(await call("GET","/cards/"+composition.id+"/questions?limit=2",undefined,2)).items;
+  assert.deepEqual(expanded.find((x:{id:number})=>x.id===question.id).question.audience,answer.audience);
+  assert.equal((await call("GET",path+"/questions",undefined,0)).question.audience,undefined);
+
   assert.equal(answer.correct,false);
   assert.equal(answer.correctText,"B");
   await call("POST",path+"/answer",{selected:2,revision:1},2,409);
@@ -174,6 +184,7 @@ test("market questions: all three links, permissions, private solutions, cooldow
   await call("POST",path+"/answer",{selected:4,revision:1},2,409);
   const repeated=await call("POST",path+"/answer",{selected:4,revision:2},2);
   assert.equal(repeated.correct,true);
+  assert.deepEqual(repeated.audience,{correct:0,incorrect:0});
   assert.equal(Date.parse(repeated.nextAnswerAt)-Date.parse(repeated.answeredAt),3*86400000);
   await call("POST",path+"/answer",{selected:4,revision:2},2,409);
   assert.deepEqual((await db.query("SELECT revision,selected,correct_text FROM market_question_answer_history WHERE question_id=$1 AND user_id=2",[question.id])).rows,

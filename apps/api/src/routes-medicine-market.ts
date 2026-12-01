@@ -1605,6 +1605,23 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     a.created_at AS "answeredAt", a.created_at + $3::int * interval '24 hours' AS "nextAnswerAt"`;
   const questionAnswerSelect = `SELECT ${questionAnswerColumns} FROM market_question_answers a
     WHERE a.question_id=$1 AND a.user_id=$2`;
+  // Only the latest answer per member for this revision contributes to the
+  // audience counts, and the current viewer is never included.
+  type Audience = {correct:number;incorrect:number};
+  async function questionAudience(db:Database,userId:number,questions:{id:number;revision:number}[]){
+    const result=new Map<number,Audience>(questions.map(q=>[q.id,{correct:0,incorrect:0}]));
+    if(!questions.length)return result;
+    const stats=await db.query(`SELECT a.question_id,
+      count(*) FILTER (WHERE a.correct)::int AS correct,
+      count(*) FILTER (WHERE NOT a.correct)::int AS incorrect
+      FROM market_question_answers a
+      JOIN unnest($1::int[],$2::int[]) requested(id,revision)
+        ON requested.id=a.question_id AND requested.revision=a.revision
+      WHERE a.user_id<>$3 GROUP BY a.question_id`,
+      [questions.map(q=>q.id),questions.map(q=>q.revision),userId]);
+    for(const row of stats.rows)result.set(row.question_id,{correct:row.correct,incorrect:row.incorrect});
+    return result;
+  }
   const questionControlSelect = 'SELECT repeat_days AS days, revision FROM market_question_control WHERE singleton';
   router.get(root+"/owner/question-control",handler(async(req,res)=>{
     const u=await viewer(pool,req);
@@ -1679,7 +1696,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const answer=u?(await pool.query(questionAnswerSelect,[card.id,u.id,days])).rows[0]??null:null;
       const linked=req.query.limit!==undefined?[]:(await pool.query("SELECT c.id,c.name,c.kind FROM market_question_links l JOIN medicine_market_cards c ON c.id=l.target_id WHERE l.question_id=$1 AND c.status='published' AND NOT c.archived ORDER BY c.name,c.id",[card.id])).rows;
       const counts=answer?(await pool.query("SELECT selected,count(*)::int AS total FROM market_question_answers WHERE question_id=$1 AND revision=$2 AND user_id<>$3 GROUP BY selected",[card.id,content.revision,u!.id])).rows:[];
-      res.set("Cache-Control","private, no-store").json({items:linked,question:{options:content.options,revision:content.revision,answer,counts,
+      const audience=answer?(await questionAudience(pool,u!.id,[{id:card.id,revision:content.revision}])).get(card.id):undefined;
+      res.set("Cache-Control","private, no-store").json({items:linked,question:{options:content.options,revision:content.revision,answer,counts,audience,
         ...(p.canModerate?{editor:{correctAnswer:content.correct_answer,explanation:content.explanation,source:content.source}}:{})}});
       return;
     }
@@ -1706,7 +1724,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       ) eligible WHERE rank>$5::int OR (rank=$5::int AND id<$6::bigint)
       ORDER BY rank, id DESC LIMIT $4`,[card.id,u?.id??null,days,limit+1,rank,beforeId])).rows;
     const page=rows.slice(0,limit);
-    const items=page.map(({id,name,kind,options,revision,answer})=>({id,name,kind,question:{options,revision,answer}}));
+    const audience=u?await questionAudience(pool,u.id,page.filter(q=>q.answer)):undefined;
+    const items=page.map(({id,name,kind,options,revision,answer})=>({id,name,kind,question:{options,revision,answer,audience:audience?.get(id)}}));
     const last=page.at(-1);
     res.set("Cache-Control","private, no-store").json({items,nextCursor:rows.length>limit&&last?`${last.rank}:${last.id}`:null});
   }));
@@ -1794,7 +1813,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         correct=EXCLUDED.correct,correct_answer=EXCLUDED.correct_answer,correct_text=EXCLUDED.correct_text,
         selected_text=EXCLUDED.selected_text,explanation=EXCLUDED.explanation,source=EXCLUDED.source,created_at=EXCLUDED.created_at`,
         [card.id,u.id,content.revision,input.selected,input.selected===content.correct_answer,content.correct_answer,content.options[content.correct_answer-1],content.options[input.selected-1],content.explanation,content.source]);
-      return (await db.query(questionAnswerSelect,[card.id,u.id,days])).rows[0];
+      const saved=(await db.query(questionAnswerSelect,[card.id,u.id,days])).rows[0];
+      const audience=(await questionAudience(db,u.id,[{id:card.id,revision:content.revision}])).get(card.id);
+      return {...saved,audience};
     });
     res.set("Cache-Control","private, no-store").json(result);
   }));
