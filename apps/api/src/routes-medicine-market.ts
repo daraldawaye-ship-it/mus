@@ -411,6 +411,9 @@ function pagination(req: Request) {
     );
   return { q, page, pageSize, offset: (page - 1) * pageSize };
 }
+function navigationRequested(req: Request) {
+  return parse(z.enum(["true", "false"]), req.query.navigation ?? "false") === "true";
+}
 function cardData(
   row: QueryResultRow,
   p: MarketPermissions,
@@ -490,6 +493,22 @@ function marketCardSelect(isolated: boolean, extraColumns = "") {
     COALESCE((SELECT r.liked FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.user_id=$1),false) my_liked,
     (SELECT r.rating FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.user_id=$1) my_rating${extraColumns}
     FROM medicine_market_cards c ${isolated ? "JOIN market_card_statistics s ON s.card_id=c.id" : ""}`;
+}
+
+function marketNavigationSelect(sort: MarketCardSort, isolated: boolean) {
+  // Navigation snapshots need IDs and only the columns used by their sort.
+  // Keep the same statistics join as the paged catalog, without card JSON,
+  // images, personal reactions, or unrelated relation-count calculations.
+  const columns = ["c.id"];
+  if (sort === "likes") columns.push(isolated ? "s.likes AS likes"
+    : "(SELECT count(*) FROM medicine_market_reactions r WHERE r.card_id=c.id AND r.liked) likes");
+  if (sort === "ratingAverage") columns.push(isolated ? "s.rating_average AS rating_average"
+    : "(SELECT avg(r.rating) FROM medicine_market_reactions r WHERE r.card_id=c.id) rating_average");
+  if (sort === "ratingAverage" || sort === "ratingCount") columns.push(isolated ? "s.rating_count AS rating_count"
+    : "(SELECT count(r.rating) FROM medicine_market_reactions r WHERE r.card_id=c.id) rating_count");
+  if (sort === "alternatives" && isolated) columns.push(`${marketAlternativesSql()} alternatives_count`);
+  return `SELECT ${columns.join(", ")} FROM medicine_market_cards c
+    ${isolated ? "JOIN market_card_statistics s ON s.card_id=c.id" : ""}`;
 }
 
 function relatedManufacturerJoin(medicine: string, manufacturer: string, isolated: boolean) {
@@ -1469,6 +1488,16 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const responseOrder = kind === "question" && u
         ? "EXISTS (SELECT 1 FROM market_question_answers a WHERE a.question_id=c.id AND a.user_id=$1) ASC, "
         : "";
+      if (navigationRequested(req)) {
+        const { rows } = await pool.query<{ id: number }>(
+          `${marketNavigationSelect(sort, stagingIsolated)}
+            WHERE ($1::integer IS NULL OR $1::integer IS NOT NULL) AND ${condition}
+            ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)}`,
+          args,
+        );
+        sendMarketRead(req, res, { ids: rows.map(row => row.id) });
+        return;
+      }
       const rows = await pool.query(
         `${cardSelect} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
         [...args, v.pageSize, v.offset],
@@ -1529,6 +1558,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const permissions = perms(user);
       await enabled(pool, req);
       const source = await getCard(pool, id(req.params.cardId), user);
+      const navigation = navigationRequested(req);
       const cursor = req.query.cursor === undefined
         ? null : id(typeof req.query.cursor === "string" ? req.query.cursor : undefined);
       const view = req.query.view;
@@ -1542,7 +1572,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           ((alternate || rule?.field === "ingredients") && (source.archived || source.status !== "published")) ||
           (typeof relationId !== "number" && typeof relationId !== "string") ||
           !/^[1-9][0-9]{0,9}$/.test(String(relationId)) || Number(relationId) > 2147483647) {
-        sendMarketRead(req, res, { items: [], nextCursor: null } satisfies MarketRelatedMedicinesPage);
+        sendMarketRead(req, res, navigation ? { ids: [] }
+          : { items: [], nextCursor: null } satisfies MarketRelatedMedicinesPage);
         return;
       }
       const { kind, pageSize } = alternate ?? rule!;
@@ -1590,6 +1621,18 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         : "c.id<$4";
       const order = groupByManufacturer ? agentOrder
         : orderByDisplay ? `${displayOrder("c")}, c.id DESC` : "c.id DESC";
+      if (navigation) {
+        const { rows } = await pool.query<{ id: number }>(
+          `${marketNavigationSelect("updated", stagingIsolated)}
+            ${groupByManufacturer ? relatedManufacturerJoin("c", "m", stagingIsolated) : ""}
+            WHERE ($1::integer IS NULL OR $1::integer IS NOT NULL)
+              AND c.kind='${kind}' AND c.status='published' AND NOT c.archived
+              AND ${relationFilter} AND c.id<>$3 ORDER BY ${order}`,
+          [user?.id ?? null, relationId, source.id],
+        );
+        sendMarketRead(req, res, { ids: rows.map(row => row.id) });
+        return;
+      }
       const select = groupByManufacturer
         ? `${marketCardSelect(stagingIsolated, ", m.id AS manufacturer_id, m.name AS manufacturer_name")}
            ${relatedManufacturerJoin("c", "m", stagingIsolated)}`

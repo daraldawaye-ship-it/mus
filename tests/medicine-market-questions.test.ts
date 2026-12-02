@@ -100,6 +100,7 @@ test("market questions: all three links, permissions, private solutions, cooldow
     assert.equal(first.items[0].statistics.relations[sort],1);
     assert.equal(second.items[0].id,empty);
     assert.equal(second.items[0].statistics.relations[sort],0);
+    assert.deepEqual(await call("GET",path+"&navigation=true&pageSize=1&page=2",undefined,0), {ids:[expected,empty]});
     const offline=searchSavedMarketCards([second.items[0],first.items[0]],"/medicine-market"+path+"&pageSize=1");
     assert.deepEqual(offline.items.map(x=>x.id),[expected]);
   }
@@ -162,6 +163,12 @@ test("market questions: all three links, permissions, private solutions, cooldow
   assert.deepEqual(remainingQuestions.items.map((x:{id:number})=>x.id),[bid,question.id]);
   // Same catalog is not reordered based on another person's answers.
   assert.deepEqual((await call("GET",questionCatalog,undefined,1)).items.map((x:{id:number})=>x.id),[q3.id,q2.id]);
+  assert.deepEqual(await call("GET",questionCatalog+"&navigation=true&page=2",undefined,2),
+    {ids:[q2.id,q3.id,bid,question.id]});
+  for (const user of [0,1]) {
+    assert.deepEqual(await call("GET",questionCatalog+"&navigation=true",undefined,user),
+      {ids:[q3.id,q2.id,bid,question.id]});
+  }
   assert.equal((await call("GET","/cards/"+question.id+"/questions?limit=2",undefined,2)).items.length,0);
   const parent="/cards/"+composition.id+"/questions?limit=2";
   let inline=await call("GET",parent,undefined,2);

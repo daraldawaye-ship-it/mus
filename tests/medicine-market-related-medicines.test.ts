@@ -5,8 +5,10 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
-import { medicineMarketRoutes } from "../apps/api/src/routes-medicine-market.ts";
-import type { MarketCard, MarketKind, MarketRelatedMedicinesPage } from "../packages/contracts/src/medicine-market.ts";
+import { ZodError } from "zod";
+import { medicineMarketRoutes, type MarketAccess } from "../apps/api/src/routes-medicine-market.ts";
+import type { User } from "../packages/contracts/src/index.ts";
+import { marketCardSortKeys, type MarketCard, type MarketCardSort, type MarketKind, type MarketRelatedMedicinesPage } from "../packages/contracts/src/medicine-market.ts";
 
 test("related market cards page by exact relation and omit hidden cards and the current medicine", async t => {
   const db = new PGlite();
@@ -74,12 +76,16 @@ test("related market cards page by exact relation and omit hidden cards and the 
   await db.query("SELECT market_record_open($1,1,$2)", [sampleId, randomUUID()]);
 
   const app = express();
-  app.use(medicineMarketRoutes(db as unknown as Pool, {
-    async viewer() { return null; },
+  const access: MarketAccess = {
+    async viewer(_db, req) {
+      return req.get("x-test-owner") === "true" ? { id: 1, owner: true, kind: "admin" } as User : null;
+    },
     async enabled() {},
-  }, true));
+  };
+  app.use(medicineMarketRoutes(db as unknown as Pool, access, true));
+  app.use("/legacy", medicineMarketRoutes(db as unknown as Pool, access, false));
   app.use(((error, _req, res, _next) => {
-    res.status(error.status ?? 500).json({ message: error.message });
+    res.status(error.status ?? (error instanceof ZodError ? 400 : 500)).json({ message: error.message });
   }) as ErrorRequestHandler);
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
@@ -87,7 +93,15 @@ test("related market cards page by exact relation and omit hidden cards and the 
   const address = server.address();
   assert(address && typeof address !== "string");
   const root = `http://127.0.0.1:${address.port}/medicine-market/cards`;
+  const legacyRoot = `http://127.0.0.1:${address.port}/legacy/medicine-market/cards`;
   const request = (id: number, query = "") => fetch(`${root}/${id}/related-medicines${query}`);
+  async function navigation(id: number, query = "") {
+    const response = await request(id, `?navigation=true${query}`);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.deepEqual(Object.keys(data), ["ids"]);
+    return data.ids as number[];
+  }
   async function get(id: number, cursor?: number) {
     const response = await request(id, cursor === undefined ? "" : `?cursor=${cursor}`);
     assert.equal(response.status, 200);
@@ -123,8 +137,8 @@ test("related market cards page by exact relation and omit hidden cards and the 
     assert.equal(response.status, 200);
     return (await response.json()).card;
   };
-  const list = async (q: string) => {
-    const response = await fetch(`${root}?${q}`);
+  const list = async (q: string, base = root, owner = false) => {
+    const response = await fetch(`${base}?${q}`, { headers: owner ? { "x-test-owner": "true" } : {} });
     assert.equal(response.status, 200);
     return await response.json() as { items: (MarketCard & { statistics: NonNullable<MarketCard["statistics"]> })[] };
   };
@@ -135,6 +149,30 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.equal((await list("kind=medicine&sort=alternatives&q="+medicine)).items[0].statistics.relations.alternatives,42);
   for (const sort of ["opens", "comments", "likes", "ratingAverage", "ratingCount"])
     assert.equal((await list("kind=medicine&pageSize=1&sort="+sort)).items[0].id,sampleId);
+  // Snapshot the complete filtered order, even when opened from a later page.
+  // Sort aliases must work in the lightweight ID query as in the full catalog.
+  const navigationSortKinds: Record<MarketCardSort, MarketKind> = {
+    updated: "medicine", created: "medicine", classificationOrder: "drug-classification",
+    opens: "medicine", comments: "medicine", likes: "medicine", ratingAverage: "medicine", ratingCount: "medicine",
+    medicines: "composition", compositions: "scientific-name", scientificNames: "composition", agents: "composition",
+    manufacturers: "agent", alternatives: "medicine", prescriptions: "medicine", questions: "composition",
+  };
+  for (const base of [root, legacyRoot]) for (const sort of marketCardSortKeys) for (const archived of [false, true]) {
+    const query = `kind=${navigationSortKinds[sort]}&sort=${sort}&archived=${archived}`;
+    const expected = (await list(query + "&pageSize=100", base, archived)).items.map(item => item.id);
+    const response = await fetch(`${base}?${query}&pageSize=1&page=2&navigation=true`, {
+      headers: archived ? { "x-test-owner": "true" } : {},
+    });
+    assert.equal(response.status, 200, `${base} ${query}`);
+    assert.deepEqual(await response.json(), { ids: expected }, `${base} ${query}`);
+  }
+  for (const query of ["kind=composition&sort=medicines", "kind=drug-classification", "kind=medicine&q=Item%2040", "kind=medicine&q=" + sampleId]) {
+    const response = await fetch(`${root}?${query}&navigation=true`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ids: (await list(query + "&pageSize=100")).items.map(item => item.id) });
+  }
+  assert.equal((await fetch(`${root}?archived=true&navigation=true`)).status, 403);
+  assert.equal((await fetch(`${root}?navigation=invalid`)).status, 400);
   assert.equal((await list("kind=composition&sort=medicines&pageSize=1")).items[0].id,composition);
   const newAgent = await add("agent", "Second agent");
   await add("manufacturer", "Direct manufacturer", {agentId: agent});
@@ -145,6 +183,10 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(await all(manufacturer), [...related, manufacturerOnly]);
   assert.deepEqual(await all(composition), [...related, medicine]);
   assert.deepEqual(await all(medicine), related);
+  assert.deepEqual(await navigation(agent), [...related, agentOnly]);
+  assert.deepEqual(await navigation(manufacturer), [...related, manufacturerOnly]);
+  assert.deepEqual(await navigation(composition), [...related, medicine]);
+  assert.deepEqual(await navigation(medicine, `&cursor=${related[19]}`), related);
   // Higher IDs and item ranks must not place a different manufacturer in the
   // middle of a group, even when the group continues onto the next page.
   const firstMaker = await add("manufacturer", "Zeta", { displayOrder: 1 });
@@ -175,6 +217,7 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(groupedLast.items.map(item => item.id), [...longerGroup.slice(20), secondGroup, unassigned, ...unavailable]);
   assert.deepEqual(groupedLast.manufacturers, [{ id: firstMaker, name: "Zeta" }, { id: secondMaker, name: "Alpha" }]);
   assert.equal(groupedLast.nextCursor, null);
+  assert.deepEqual(await navigation(newAgent), [...longerGroup, secondGroup, unassigned, ...unavailable]);
   assert.deepEqual((await get(otherComposition)).items.map(item => item.id), [anotherForm]);
   const classifiedFirst = await get(classification);
   assert.deepEqual(classifiedFirst.items.map(item => item.id), classified.slice(0, 10));
@@ -187,6 +230,9 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(classifiedLast.items.map(item => item.id), classified.slice(20));
   assert.equal(classifiedLast.nextCursor, null);
   assert.deepEqual(await get(emptyClassification), { items: [], nextCursor: null });
+  assert.deepEqual(await navigation(classification), classified);
+  assert.deepEqual(await navigation(firstIngredient), classified);
+  assert.deepEqual(await navigation(emptyClassification), []);
   const readView = async (id: number, view: string) => {
     const response = await request(id, `?view=${view}`);
     assert.equal(response.status, 200);
@@ -195,10 +241,13 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.deepEqual(await readView(classification, "scientific-names"), [firstIngredient]);
   assert.deepEqual(await readView(firstIngredient, "classifications"), [classification]);
   assert.deepEqual(await readView(otherIngredient, "classifications"), []);
+  assert.deepEqual(await navigation(classification, "&view=scientific-names"), [firstIngredient]);
+  assert.deepEqual(await navigation(firstIngredient, "&view=classifications"), [classification]);
   assert.deepEqual((await get(firstIngredient)).items.map(item => item.id), classified.slice(0, 10));
   assert.equal((await request(firstIngredient, "?view=scientific-names")).status, 400);
   for (const id of [unlinked, malformed, anotherForm]) {
     assert.deepEqual(await get(id), { items: [], nextCursor: null });
+    assert.deepEqual(await navigation(id), []);
   }
   // A subsequent archive immediately changes the other medicines' statistic.
   await db.query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[sampleId]);
@@ -207,5 +256,6 @@ test("related market cards page by exact relation and omit hidden cards and the 
   assert.equal((await detail(medicine)).statistics.relations.alternatives,0);
   assert.equal((await list("kind=medicine&sort=alternatives&q="+medicine)).items[0].statistics.relations.alternatives,0);
   assert.equal((await request(hiddenAgent)).status, 404);
+  assert.equal((await request(hiddenAgent, "?navigation=true")).status, 404);
   assert.equal((await request(agent, "?cursor=0")).status, 400);
 });

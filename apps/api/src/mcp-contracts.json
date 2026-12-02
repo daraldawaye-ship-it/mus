@@ -8369,13 +8369,15 @@
     }
   },
   "GET /medicine-market/cards": {
+    "description": "Published catalog cards with the current viewer's permissions, filters and sort. navigation=true returns only {ids:number[]} for the full matching sequence in the same order, without pagination or card data. The frontend can retain this snapshot while navigating.",
     "queryFields": [
       "q",
       "page",
       "pageSize",
       "kind",
       "archived",
-      "sort"
+      "sort",
+      "navigation"
     ],
     "source": "routes-medicine-market.ts"
   },
@@ -8384,10 +8386,11 @@
     "source": "routes-medicine-market.ts"
   },
   "GET /medicine-market/cards/:cardId/related-medicines": {
-    "description": "Related published cards. A drug classification or scientific name returns active compositions by default, 10 per cursor page. For a classification, view=scientific-names returns its distinct active composition ingredients. For a scientific name, view=classifications returns the distinct active classifications of compositions containing it. Medicine, agent, manufacturer and composition cards return medicines, 20 per cursor page. Agent pages group medicines by manufacturer, with unassigned medicines last.",
+    "description": "Related published cards. A drug classification or scientific name returns active compositions by default, 10 per cursor page. For a classification, view=scientific-names returns its distinct active composition ingredients. For a scientific name, view=classifications returns the distinct active classifications of compositions containing it. Medicine, agent, manufacturer and composition cards return medicines, 20 per cursor page. Agent pages group medicines by manufacturer, with unassigned medicines last. navigation=true returns only {ids:number[]} for the full related sequence in the same order and view, ignoring cursor and omitting card data.",
     "queryFields": [
       "cursor",
-      "view"
+      "view",
+      "navigation"
     ],
     "pathParams": [
       "cardId"
