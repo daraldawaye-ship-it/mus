@@ -144,11 +144,13 @@ function RelationName({
   onOpen,
   bilingual=false,
   arabicOnly=false,
+  className,
 }: {
   id: number;
   onOpen?: (id: number) => void;
   bilingual?: boolean;
   arabicOnly?: boolean;
+  className?: string;
 }) {
   const { user } = useSession();
   const result = useMarketQuery<Detail>({
@@ -170,7 +172,7 @@ function RelationName({
   return onOpen ? (
     <button
       type="button"
-      className="medicine-market-link"
+      className={className ? `medicine-market-link ${className}` : "medicine-market-link"}
       onClick={() => onOpen(id)}
     >
       {names}
@@ -350,7 +352,8 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
       <dl className="medicine-market-medicine-relations">
         {facts.map(([label,id,key])=><div key={label}>
           <dt>{label}</dt>
-          <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={label==="التصنيف"}/> : missing(key)}</dd>
+          <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={key==="drugClassificationId"}
+            className={key==="drugClassificationId"?"medicine-market-classification-chip":undefined}/> : missing(key)}</dd>
         </div>)}
       </dl>
       {hasPhoto&&<MarketHeroPhoto key={`${card.id}:${card.revision}`} card={card} alt="صورة الصنف"/>}

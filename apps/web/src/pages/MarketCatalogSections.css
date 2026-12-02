@@ -336,6 +336,26 @@
 .medicine-market-medicine-relations dd { min-width:0; margin:0; overflow-wrap:anywhere; }
 .medicine-market-medicine-relations .medicine-market-link { max-width:100%; }
 .medicine-market-medicine-relations .medicine-market-link > svg { flex:none; }
+.medicine-market-medicine-relations .medicine-market-classification-chip {
+  padding:3px 7px;
+  border:1px solid currentColor;
+  border-radius:5px;
+  color:#90dce8;
+  background:rgba(30,175,199,.12);
+  font-size:11px;
+  font-weight:750;
+  line-height:1.4;
+}
+:root[data-theme="light"] .medicine-market-medicine-relations .medicine-market-classification-chip {
+  color:#0b6570;
+}
+@media(max-width:680px) {
+  .medicine-market-medicine-relations .medicine-market-classification-chip {
+    padding:2px 4px;
+    font-size:10px;
+  }
+}
+
 .medicine-market-medicine-entities { margin-block-start:8px; gap:3px; }
 .medicine-market-medicine-entities > div {
   display:flex;
