@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { summarizeDeviceAgent } from "./routes-company-devices.ts";
+import { requestDevice } from "./services/user-device-activity.ts";
+import { browserListQuery, marketBrowserInput } from "./market/browser-profiles.ts";
 import { Router } from "express";
 import type { Pool } from "pg";
 import type { User } from "../../../packages/contracts/src/index.ts";
@@ -17,6 +21,7 @@ import type { InterestStorage } from "./services/interest-storage.ts";
 const interestAction = z.enum(["page_view", "click", "card_open", "search"]);
 const eventSchema = z.object({
   id: z.string().uuid(),
+  expectedActorId:z.number().int().positive().max(2147483647).nullable().optional(),
   action: interestAction,
   targetType: z.string().min(1).max(48).regex(/^[a-z0-9:_-]+$/),
   targetId: z.number().int().min(0).max(2147483647).default(0),
@@ -254,6 +259,7 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
         });
         continue;
       }
+      if(item.expectedActorId!==undefined&&item.expectedActorId!==actorId)continue;
       const pathname = item.path.split(/[?#]/,1)[0].slice(0,200);
       // Legacy builds could classify almost any text field as a search.
       // Only keep anonymous catalog searches here; named searches are explicit above.
@@ -274,7 +280,15 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
     const user: User | null = req.auth?.user ? req.auth.visitorOnly
       ? { ...req.auth.user, owner:false, kind:"member", editor:false, monitor:false }
       : req.auth.user : null;
-    const saved = !events.length ? 0 : storage ? await storage.append(events,user) :
+    // Reuse the existing random browser-profile token. Never persist the
+    // account, IP, full user agent or physical device ID in the registry.
+    const agent=summarizeDeviceAgent(req.get("user-agent")??"");
+    const description=req.get("sec-gpc")==="1"||req.get("dnt")==="1"||
+      req.get("X-Alraesy-Employee-Preview")!==undefined?undefined:marketBrowserInput.parse({
+        keyHash:createHash("sha256").update("market-browser:"+input.visitorId.toLowerCase()).digest("hex"),
+        browser:agent.browser,os:agent.os,deviceKind:requestDevice(req),
+      });
+    const saved = !events.length ? 0 : storage ? await storage.append(events,user,description) :
       await transaction(pool, async db => {
         const schema = (await db.query<{ schema: string }>("SELECT current_schema() AS schema")).rows[0]!.schema;
         return appendInterestEvents(db,events,schema);
@@ -287,6 +301,14 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
       .catch(() => console.error("INTEREST_RETENTION_MODE_UNAVAILABLE"));
   }));
 
+  router.get("/market-browsers",handler(async(req,res)=>{
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined||req.auth?.visitorOnly)deny();
+    const user=await currentActor(pool,actor(req),false);
+    ownerOnly(user);if(user.suspended)deny();
+    const q=parse(browserListQuery,req.query);
+    if(!storage||await storage.mode()!=="market")throw new HttpError(503,"market_browsers_unavailable","سجل المتصفحات غير متاح مؤقتًا.");
+    res.set("Cache-Control","private, no-store").json(await storage.request("browser-profiles",q,user));
+  }));
   router.get("/interest-events/activity",handler(async(req,res)=>{
     if(req.get("X-Alraesy-Employee-Preview")!==undefined || req.auth?.visitorOnly)deny();
     const user=await currentActor(pool,actor(req),false);

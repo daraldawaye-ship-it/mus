@@ -30,6 +30,7 @@ test("interest append is atomic, UUID-idempotent and preserves event-time first/
   await db.exec(`INSERT INTO analytics.interest_storage_state(singleton,run_id,phase)
     VALUES(TRUE,'11111111-1111-4111-8111-111111111111','active')`);
   await db.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
+  await db.exec(await readFile("apps/api/market-migrations/20261202_market_browser_profiles.sql","utf8"));
   const pool = adapter(db), latest = event({ label: "الأحدث" });
   const earlier = event({ label: "الأقدم", occurred_at: "2099-04-01T01:02:03.654321Z" });
   assert.equal(await transaction(pool, conn => appendInterestEvents(conn, [latest, latest], "analytics")), 1);
@@ -57,6 +58,7 @@ test("private copy verifies every value, is resumable and protects immutable sou
   await source.exec(await readFile("apps/api/migrations/20261114_interest_events.sql", "utf8"));
   await target.exec(await readFile("apps/api/market-migrations/20261129_interest_storage.sql", "utf8"));
   await target.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
+  await target.exec(await readFile("apps/api/market-migrations/20261202_market_browser_profiles.sql","utf8"));
   const primary = adapter(source), market = adapter(target);
   const original = event();
   await transaction(primary, db => appendInterestEvents(db, [original], "public"));
@@ -108,6 +110,7 @@ test("activity applies resolved-name filters before numeric cursor pagination wi
   const db = new PGlite(); t.after(() => db.close());
   await db.exec(await readFile("apps/api/market-migrations/20261129_interest_storage.sql", "utf8"));
   await db.exec(await readFile("apps/api/market-migrations/20261129_zz_interest_daily.sql", "utf8"));
+  await db.exec(await readFile("apps/api/market-migrations/20261202_market_browser_profiles.sql","utf8"));
   const pool = adapter(db), remote = await server(pool); t.after(remote.close);
   const runId = randomUUID(), empty = await interestManifest(pool, "analytics");
   assert.equal((await remote.call("prepare", { runId })).status, 200);

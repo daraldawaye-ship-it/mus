@@ -70,21 +70,24 @@ export async function interestManifest(db: Database, schema: string): Promise<In
 
 /** Call inside a transaction. Only newly inserted UUIDs affect permanent totals.
  * A delayed queue may arrive out of order, so first/last snapshots use event time. */
-export async function appendInterestEvents(db: Database, events: InterestEventInput[], schema: string): Promise<number> {
+export async function appendInterestEvents(db: Database, events: InterestEventInput[], schema: string, browserProfileId?: string): Promise<number> {
   if (!events.length) return 0;
   const seen = new Set<string>();
   const distinct = events.filter(event => !seen.has(event.event_uuid) && !!seen.add(event.event_uuid));
   const raw = interestRelation(schema, "interest_events");
   const totals = interestRelation(schema, "interest_totals");
   const first = interestRelation(schema, "interest_first_events");
+  const withBrowser=!!browserProfileId&&schema==="analytics";
+  const browserCol=withBrowser?",browser_profile_id":"";
+  const browserValue=withBrowser?",$2::bigint":"";
   const { rows } = await db.query(`
     WITH incoming AS (
       SELECT * FROM jsonb_to_recordset($1::jsonb) AS e(
         event_uuid uuid,subject_key text,actor_id integer,visitor_id uuid,
         action text,target_type text,target_id integer,dimension_text text,label text,pathname text,occurred_at timestamptz)
     ), inserted AS (
-      INSERT INTO ${raw}(event_uuid,subject_key,actor_id,visitor_id,action,target_type,target_id,dimension_text,label,pathname,occurred_at)
-      SELECT event_uuid,subject_key,actor_id,visitor_id,action,target_type,target_id,dimension_text,label,pathname,occurred_at
+      INSERT INTO ${raw}(event_uuid,subject_key,actor_id,visitor_id,action,target_type,target_id,dimension_text,label,pathname,occurred_at${browserCol})
+      SELECT event_uuid,subject_key,actor_id,visitor_id,action,target_type,target_id,dimension_text,label,pathname,occurred_at${browserValue}
       FROM incoming ORDER BY event_uuid ON CONFLICT(event_uuid) DO NOTHING RETURNING *
     ), rolled AS (
       INSERT INTO ${totals} AS existing(subject_key,action,target_type,target_id,dimension_text,pathname,label,total,first_at,last_at)
@@ -110,6 +113,6 @@ export async function appendInterestEvents(db: Database, events: InterestEventIn
         event_uuid=EXCLUDED.event_uuid,actor_id=EXCLUDED.actor_id,visitor_id=EXCLUDED.visitor_id,
         dimension_text=EXCLUDED.dimension_text,label=EXCLUDED.label,occurred_at=EXCLUDED.occurred_at
       WHERE EXCLUDED.occurred_at<existing.occurred_at RETURNING 1
-    ) SELECT count(*)::integer AS saved FROM inserted`, [JSON.stringify(distinct)]);
+    ) SELECT count(*)::integer AS saved FROM inserted`, [JSON.stringify(distinct),...(withBrowser?[browserProfileId]:[])]);
   return rows[0].saved as number;
 }

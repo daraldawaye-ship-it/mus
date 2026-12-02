@@ -4,11 +4,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "react-router-dom";
 import { auditActionLabels, auditTargetLabels } from "../../../../packages/contracts/src/index";
 import { api, useSession } from "../api";
+import { marketBrowserCode, marketBrowserName } from "../market-browser-display";
 import { Button, Card, DataTable, Dialog, Field, Notice, PageHeader, Select } from "../ui";
 import { initialMergeState, logPageSize, mergeLogPage, type Audience, type LogCursor, type LogPage, type LogRow } from "../unified-activity-log";
 
 type Filters={from:string;to:string;user:string;audience:Audience};
-type Activity={id:string;occurredAt:string;actorName:string|null;anonymous:boolean;actionLabel:string;pathname:string;eventDetail:string|null};
+type Activity={id:string;occurredAt:string;actorName:string|null;anonymous:boolean;actionLabel:string;pathname:string;eventDetail:string|null;browserProfileId?:string|null;browserLabel?:string|null;browser?:string|null;browserOS?:string|null};
 type Audit={id:string;occurredAt:string;actorId:number|null;actorName:string|null;action:string;targetType:string;targetId:number|null;hasValues:boolean};
 type SourcePage<T>={items:T[];nextCursor:LogCursor|null};
 const actionLabels:Record<string,string>=auditActionLabels;
@@ -54,6 +55,7 @@ export default function UnifiedActivityLogPage(){
           id:"activity:"+r.id,at:r.occurredAt,actor:r.actorName||(r.anonymous?"زائر غير مسجل":"مستخدم مسجّل"),
           anonymous:r.anonymous,source,action:r.actionLabel+(r.eventDetail&&r.eventDetail!==r.actionLabel?" · "+r.eventDetail:""),
           context:safeContext(r.pathname),
+          browser:r.browserProfileId?marketBrowserCode(r.browserProfileId)+" · "+marketBrowserName(r.browserLabel,r.browser,r.browserOS):undefined,
         }))};
       }
       if(filters.audience==="registered")params.set("audience","registered");
@@ -80,6 +82,7 @@ export default function UnifiedActivityLogPage(){
       </div>;
    }},
    {accessorKey:"context",header:"من أين",size:145,enableSorting:false},
+   {id:"browser",header:"المتصفح",accessorFn:r=>r.browser??"—",size:205,enableSorting:false},
  ],[]);
  const pages=log.data?.pages??[];
  const rows=pages[page-1]?.rows??[];
@@ -96,7 +99,7 @@ export default function UnifiedActivityLogPage(){
  const submit=(f:Filters)=>{viewVersion.current++;setDetail(null);setPage(1);setFilters(f);setRefresh(x=>x+1);};
  return <>
    <PageHeader title="سجل النشاط" description="حركات التصفح وأحداث التدقيق العام، من الأحدث. السجل العام الأصلي لم يتغير."
-     actions={<Link to="/audit">السجل العام</Link>} />
+     actions={<><Link to="/market-browsers">أجهزة السوق</Link>{" · "}<Link to="/audit">السجل العام</Link></>} />
    <Card>
      <form className="table-filters" onSubmit={e=>{e.preventDefault();if(!invalid)submit({...draft,user:draft.audience==="visitors"?"":draft.user.trim()});}}>
        <Field label="من تاريخ" type="date" value={draft.from} onChange={e=>setDraft({...draft,from:e.target.value})}/>

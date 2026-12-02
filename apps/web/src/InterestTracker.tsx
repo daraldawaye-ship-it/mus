@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { api, useSession } from "./api";
 import { operatorActivityOrigin, sendOperatorActivity } from "./operator-activity-client";
@@ -7,13 +7,14 @@ import { avatarActivityActionKeys, operatorSearchActionKeys, isOperatorSearchAll
 type EventKind = "page_view" | "click" | "card_open" | "search";
 type EventInput = { action: EventKind; targetType: string; targetId?: number;
   label?: string; text?: string; path?: string };
-type QueuedEvent = { id: string; action: EventKind; targetType: string;
+type QueuedEvent = { id: string; expectedActorId:number|null; action: EventKind; targetType: string;
   targetId: number; label: string; text: string; path: string };
 const VISITOR = "alraesy-interest-visitor";
 const queue: QueuedEvent[] = [];
 let visitorFallback: string | null = null;
 let flushTimer: number | null = null;
 let sending = false;
+let eventActorId:number|null=null;
 
 /** Usage analytics are enabled by default for signed-in users and visitors.
  * Continue to honor explicit privacy signals supplied by the browser. */
@@ -54,7 +55,7 @@ async function flush(): Promise<void> {
 export function recordInterest(input: EventInput): void {
   if(!interestCollectionEnabled())return;
   const path=(input.path ?? window.location.pathname).split(/[?#]/,1)[0].slice(0,220);
-  queue.push({id:crypto.randomUUID(),action:input.action,
+  queue.push({id:crypto.randomUUID(),expectedActorId:eventActorId,action:input.action,
     targetType:input.targetType.slice(0,48),targetId:input.targetId ?? 0,
     label:(input.label ?? "").slice(0,120),text:(input.text ?? "").slice(0,150),path});
   if(queue.length>120)queue.shift();
@@ -66,6 +67,9 @@ export function recordInterest(input: EventInput): void {
 export function InterestTracker() {
   const location=useLocation();
   const {user, employeePreview} = useSession();
+  // General events remain attributed to the session at interaction time,
+  // not the next account that happens to flush this browser's queue.
+  useLayoutEffect(()=>{eventActorId=user?.id??null;},[user?.id]);
   useEffect(()=>{
     const path=location.pathname;
     if(!/^\/(?:login|register|quick-login)(?:\/|$)/.test(path)) {
@@ -73,7 +77,7 @@ export function InterestTracker() {
       const match=/^\/companies\/(\d+)\/(items|accounts|doctors|employees)\/(\d+)\/?$/.exec(path);
       if(match)recordInterest({action:"card_open",targetType:match[2],targetId:Number(match[3]),path});
     }
-  },[location.pathname]);
+  },[location.pathname,user?.id]);
   useEffect(()=>{
     let searchTimer: number | null=null;
     const click=(event: MouseEvent)=>{

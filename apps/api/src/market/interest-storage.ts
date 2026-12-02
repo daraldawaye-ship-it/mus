@@ -1,3 +1,4 @@
+import { browserListQuery, listMarketBrowsers, marketBrowserInput, touchMarketBrowser } from "./browser-profiles.ts";
 import { createHash } from "node:crypto";
 import { Router, type Request } from "express";
 import type { Pool } from "pg";
@@ -46,8 +47,8 @@ const manifestSchema = z.object({
 const activateSchema = runSchema.extend({ manifest: manifestSchema });
 const appendSchema = z.object({ events: z.array(eventSchema.extend({
   action: z.enum(["page_view", "click", "card_open", "search", "operator_activity"]),
-})).min(1).max(1000) }).strict();
-const drainSchema = appendSchema.extend({ runId: z.string().uuid() });
+})).min(1).max(1000), browserProfile:marketBrowserInput.optional() }).strict();
+const drainSchema = appendSchema.omit({browserProfile:true}).extend({ runId: z.string().uuid() });
 
 function owner(req: Request): void {
   if (!req.auth?.user.owner || req.auth.user.archived || req.auth.user.suspended)
@@ -235,11 +236,21 @@ export function interestStorageRoutes(pool: Pool): Router {
   }));
   router.post("/append", handler(async (req, res) => {
     if (req.auth?.user.archived) throw new HttpError(403, "forbidden", "الحساب غير متاح");
-    const { events } = parse(appendSchema, req.body);
+    const { events,browserProfile } = parse(appendSchema, req.body);
     validateActor(events, req.auth?.user.id ?? null);
     const saved = await transaction(pool, async db => {
       if ((await state(db))?.phase !== "active") throw new HttpError(503, "interest_storage_pending", "نقل سجل التفاعل قيد التجهيز");
-      return appendInterestEvents(db, events, schema);
+      let browserId:string|undefined;
+      if(browserProfile){
+        await db.query("SAVEPOINT browser_profile_touch");
+        try { browserId=await touchMarketBrowser(db,browserProfile); }
+        catch {
+          await db.query("ROLLBACK TO SAVEPOINT browser_profile_touch");
+          console.warn("MARKET_BROWSER_PROFILE_TOUCH_UNAVAILABLE");
+        }
+        await db.query("RELEASE SAVEPOINT browser_profile_touch");
+      }
+      return appendInterestEvents(db, events, schema,browserId);
     });
     res.status(202).json({ saved });
     prune();
@@ -253,6 +264,10 @@ export function interestStorageRoutes(pool: Pool): Router {
       return appendInterestEvents(db, events, schema);
     });
     res.status(202).json({ saved });
+  }));
+  router.post("/browser-profiles",handler(async(req,res)=>{
+    owner(req);
+    res.set("Cache-Control","private, no-store").json(await listMarketBrowsers(pool,parse(browserListQuery,req.body)));
   }));
   router.post("/activity", handler(async (req, res) => {
     owner(req);
@@ -272,19 +287,28 @@ export function interestStorageRoutes(pool: Pool): Router {
       WHERE ($9::jsonb IS NULL OR (action='operator_activity' AND EXISTS(
         SELECT 1 FROM jsonb_to_recordset($9::jsonb) AS matching("companyId" integer,"employeeId" integer)
         WHERE matching."companyId"=target_id AND matching."employeeId"=(context->>'employeeId')::integer)))
-    ) SELECT id::text,
+    ), picked AS (
+      SELECT * FROM identified
+      WHERE ($3::text='' OR strpos(lower(concat_ws(' ',action_label,action,target_type,dimension_text,
+        CASE WHEN action<>'operator_activity' THEN label END,context->>'detailKey',context->>'searchText')),lower($3))>0)
+      ORDER BY occurred_at DESC,id DESC LIMIT $10
+    ) SELECT picked.id::text,
       to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "occurredAt",
       actor_id AS "actorId",actor_id IS NULL AS anonymous,
+      browser_profile_id::text AS "browserProfileId",
+      browser_display.profile_label AS "browserLabel",browser_display.browser AS "browser",
+      browser_display.operating_system AS "browserOS",
       CASE WHEN action='operator_activity' THEN (context->>'employeeId')::integer END AS "employeeId",
       CASE WHEN action='operator_activity' THEN NULLIF(target_id,0) END AS "companyId",
       action_label AS "actionLabel",pathname,
       CASE WHEN action='operator_activity' THEN COALESCE(context->>'searchText',context->>'detailKey',dimension_text)
         ELSE COALESCE(NULLIF(label,''),NULLIF(dimension_text,''),NULLIF(target_type,'')) END AS "eventDetail",
       CASE WHEN action='operator_activity' THEN 'operator' ELSE 'general' END AS source
-      FROM identified
-      WHERE ($3::text='' OR strpos(lower(concat_ws(' ',action_label,action,target_type,dimension_text,
-        CASE WHEN action<>'operator_activity' THEN label END,context->>'detailKey',context->>'searchText')),lower($3))>0)
-      ORDER BY identified.occurred_at DESC,identified.id DESC LIMIT $10`, [
+      FROM picked
+      LEFT JOIN LATERAL (
+        SELECT p.label AS profile_label,p.browser,p.operating_system FROM analytics.browser_profiles p WHERE p.id=picked.browser_profile_id
+      ) browser_display ON true
+      ORDER BY picked.occurred_at DESC,picked.id DESC`, [
       q.from ?? null, q.to ?? null, q.event, q.cursorAt ?? null, q.cursorId ?? null,
       JSON.stringify(activityLabels), JSON.stringify(operatorActivityDetailLabels), input.actorIds ?? null,
       input.employees === undefined ? null : JSON.stringify(input.employees), pageSize + 1,

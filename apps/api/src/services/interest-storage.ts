@@ -1,3 +1,4 @@
+import type { MarketBrowserInput } from "../market/browser-profiles.ts";
 import type { Pool, PoolClient } from "pg";
 import type { User } from "../../../../packages/contracts/src/index.ts";
 import { transaction } from "../db.ts";
@@ -12,7 +13,7 @@ import {
 export type InterestStorageMode = "main" | "copying" | "market";
 export interface InterestStorage {
   mode(): Promise<InterestStorageMode>;
-  append(events: InterestEventInput[], user: User | null): Promise<number>;
+  append(events: InterestEventInput[], user: User | null, browserProfile?:MarketBrowserInput): Promise<number>;
   request<T = any>(action: string, body: unknown, user: User | null): Promise<T>;
 }
 type Control = {
@@ -21,7 +22,7 @@ type Control = {
   started_at: Date | null; verified_at: Date | null; activated_at: Date | null;
 };
 const tables: InterestTable[] = ["interest_events", "interest_totals", "interest_first_events"];
-const actions = new Set(["status", "prepare", "copy", "activate", "append", "drain", "activity", "report", "history", "daily-status", "daily-backfill"]);
+const actions = new Set(["status", "prepare", "copy", "activate", "append", "drain", "activity", "report", "history", "daily-status", "daily-backfill", "browser-profiles"]);
 const unavailable = () => new HttpError(503, "interest_storage_unavailable", "تسجيل التفاعل غير متاح مؤقتًا؛ أعد المحاولة");
 const conflict = (message: string) => new HttpError(409, "interest_migration_conflict", message);
 
@@ -96,9 +97,9 @@ export function createInterestStorage(pool: Pool, options?: MarketGatewayOptions
     return state.mode;
   }
 
-  async function append(events: InterestEventInput[], user: User | null): Promise<number> {
+  async function append(events: InterestEventInput[], user: User | null, browserProfile?:MarketBrowserInput): Promise<number> {
     if (!events.length) return 0;
-    if (permanentlyInMarket) return (await request<{saved:number}>("append", {events}, user)).saved;
+    if (permanentlyInMarket) return (await request<{saved:number}>("append", {events,...(browserProfile?{browserProfile}:{})}, user)).saved;
     const result = await transaction(pool, async db => {
       const state = await control(db, true);
       if (state.mode === "market") return null;
@@ -115,7 +116,7 @@ export function createInterestStorage(pool: Pool, options?: MarketGatewayOptions
     });
     if (result !== null) return result;
     permanentlyInMarket = true;
-    return (await request<{saved:number}>("append", {events}, user)).saved;
+    return (await request<{saved:number}>("append", {events,...(browserProfile?{browserProfile}:{})}, user)).saved;
   }
 
   /** All migration commands serialize on a separate connection. A crash releases

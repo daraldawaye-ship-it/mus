@@ -117,6 +117,7 @@ const OwnerPhonePreviewPage = lazy(() => import("./pages/OwnerPhonePreviewPage")
 const DesignLibraryPage = lazy(() => import("./pages/DesignLibraryPage"));
 const MarketCoveragePage = lazy(() => import("./pages/MarketCoveragePage"));
 const MarketMedicineAdminPage = lazy(() => import("./pages/MarketMedicineAdminPage"));
+const MarketBrowsersPage = lazy(() => import("./pages/MarketBrowsersPage"));
 const UnifiedActivityLogPage = lazy(() => import("./pages/UnifiedActivityLogPage"));
 const PageVisitStatisticsPage = lazy(()=>import("./pages/PageVisitStatisticsPage").then(module=>({default:module.PageVisitStatisticsPage})));
 const InterestStatisticsPage = lazy(() => import("./pages/InterestStatisticsPage").then(m=>({default:m.InterestStatisticsPage})));
@@ -525,6 +526,7 @@ function Navigation({
     "company.archive": <FileText size={17} />,
     "public.audit": <FileClock size={17} />,
     "public.activity-log": <FileClock size={17} />,
+    "public.market-browsers": <TableProperties size={17} />,
     "public.notifications": <Bell size={17} />,
     "public.inquiries": <ListChecks size={17} />,
     "company.inquiries": <ListChecks size={17} />,
@@ -612,7 +614,7 @@ function Navigation({
       .filter(
         (entry) =>
           entry.scope === scope &&
-          (!["public.page-visit-statistics", "public.medicine-market-admin-items", "public.interest-statistics", "public.medicine-market-card-coverage", "public.activity-log"].includes(entry.key) || (!!user?.owner && !visitorOnly && !employeePreview)) &&
+          (!["public.page-visit-statistics", "public.medicine-market-admin-items", "public.interest-statistics", "public.medicine-market-card-coverage", "public.activity-log", "public.market-browsers"].includes(entry.key) || (!!user?.owner && !visitorOnly && !employeePreview)) &&
           isVisibleNavigationPage(entry,user),
       )
       .map((entry) => (
@@ -1672,6 +1674,11 @@ function Workspace() {
                   </Protected>
                 }
               />
+              <Route path="/market-browsers" element={<Protected>{user?.owner && !user.archived && !user.suspended && !visitorOnly && !employeePreview ?
+                <PageRouteGuard pageKey="public.market-browsers" trackVisit={false}>
+                  <Suspense fallback={<Notice>جارٍ تحميل أجهزة السوق…</Notice>}><MarketBrowsersPage key={user.id} /></Suspense>
+                </PageRouteGuard> :
+                <Notice tone="error">أجهزة السوق للمالك فقط.</Notice>}</Protected>} />
               <Route path="/activity-log" element={<Protected>{user?.owner && !user.archived && !user.suspended && !visitorOnly && !employeePreview ?
                 <PageRouteGuard pageKey="public.activity-log" trackVisit={false}>
                   <Suspense fallback={<Notice>جارٍ تحميل سجل النشاط…</Notice>}><UnifiedActivityLogPage key={user.id} /></Suspense>
