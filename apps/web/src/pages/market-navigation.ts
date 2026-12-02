@@ -301,7 +301,9 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
     if (!enabled || topTarget.current !== selected || !card || card.id !== selected) return;
     topTarget.current = null;
     const frame = requestAnimationFrame(() => {
-      const target = document.querySelector<HTMLElement>("[data-market-card-navigation]");
+      // Keep the source breadcrumb and Back button below the fixed site header.
+      const target = document.querySelector<HTMLElement>(".medicine-market-catalog-navigation") ??
+        document.querySelector<HTMLElement>("[data-market-card-navigation]");
       if (target) target.scrollIntoView({ block: "start", behavior: "auto" });
       else window.scrollTo({ top: 0, behavior: "auto" });
     });
