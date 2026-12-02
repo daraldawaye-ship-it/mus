@@ -426,6 +426,7 @@ function LoopingNotificationTutorial() {
 }
 
 const albuminWikipediaUrl = "https://en.wikipedia.org/wiki/Albumin";
+const maaloxGoogleImagesUrl = "https://www.google.com/search?q=Maalox+plus&hl=ar&tbm=isch";
 
 function WikipediaAlbuminPreview() {
   const previewId = useId();
@@ -434,6 +435,9 @@ function WikipediaAlbuminPreview() {
     <div className="design-inline">
       <button type="button" className="button button-secondary" aria-expanded={open} aria-controls={previewId}
         onClick={() => setOpen(value => !value)}>{open ? "طي المقالة" : "عرض مقالة Albumin"}</button>
+      <a href={maaloxGoogleImagesUrl} className="button button-secondary" target="_blank" rel="noopener noreferrer">
+        بحث صور <bdi>Maalox Plus</bdi>
+      </a>
       {open && <a href={albuminWikipediaUrl} className="button button-secondary design-btn-sm" target="_blank"
         rel="noopener noreferrer">فتح الأصل</a>}
     </div>
@@ -448,7 +452,7 @@ function DemoText() {
   return <>
     <Group title="عرض مرجع خارجي">
       <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع" wide
-        note="تُحمّل المقالة عند فتحها فقط. إذا لم يظهر المحتوى، استخدم «فتح الأصل».">
+        note="تظهر ويكيبيديا داخل الحاوية. بحث الصور يفتح في تبويب جديد لأن جوجل لا يسمح بعرض صفحة نتائجه داخل الموقع.">
         <WikipediaAlbuminPreview />
       </Sample>
     </Group>
