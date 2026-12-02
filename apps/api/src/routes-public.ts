@@ -1,3 +1,4 @@
+import { readActivityAudit, readActivityAuditValues } from "./services/activity-log.ts";
 import { notifyOwnerNewUser } from "./services/owner-notices.ts";
 import { Router } from "express";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -454,6 +455,20 @@ export function publicRoutes(pool: Pool): Router {
       res.json({ user });
     }),
   );
+  router.get("/activity-log/audit",handler(async(req,res)=>{
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined||req.auth?.visitorOnly)deny();
+    const user=await currentActor(pool,actor(req),false);
+    ownerOnly(user);if(user.suspended)deny();
+    res.set("Cache-Control","private, no-store").json(await readActivityAudit(pool,req.query));
+  }));
+  router.get("/activity-log/audit/:eventId",handler(async(req,res)=>{
+    if(req.get("X-Alraesy-Employee-Preview")!==undefined||req.auth?.visitorOnly)deny();
+    const user=await currentActor(pool,actor(req),false);
+    ownerOnly(user);if(user.suspended)deny();
+    const values=await readActivityAuditValues(pool,req.params.eventId);
+    await audit(pool,user,"audit.view","audit",null,null,null);
+    res.set("Cache-Control","private, no-store").json(values);
+  }));
   router.get(
     "/audit",
     handler(async (req, res) => {

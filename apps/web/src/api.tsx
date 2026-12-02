@@ -189,7 +189,7 @@ export async function api<T>(
   // Never persist them in the general read cache or share them between identities.
   const marketNavigationRead = /^\/medicine-market\/cards(?:\/[1-9]\d*\/related-medicines)?\?/.test(path)&&
     new URLSearchParams(path.split("?",2)[1]).get("navigation")==="true";
-  const privateMarketRead = marketNavigationRead||/^\/medicine-market\/(?:cards\/[1-9]\d*\/(?:administrative-notes|questions)|owner\/question-control)\/?(?:\?|$)/i.test(path);
+  const privateMarketRead = marketNavigationRead||/^\/(?:interest-events\/activity|activity-log\/audit(?:\/[1-9]\d*)?)(?:\?|$)/.test(path)||/^\/medicine-market\/(?:cards\/[1-9]\d*\/(?:administrative-notes|questions)|owner\/question-control)\/?(?:\?|$)/i.test(path);
   // An offline-selected employee must not reuse their old server cookie.
   // Public medicine-market GETs are safe to fetch anonymously instead.
   const anonymousMarketRead = freshOnlineLoginRequired &&

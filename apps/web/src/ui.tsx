@@ -362,6 +362,7 @@ interface TableProps<T> {
   total: number;
   /** False while the first page and its exact total are still being fetched. */
   totalKnown?: boolean;
+  cursorHasNext?: boolean;
   page: number;
   pageSize: number;
   pageSizeOptions?: readonly number[];
@@ -384,6 +385,7 @@ export function DataTable<T>({
   data,
   total,
   totalKnown = true,
+  cursorHasNext,
   page,
   pageSize,
   pageSizeOptions = [10, 20, 50, 100],
@@ -479,7 +481,9 @@ export function DataTable<T>({
     >
       <div className="table-tools">
         <span>
-          {totalKnown ? total.toLocaleString("ar") : "جارٍ حساب العدد…"} سجل{" "}
+          {cursorHasNext === undefined
+            ? (totalKnown ? total.toLocaleString("ar") : "جارٍ حساب العدد…") + " سجل "
+            : data.length.toLocaleString("ar") + " سجل في الصفحة "}
           {selectable && <span className="muted">
             ·{" "}
             {Object.values(selected)
@@ -488,7 +492,7 @@ export function DataTable<T>({
             محدد
           </span>}
         </span>
-        <span className="muted">Shift لإضافة ترتيب آخر</span>
+        {cursorHasNext === undefined && <span className="muted">Shift لإضافة ترتيب آخر</span>}
       </div>
       <div className="table-scroll">
         <table
@@ -685,7 +689,7 @@ export function DataTable<T>({
           </Select>
         </label>
         <span>
-          {totalKnown
+          {cursorHasNext !== undefined ? `صفحة ${page.toLocaleString("ar")}` : totalKnown
             ? `الإجمالي: ${total.toLocaleString("ar")} سجل · صفحة ${page.toLocaleString("ar")} من ${Math.max(1, Math.ceil(total / pageSize)).toLocaleString("ar")}`
             : "جارٍ حساب إجمالي السجلات…"}
         </span>
@@ -694,7 +698,7 @@ export function DataTable<T>({
             variant="secondary"
             size="compact"
             aria-label="الصفحة السابقة"
-            disabled={!totalKnown || page <= 1 || loading}
+            disabled={(cursorHasNext === undefined && !totalKnown) || page <= 1 || loading}
             onClick={() => onPageChange(page - 1)}
           >
             <ChevronRight size={16} />
@@ -703,7 +707,7 @@ export function DataTable<T>({
             variant="secondary"
             size="compact"
             aria-label="الصفحة التالية"
-            disabled={!totalKnown || page * pageSize >= total || loading}
+            disabled={loading || (cursorHasNext === undefined ? !totalKnown || page * pageSize >= total : !cursorHasNext)}
             onClick={() => onPageChange(page + 1)}
           >
             <ChevronLeft size={16} />
