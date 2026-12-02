@@ -42,6 +42,7 @@ import { PageActionsDropdown, type PageAction } from "../SalesHeaderActionsDropd
 import { MarketCardCounts, RecordMarketCardOpen } from "./MarketCardStatistics";
 import { MarketCatalogSections, MarketCompactCard, orderPublicMarketTypes } from "./MarketCatalogSections";
 import { MarketRelatedMedicines } from "./MarketRelatedMedicines";
+import { useMarketCardNavigation, type MarketNavigationSource } from "./market-navigation";
 import { errorMessage } from "../phase2";
 import { Button, Card, Dialog, Field, Notice, Select } from "../ui";
 
@@ -259,7 +260,7 @@ function DirectoryPhone({value}:{value:string}){
 
 function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd,addPhoto}:{
   card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
-  onOpen:(id:number)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;addPhoto?:ReactNode;
+  onOpen:(id:number,source?:MarketNavigationSource)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;addPhoto?:ReactNode;
 }){
   const agent=card.kind==="agent";
   const keys=marketOverviewFields[card.kind]??[];
@@ -291,7 +292,8 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
       {agent&&linkedManufacturers!==undefined&&<div>
         <dt>الشركات المصنّعة المرتبطة</dt>
         <dd>{linkedManufacturers.length?<div className="medicine-market-manufacturer-links">
-          {linkedManufacturers.map(company=><button key={company.id} type="button" className="medicine-market-link" onClick={()=>onOpen(company.id)}>
+          {linkedManufacturers.map(company=><button key={company.id} type="button" className="medicine-market-link"
+            onClick={()=>onOpen(company.id,{type:"fixed",ids:linkedManufacturers.map(entry=>entry.id)})}>
             <span>{company.name}</span><ChevronLeft size={13} aria-hidden="true"/>
           </button>)}
         </div>:<span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}</dd>
@@ -626,7 +628,7 @@ function PrescriptionLinesEditor({
 /** Edit a single prescription line; add/remove controls stay below the list.
  * Save submits the full versioned field value so the server can detect conflicts. */
 export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
-  card:MarketCard;canEdit:boolean;disabled:boolean;onOpen:(id:number)=>void;
+  card:MarketCard;canEdit:boolean;disabled:boolean;onOpen:(id:number,source?:MarketNavigationSource)=>void;
 }){
   const {user}=useSession(),client=useQueryClient();
   const guard=useScopeGuard(`public:medicine-market:prescription-lines:${card.id}`);
@@ -687,7 +689,7 @@ export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
     <div className="medicine-market-inline-content">
       <span className="medicine-market-field-label">أدوية الوصفة وعدد الأسطر</span>
       <ol className="medicine-market-prescription-list">
-        {displayedRows.map((row,index)=><li key={index}>
+        {displayedRows.map((row,index)=><li key={index} data-market-card-id={row.id??undefined}>
           <div className="medicine-market-prescription-inline-row">
             <div className="medicine-market-prescription-inline-description"
               style={available&&!isEditing ? {cursor:"pointer"} : undefined}
@@ -697,9 +699,17 @@ export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
                 ({row.kind==="composition"?"التركيب":"الصنف"})
               </span>{" "}
               {row.id!==null
-                ?<RelationName id={row.id} onOpen={canEdit?undefined:onOpen} bilingual={row.kind==="medicine"}/>
+                ?<RelationName id={row.id} onOpen={canEdit?undefined:id=>onOpen(id,{type:"fixed",ids:rows
+                  .filter(entry=>entry.kind===row.kind&&entry.id!==null).map(entry=>entry.id!)})} bilingual={row.kind==="medicine"}/>
                 :<span className="medicine-market-unset">صنف أو تركيب غير محدد</span>}
             </div>
+            {canEdit&&row.id!==null&&<Button type="button" variant="ghost" size="compact"
+              disabled={disabled||busy||isEditing}
+              aria-label={`فتح ${row.kind==="composition"?"تركيب":"صنف"} السطر ${index+1}`}
+              title={`فتح ${row.kind==="composition"?"التركيب":"الصنف"}`}
+              onClick={()=>onOpen(row.id!,{type:"fixed",ids:rows
+                .filter(entry=>entry.kind===row.kind&&entry.id!==null).map(entry=>entry.id!)})}>
+              <ChevronLeft size={18}/></Button>}
             {canEdit&&<Button type="button" variant="ghost" size="compact"
               disabled={!available||isEditing} aria-label={`تعديل السطر ${index+1}`}
               title={`تعديل السطر ${index+1}`}
@@ -1114,7 +1124,7 @@ function FieldValue({
 }: {
   field: FieldDefinition;
   value: unknown;
-  onOpen: (id: number) => void;
+  onOpen: (id: number, source?: MarketNavigationSource) => void;
   references?: MarketReferenceEntry[];
   editMode?: boolean;
   cardKind?:Kind;
@@ -1134,7 +1144,9 @@ function FieldValue({
             ({row.kind==="composition"?"التركيب":"الصنف"})
           </span>{" "}
           {row.id!==null
-            ?<RelationName id={row.id} onOpen={openRelated} bilingual={row.kind==="medicine"}/>
+            ?<RelationName id={row.id} onOpen={openRelated?id=>openRelated(id,{type:"fixed",ids:(value as unknown[])
+              .map(normalizePrescriptionLine).filter(entry=>entry.kind===row.kind&&entry.id!==null)
+              .map(entry=>entry.id!)}):undefined} bilingual={row.kind==="medicine"}/>
             :<span className="medicine-market-unset">
                 {row.kind==="composition"?"تركيب غير معروف":"صنف غير معروف"} — متاح لإكماله من الجمهور
               </span>}
@@ -1166,7 +1178,8 @@ function FieldValue({
       <div className="stack">
         {(value as Ingredient[]).map((v, i) => (
           <div key={i}>
-            <RelationName id={v.scientificId} onOpen={openRelated} />
+            <RelationName id={v.scientificId} onOpen={openRelated?id=>openRelated(id,
+              {type:"fixed",ids:(value as Ingredient[]).map(entry=>entry.scientificId)}):undefined} />
             <span dir="ltr">
               {" "}
               {v.strength} {v.unit}
@@ -1224,7 +1237,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   references:MarketReferenceEntry[];
   canEdit:boolean;
   disabled:boolean;
-  onOpen:(id:number)=>void;
+  onOpen:(id:number,source?:MarketNavigationSource)=>void;
   editRequest?:number;
   onEditOpened?:()=>void;
 }) {
@@ -1778,7 +1791,7 @@ export function MedicineMarketPage({
   const list = useMarketQuery<Page<MarketCard>>({
     queryKey: ["medicine-market", user?.id, "cards", kind, q, page, archived, sort],
     path: `${ROOT}/cards?${new URLSearchParams({ kind, q, page: String(page), pageSize: String(catalogPageSize), archived: String(archived), sort })}`,
-    enabled: tab === "catalog" && !sectionedCatalog,
+    enabled: tab === "catalog" && !selected && !sectionedCatalog,
     refetchInterval: tab === "catalog" && !selected && !sectionedCatalog ? 20_000 : false,
     refetchIntervalInBackground: false,
   });
@@ -1815,6 +1828,10 @@ export function MedicineMarketPage({
     enabled: createOpen && newKind!=="prescription" && newName.trim().length >= 2,
   });
   const card = detail.data?.card;
+  const cardNavigation = useMarketCardNavigation({selected,card,scope:cacheScope,
+    enabled:tab==="catalog",offline:marketOffline});
+  const navigationName = card ? marketCardManagementNames[card.kind] : "الكرت";
+  const navigationFeminine = !!card&&["prescription","pharmacy","manufacturer","clinic","college"].includes(card.kind);
   useEffect(() => {
     if (tab !== "catalog") return;
     const siteTitle = "الرئيسي | Alraesy";
@@ -1837,6 +1854,7 @@ export function MedicineMarketPage({
   const historyIndex=typeof window!=="undefined"?window.history.state?.idx:undefined;
   const hasBrowserBack=Number.isSafeInteger(historyIndex)&&historyIndex>0;
   function goMarketBack(){
+    if(selected&&cardNavigation.back())return;
     if(hasBrowserBack){navigate(-1);return;}
     if(selected){
       const search=new URLSearchParams(params);
@@ -1933,12 +1951,16 @@ export function MedicineMarketPage({
     // Keep filters and the open editor intact while refreshing directory order.
     if(guard.isCurrent())void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
   }
-  const openCard = (id: number) => {
+  const openCard = (id: number, source?: MarketNavigationSource) => {
     setQuickEdit(null);
-    write({ card: String(id) });
+    cardNavigation.open(id,source);
     setError("");
     setMessage("");
     setComment("");
+  };
+  const stepCard = (direction: -1|1) => {
+    setQuickEdit(null);setError("");setMessage("");setComment("");
+    cardNavigation.step(direction);
   };
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -2254,6 +2276,23 @@ export function MedicineMarketPage({
             </div>
           </div>
           {selected ? (
+            <>
+            <nav className="market-card-navigation" data-market-card-navigation
+              aria-label="التنقل بين الكروت" aria-busy={cardNavigation.loading}>
+              <Button variant="secondary" size="compact" disabled={busy||cardNavigation.loading||cardNavigation.previous===null}
+                onClick={()=>stepCard(-1)}>
+                <ChevronRight size={17} aria-hidden="true"/>{navigationName} {navigationFeminine?"السابقة":"السابق"}
+              </Button>
+              <Button variant="secondary" size="compact" disabled={busy||cardNavigation.loading||cardNavigation.next===null}
+                onClick={()=>stepCard(1)}>
+                {navigationName} {navigationFeminine?"التالية":"التالي"}<ChevronLeft size={17} aria-hidden="true"/>
+              </Button>
+            </nav>
+            {cardNavigation.error&&<div className="market-card-navigation-error" role="status">
+              <span>{cardNavigation.error}</span>
+              <Button variant="ghost" size="compact" disabled={cardNavigation.loading}
+                onClick={()=>cardNavigation.retry()}>إعادة المحاولة</Button>
+            </div>}
             <Card className="medicine-market-detail">
               <div className="medicine-market-detail-top" ref={detailTop} tabIndex={-1}>
                 {card?.kind==="medicine" ? <MedicineDetailHeading card={card} onOpen={openCard} onAdd={openMissingField} addPhoto={addPhoto}
@@ -2520,6 +2559,7 @@ export function MedicineMarketPage({
                 </>
               )}
             </Card>
+            </>
           ) : sectionedCatalog ? (
   <MarketCatalogSections types={visibleTypes} q={q} sort={sort} archived={archived}
     references={references} onOpen={openCard}
@@ -2569,7 +2609,8 @@ export function MedicineMarketPage({
               <div className="market-compact-list">
       {list.data?.items.map(item => <MarketCompactCard key={item.id} item={item}
         type={types.find(type => type.key === item.kind)} references={references}
-        onOpen={openCard} />)}
+        onOpen={id=>openCard(id,{type:"catalog",kind:kind as Kind|"",q,sort,archived,offset:(page-1)*catalogPageSize,
+          ids:list.data?.items.map(entry=>entry.id)??[],complete:list.data?.total===list.data?.items.length&&!list.marketStatus?.partial})} />)}
     </div>
               {list.data && pagination(list.data.total, catalogPageSize)}
             </>
@@ -2578,11 +2619,7 @@ export function MedicineMarketPage({
             : card.kind === "scientific-name" ? [undefined, "classifications"] as const : [undefined]).map(view => (
               <MarketRelatedMedicines key={`${card.id}:${view ?? "default"}`} card={card} view={view}
                 types={types} references={references}
-                onOpen={id => {
-                  openCard(id);
-                  detailTop.current?.focus({ preventScroll: true });
-                  detailTop.current?.scrollIntoView({ block: "start" });
-                }} />
+                onOpen={openCard} />
             ))}
         </>
       )}

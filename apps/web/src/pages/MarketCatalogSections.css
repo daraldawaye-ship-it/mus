@@ -263,6 +263,23 @@
 
 .medicine-market-catalog-toggle:disabled { opacity:.5; cursor:default; }
 
+.market-card-navigation {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  width:100%; margin-block:2px 6px; scroll-margin-block-start:80px;
+}
+.market-card-navigation > .button {
+  min-height:38px; max-width:calc(50% - 4px); gap:5px;
+  padding:5px 9px; font-size:13px; font-weight:750; line-height:1.4;
+}
+.market-card-navigation > .button svg { flex:none; }
+.market-card-navigation-error {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:4px 8px; font-size:12px; color:var(--muted); margin-block-end:6px;
+}
+@media(max-width:680px) {
+  .market-card-navigation > .button { min-height:42px; padding-inline:7px; font-size:12px; }
+}
+
 
 /* Table-like spacing for linked questions without clipping long choices. */
 .market-questions-panel:has(.market-inline-question) { gap: 7px; }

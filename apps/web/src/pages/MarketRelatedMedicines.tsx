@@ -7,6 +7,7 @@ import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { errorMessage } from "../phase2";
 import { Button, Card, Notice } from "../ui";
 import { MarketCompactCard } from "./MarketCatalogSections";
+import type { MarketNavigationSource } from "./market-navigation";
 
 const titles: Partial<Record<MarketKind, string>> = {
   agent: "أصناف الوكيل",
@@ -26,7 +27,7 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
   card: MarketCard;
   types: MarketMeta["types"];
   references: MarketReferenceEntry[];
-  onOpen: (id: number) => void;
+  onOpen: (id: number, source?: MarketNavigationSource) => void;
   view?: MarketRelatedView;
 }) {
   const { user } = useSession();
@@ -97,10 +98,20 @@ export function MarketRelatedMedicines({ card, types, references, onOpen, view }
       else groups.set(key, [item]);
     }
   }
+  // Capture the order rendered below, including grouped manufacturers and the
+  // final unassigned group, rather than deriving a new list from the opened card.
+  const orderedItems = grouped
+    ? [...manufacturers.keys()].flatMap(key => groups.get(key) ?? []).concat(unassigned)
+    : items;
+  const openRelated = (id: number) => onOpen(id, {
+    type: "related", cardId: card.id, ...(view ? { view } : {}),
+    ids: orderedItems.map(item => item.id),
+    complete: list.isSuccess && !hasNextPage && !list.marketStatus?.partial,
+  });
   const renderCards = (group: typeof items) => (
     <div className="market-compact-list">
       {group.map(item => <MarketCompactCard key={item.id} item={item}
-        type={itemType} references={references} onOpen={onOpen} />)}
+        type={itemType} references={references} onOpen={openRelated} />)}
     </div>
   );
   return (

@@ -13,6 +13,7 @@ import type {
 import "./MarketCatalogSections.css";
 import { MarketCardCounts } from "./MarketCardStatistics";
 import { MarketCardIcon, hasMarketCardImage } from "../MarketCardIcon";
+import type { MarketNavigationSource } from "./market-navigation";
 
 type MarketType = MarketMeta["types"][number];
 type CardPage = { items: MarketCard[]; total: number; page: number; pageSize: number };
@@ -76,7 +77,7 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
   const browseable = item.status === "published" && !item.archived && item.kind !== "prescription";
   const Tag = browseable ? "a" : "button";
   return <Tag {...(browseable ? { href: `/medicine-market?card=${item.id}`, role:"button" } : { type:"button" as const })} className={`market-compact-card${hasMarketCardImage(item)?" market-compact-card-with-photo":""}`}
-    aria-label={`فتح الكرت: ${item.name}${status ? ` — ${status}` : ""}`}
+    data-market-card-id={item.id} aria-label={`فتح الكرت: ${item.name}${status ? ` — ${status}` : ""}`}
     onClick={event => {
       if (browseable && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
       if (browseable) event.preventDefault();
@@ -124,7 +125,7 @@ function MarketSection({ type, q, sort, archived, references, onOpen, onBrowse }
   sort: MarketCardSort;
   archived: boolean;
   references: MarketReferenceEntry[];
-  onOpen: (id: number) => void;
+  onOpen: (id: number, source?: MarketNavigationSource) => void;
   onBrowse: (kind: MarketKind) => void;
 }) {
   const { user } = useSession();
@@ -153,6 +154,11 @@ function MarketSection({ type, q, sort, archived, references, onOpen, onBrowse }
     refetchInterval: nearViewport ? 20_000 : false,
     refetchIntervalInBackground: false,
   });
+  const navigationSource: MarketNavigationSource = {
+    type: "catalog", kind: type.key, q, sort, archived, offset: 0,
+    ids: list.data?.items.map(card => card.id) ?? [],
+    complete: !!list.data && list.data.total === list.data.items.length && !list.marketStatus?.partial,
+  };
   // Search remains grouped by kind; no unrelated cards appear in a section.
   if (q && list.isSuccess && list.data.total === 0) return null;
   return <section ref={section} className="market-catalog-section"
@@ -172,7 +178,7 @@ function MarketSection({ type, q, sort, archived, references, onOpen, onBrowse }
     </div> : list.data ? <>
       <div className="market-compact-list">
         {list.data.items.map(item => <MarketCompactCard key={item.id} item={item}
-          type={type} references={references} onOpen={onOpen} />)}
+          type={type} references={references} onOpen={id => onOpen(id, navigationSource)} />)}
       </div>
       {list.data.items.length === 0 && <p className="market-section-empty">{list.marketStatus?.partial
         ? "لا توجد كروت محفوظة لهذا البحث على الجهاز." : "لا توجد كروت في هذا القسم بعد."}</p>}
@@ -195,7 +201,7 @@ export function MarketCatalogSections({ types, q, sort, archived, references, on
   sort: MarketCardSort;
   archived: boolean;
   references: MarketReferenceEntry[];
-  onOpen: (id: number) => void;
+  onOpen: (id: number, source?: MarketNavigationSource) => void;
   onBrowse: (kind: MarketKind) => void;
 }) {
   const ordered = orderPublicMarketTypes(types);

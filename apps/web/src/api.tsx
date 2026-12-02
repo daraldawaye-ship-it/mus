@@ -185,7 +185,11 @@ export async function api<T>(
 ): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const mutation = method !== "GET" && method !== "HEAD";
-  const privateMarketRead = /^\/medicine-market\/(?:cards\/[1-9]\d*\/(?:administrative-notes|questions)|owner\/question-control)\/?(?:\?|$)/i.test(path);
+  // Navigation snapshots contain only IDs and live for one browsing session.
+  // Never persist them in the general read cache or share them between identities.
+  const marketNavigationRead = /^\/medicine-market\/cards(?:\/[1-9]\d*\/related-medicines)?\?/.test(path)&&
+    new URLSearchParams(path.split("?",2)[1]).get("navigation")==="true";
+  const privateMarketRead = marketNavigationRead||/^\/medicine-market\/(?:cards\/[1-9]\d*\/(?:administrative-notes|questions)|owner\/question-control)\/?(?:\?|$)/i.test(path);
   // An offline-selected employee must not reuse their old server cookie.
   // Public medicine-market GETs are safe to fetch anonymously instead.
   const anonymousMarketRead = freshOnlineLoginRequired &&
@@ -198,11 +202,11 @@ export async function api<T>(
   const previewRequest=!!preview && path!=="/auth/session";
   if(previewRequest && !isAllowedPreviewRead(path,preview!.companyId))
     throw new ApiFailure("هذه المعاينة مقتصرة على صفحات الشركة المختارة",403,"preview_scope");
-  if (!preview && method === "GET" && isMarketCachePath(path)) {
+  if (!preview && method === "GET" && (marketNavigationRead || isMarketCachePath(path))) {
     if (anonymousMarketRead) setMarketCacheSession(null, false, true);
     if (getMarketCacheScope() === null)
       throw new ApiFailure("يلزم تأكيد جلسة السوق؛ حدّث الصفحة أو أعد تسجيل الدخول.", 409, "market_session_unverified");
-    return marketApiRead<T>(path, options);
+    if (!marketNavigationRead) return marketApiRead<T>(path, options);
   }
   // A manual offline switch uses the same user-authorized read cache as
   // a physical outage. Never send new financial mutations while offline.
@@ -236,7 +240,7 @@ export async function api<T>(
   try {
     response = await fetch(`/api${path}`, {
       method,
-      credentials: anonymousMarketRead ? "omit" : "same-origin",
+      credentials: anonymousMarketRead || (marketNavigationRead && getMarketCacheScope() === "guest") ? "omit" : "same-origin",
       cache: privateMarketRead || path.startsWith("/auth/") ? "no-store" : "default",
       signal: options.signal,
       headers: {
