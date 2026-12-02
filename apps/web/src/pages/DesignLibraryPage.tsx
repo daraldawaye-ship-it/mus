@@ -6,6 +6,7 @@ import {
   Plus, Search, Settings2, ShieldAlert,
 } from "lucide-react";
 import DesignLibraryScrollableCell from "./DesignLibraryScrollableCell";
+import DesignLibraryImageCrop from "./DesignLibraryImageCrop";
 import { DateField } from "../ui";
 import "./DesignLibraryPage.css";
 import "./GlossyButtons.css";
@@ -124,6 +125,8 @@ function ImageDropPreview() {
   const pasteInFlight = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [file, setFile] = useState<Blob | null>(null);
+  const [original, setOriginal] = useState<Blob | null>(null);
+  const [cropping, setCropping] = useState(false);
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -139,6 +142,8 @@ function ImageDropPreview() {
     if (!designPreviewImageTypes.includes(image.type)) { setError("اختر صورة JPG أو PNG أو WebP أو GIF أو AVIF."); return; }
     if (image.size > 10 * 1024 * 1024) { setError("حجم الصورة يتجاوز 10 ميجابايت."); return; }
     setError("");
+    setOriginal(image);
+    setCropping(false);
     setFile(image);
   };
   const pasteInstruction = "اضغط Ctrl+V في خانة اللصق.";
@@ -198,12 +203,22 @@ function ImageDropPreview() {
         placeholder="اضغط هنا ثم Ctrl+V" value="" onChange={() => {}} autoComplete="off" />
     </div>
     {error && <p role="alert" className="design-notice design-notice-error">{error}</p>}
-    {file && preview && <>
+    {file && preview && (cropping ? <DesignLibraryImageCrop key={preview} src={preview}
+      onCancel={() => setCropping(false)} onCrop={image => {
+        setFile(current => current === file ? image : current);
+        setCropping(false);
+      }} /> : <>
       <img src={preview} alt="معاينة الصورة المختارة"
-        onError={() => { setFile(null); setError("تعذّرت قراءة الصورة."); }} />
-      <button type="button" className="button button-secondary design-btn-sm"
-        onClick={() => { setFile(null); setError(""); }}>إزالة الصورة</button>
-    </>}
+        onError={() => { setFile(null); setOriginal(null); setError("تعذّرت قراءة الصورة."); }} />
+      <div className="design-inline">
+        <button type="button" className="button button-secondary design-btn-sm"
+          onClick={() => setCropping(true)}>قص الصورة</button>
+        {original && file !== original && <button type="button" className="button button-secondary design-btn-sm"
+          onClick={() => setFile(original)}>استعادة الأصل</button>}
+        <button type="button" className="button button-secondary design-btn-sm"
+          onClick={() => { setFile(null); setOriginal(null); setError(""); }}>إزالة الصورة</button>
+      </div>
+    </>)}
   </div>;
 }
 
@@ -497,7 +512,7 @@ function SearchQueryPreview() {
     </form>
     {result && <>
       <p className="design-muted" role="status">{result.kind === "images" ? "صور" : "نتائج"}: <bdi>{result.query}</bdi></p>
-      <iframe key={result.url} title={result.kind === "images" ? "نتائج بحث الصور في Bing" : "نتائج بحث الويب في Bing"}
+      <iframe key={result.url} className="design-search-result-frame" title={result.kind === "images" ? "نتائج بحث الصور في Bing" : "نتائج بحث الويب في Bing"}
         src={result.url} sandbox={result.kind === "images" ? "allow-scripts" : ""} referrerPolicy="no-referrer" />
     </>}
   </div>;

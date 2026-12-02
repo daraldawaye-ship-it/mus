@@ -214,3 +214,36 @@
   border-radius: 8px;
   background: #fff;
 }
+.design-wikipedia-preview iframe.design-search-result-frame {
+  height: clamp(186.67px, 48dvh, 506.67px);
+}
+
+.design-crop-surface {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.design-image-preview .design-crop-surface img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(60dvh, 420px);
+  border-radius: 0;
+  pointer-events: none;
+}
+.design-crop-selection {
+  position: absolute;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 58%);
+  pointer-events: none;
+}
+.design-crop-edges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.design-crop-edges input { width: 100%; min-width: 0; }
