@@ -4,6 +4,7 @@ import { Building2, Image as ImageIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import InteractiveColumnsTable, { type InteractiveTableColumn } from "../InteractiveColumnsTable";
 import { DefineMarketAgentsAction } from "./DefineMarketAgentsAction";
+import { useMarketDockSelection } from "../MarketDockSelection";
 import { ImagePreviewModal } from "../ImagePreviewModal";
 import { MarketCardIcon, hasMarketCardImage, marketCardImageVariant } from "../MarketCardIcon";
 import { api, useScopeGuard, useSession } from "../api";
@@ -19,7 +20,7 @@ type Row = {
   agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null; manufacturerMedicines: number | null;
 };
 type SortColumn = Exclude<keyof Row, "archived" | "revision" | "medicineImage" | "agentId" | "agentRevision" | "agentImage" | "manufacturerId">;
-type Column = SortColumn | "raiseCards";
+type Column = SortColumn | "raiseCards" | "marketImageTools";
 type Results = { items: Row[]; total: number; page: number; pageSize: number };
 const PAGE_SIZE = 50;
 const root = "/medicine-market";
@@ -80,6 +81,7 @@ const linkFilters = [
 export default function MarketMedicineAdminPage() {
   const {user,visitorOnly,employeePreview} = useSession();
   const client = useQueryClient();
+  const marketDock = useMarketDockSelection();
   const guard = useScopeGuard("market-admin-medicine-raise");
   const offline = useMarketOffline();
   const canRaise = !!user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview;
@@ -106,7 +108,7 @@ export default function MarketMedicineAdminPage() {
   const lastPage = Math.max(1,Math.ceil(total/PAGE_SIZE));
   function movePage(next: number) { setFilters(value => ({...value,page:next})); }
   function orderBy(key: Column) {
-    if (key==="raiseCards") return;
+    if (key==="raiseCards" || key==="marketImageTools") return;
     setFilters(value => ({
       ...value, page:1, sort:key,
       direction:value.sort === key ? value.direction === "asc" ? "desc" : "asc"
@@ -148,7 +150,16 @@ export default function MarketMedicineAdminPage() {
           : <span key={label} aria-label={label==="الوكيل"?"بلا وكيل":"بلا مصنّع"}>—</span>)}
     </span>,
   };
-  const columns=canRaise?[...dataColumns.slice(0,2),raiseColumn,...dataColumns.slice(2)]:dataColumns;
+  const imageTools:InteractiveTableColumn<Row,Column> = {
+    key:"marketImageTools", label:"الصورة والبحث", width:186, introduceAfter:"name", colorValue:false,
+    cell:row => <span data-scroll-gesture="ignore" style={{display:"inline-flex",gap:4}}>
+      <Button type="button" size="compact" variant="secondary" disabled={row.archived}
+        aria-label={`تعديل الصورة: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"image");}}>تعديل الصورة</Button>
+      <Button type="button" size="compact" variant="secondary"
+        aria-label={`بحث Bing: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"search");}}>بحث Bing</Button>
+    </span>,
+  };
+  const columns=canRaise?[...dataColumns.slice(0,2),imageTools,raiseColumn,...dataColumns.slice(2)]:dataColumns;
   const visibleColumns=columns.map(column=>column.key);
 
   return <section dir="rtl">
@@ -190,6 +201,8 @@ export default function MarketMedicineAdminPage() {
         <InteractiveColumnsTable storageKey={`market-admin-medicines:${user?.id}`}
           allowColumnVisibility visibleColumns={visibleColumns} rowKey={row => row.id}
           columns={columns} rows={query.data?.items ?? []} ariaLabel="أصناف السوق"
+          onRowClick={canRaise ? row=>marketDock.select?.(row) : undefined}
+          rowClassName={row=>marketDock.selection?.item.id===row.id?"market-dock-table-selected":undefined}
           sortKey={sort} sortDirection={direction} onSort={orderBy}
           emptyMessage={query.isFetching ? "جارٍ تحميل الأصناف…" : "لا توجد أصناف مطابقة."} />}
       <div className="form-actions">

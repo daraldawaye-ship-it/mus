@@ -24,6 +24,7 @@ import { Notice } from "./ui";
 import { canSubmitStaffWorkPanelPublicRequest } from "../../../packages/contracts/src/work-panel-public-requests";
 import { workPanelItemActionAccess } from "./work-panel-item-action-access";
 
+const MarketDockTools = lazy(() => import("./MarketDockTools"));
 const AdjustItem = lazy(() => import("./InvoiceItemActionSheets").then(module => ({ default: module.InvoiceItemAdjustmentSheet })));
 const TransferItem = lazy(() => import("./InvoiceItemActionSheets").then(module => ({ default: module.InvoiceItemTransferSheet })));
 const ReportItem = lazy(() => import("./InvoiceItemActionSheets").then(module => ({ default: module.InvoiceItemReportSheet })));
@@ -34,6 +35,7 @@ export function WorkPanelTools({user,context,showItemTools,showAccountSearch,sho
   pageEntries?:PageEntry[]; pagesLoading:boolean; pagesError:boolean; currentPageLabel:string; currentPageRoute:string;
 }) {
   const companyId = context?.company.id ?? null;
+  const marketAdmin=!!user.owner && !user.archived && !user.suspended && /^\/medicine-market\/admin\/items\/?(?:\?|$)/.test(currentPageRoute);
   const dockSelection=useDockTableSelection();
   const [views, setViews] = useState<DockItemView[]>([]);
   const [editingComposition,setEditingComposition]=useState<number|null>(null);
@@ -183,6 +185,7 @@ export function WorkPanelTools({user,context,showItemTools,showAccountSearch,sho
       {showPageSearch&&<WorkPanelPageSearch key={currentPageRoute} user={user} companyId={companyId??undefined} pages={pageEntries} loading={pagesLoading} error={pagesError} currentLabel={currentPageLabel} currentRoute={currentPageRoute} context={context} />}
       {showPrivateNotes && context &&
         <InvoiceSideOverview key={`${user.id}:${context.company.id}`} context={context} />}
+      {marketAdmin && <Suspense fallback={null}><MarketDockTools /></Suspense>}
     </div>
   );
 }

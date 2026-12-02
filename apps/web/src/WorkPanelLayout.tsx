@@ -4,6 +4,7 @@ import { GripHorizontal, GripVertical, PanelLeftClose, PanelLeftOpen } from "luc
 import { mobileWorkPanelAvailableHeight,mobileWorkPanelMaxSize,watchMobileWorkPanelGeometry } from "./work-panel-viewport";
 import { WorkPanelScrollThumb } from "./WorkPanelScrollThumb";
 import "./WorkPanelLayout.css";
+import {useMarketDockSelection} from "./MarketDockSelection";
 
 type StoredPanel = { desktop: number; mobile: number; open: boolean };
 const DEFAULT: StoredPanel = { desktop: 200, mobile: 145, open: true };
@@ -36,6 +37,11 @@ export function WorkPanelLayout({ enabled, userId, renderTools, children }: {
   children: ReactNode;
 }) {
   const [settings, setSettings] = useState<StoredPanel>(() => loadPanel(userId));
+  const {selection:marketSelection}=useMarketDockSelection();
+  const marketRequest=marketSelection?.request ?? 0;
+  useEffect(() => {
+    if (enabled && marketRequest) setSettings(value => value.open ? value : {...value, open:true});
+  }, [enabled,marketRequest]);
   const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
   const [headerHeight, setHeaderHeight] = useState(44);
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));

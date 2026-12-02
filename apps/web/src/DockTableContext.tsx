@@ -1,4 +1,5 @@
 import {createContext,useCallback,useContext,useState,type ReactNode} from "react";
+import {MarketDockSelectionProvider} from "./MarketDockSelection";
 import {useLocation} from "react-router-dom";
 import {pageKeyForLocation} from "../../../packages/contracts/src/index";
 import {dockReferences,type DockReference,type DockReferenceSource,type DockReferenceScope} from "./dock-table-references";
@@ -25,6 +26,6 @@ export function DockTableContext({scope,scopeKey,children}:{scope:DockReferenceS
     });
   },[companyId,companyRoute,userRoute,item,account,user,auditRoute,scopeKey]);
   return <UpdateContext.Provider value={update}><SelectionContext.Provider value={selections.key===scopeKey?selections.value:{}}>
-    {children}
+    <MarketDockSelectionProvider scopeKey={scopeKey}>{children}</MarketDockSelectionProvider>
   </SelectionContext.Provider></UpdateContext.Provider>;
 }

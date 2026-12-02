@@ -1,0 +1,8 @@
+.market-dock-stack { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.market-dock-name { overflow-wrap:anywhere; }
+.market-dock-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+.market-dock-actions input { min-width:0; width:6.5em; padding:4px 6px; }
+.market-dock-drop { white-space:normal; line-height:1.4; }
+.market-dock-drop.is-dragging { outline:2px solid var(--focus); outline-offset:1px; }
+.market-dock-stack iframe { width:100%; height:clamp(180px,45dvh,440px); background:#fff; border:1px solid var(--border); border-radius:6px; }
+.market-dock-table-selected > td:first-child { box-shadow:inset -3px 0 var(--focus); }
