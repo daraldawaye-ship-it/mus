@@ -233,23 +233,12 @@
   color:var(--muted);
 }
 .medicine-market-breadcrumb > svg { flex:none; }
-.medicine-market-breadcrumb > a { color:var(--muted); line-height:1.35; }
+.medicine-market-breadcrumb > a:not(.medicine-market-breadcrumb-section) {
+  color:var(--muted);
+  line-height:1.35;
+}
 .medicine-market-breadcrumb > a:hover { text-decoration:underline; }
 .medicine-market-breadcrumb > a:not(.medicine-market-breadcrumb-section):hover { color:var(--primary); }
-.medicine-market-breadcrumb > .medicine-market-breadcrumb-section {
-  display:inline-flex;
-  align-items:center;
-  padding:2px 9px;
-  border:1px solid currentColor;
-  border-radius:999px;
-  color:#ff9f43;
-  background:#ff9f4314;
-  font-weight:800;
-}
-:root[data-theme="light"] .medicine-market-breadcrumb > .medicine-market-breadcrumb-section {
-  color:#a74408;
-  background:#fff1e3;
-}
 
 .medicine-market-catalog-options-toggle {
   display:flex;
