@@ -229,11 +229,12 @@ const marketOverviewFields:Partial<Record<Kind,readonly OverviewField[]>>={
   "scientific-name":["details"],
   "dosage-form":[],
 };
+const modernCardPhotoKinds=new Set<Kind>(["medicine","agent","manufacturer","composition","scientific-name"]);
 const marketOverviewPhotoAlts:Partial<Record<Kind,string>>={
   agent:"صورة الوكيل", pharmacy:"صورة الصيدلية", wholesaler:"صورة محل الجملة",
   hospital:"صورة المستشفى أو المركز", clinic:"صورة العيادة", college:"صورة الكلية",
   doctor:"صورة الطبيب", manufacturer:"صورة الشركة المصنّعة",
-  "scientific-name":"صورة الاسم العلمي", "dosage-form":"صورة الشكل الصيدلاني",
+  composition:"صورة التركيب", "scientific-name":"صورة الاسم العلمي", "dosage-form":"صورة الشكل الصيدلاني",
 };
 
 function MarketAddPhoto({onAdd,disabled}:{onAdd:()=>void;disabled:boolean}){
@@ -834,7 +835,7 @@ function FieldEditor({
   if(field.key==="image" && cardId)
     return <MarketImageUpload cardId={cardId} value={value} disabled={disabled}
       onChange={onChange} onBusyChange={onImageBusyChange}
-      prescription={cardKind==="prescription"}/>;
+      prescription={cardKind==="prescription"} modern={!!cardKind&&modernCardPhotoKinds.has(cardKind)}/>;
   if(field.type==="prescription-lines")
     return <PrescriptionLinesEditor value={value} onChange={onChange} disabled={disabled}/>;
   if (field.type === "reference")
@@ -1449,7 +1450,12 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     const next=current.current;
     if(!value&&next&&JSON.stringify(next.value)!==JSON.stringify(next.initialValue))void save(next);
   }
-  if(quickPhoto&&field.key==="image")return <div className="medicine-market-quick-photo">
+  const modernPhoto=field.key==="image"&&modernCardPhotoKinds.has(card.kind);
+  if(quickPhoto&&modernPhoto&&!editing)return <div className="medicine-market-quick-photo">
+    <MarketAddPhoto onAdd={()=>{scrollToOpenedEditor.current=true;start();}} disabled={!canEdit||disabled||busy}/>
+    {message&&<small role="status">{message}</small>}
+  </div>;
+  if(quickPhoto&&field.key==="image"&&!modernPhoto)return <div className="medicine-market-quick-photo">
     <MarketImageUpload cardId={card.id} value={draft?.value??value} disabled={!canEdit||disabled||busy||imageBusy}
       onChange={change} onBusyChange={loading=>{
         if(loading)start();
@@ -1468,7 +1474,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     return <PrescriptionLinesInline card={card} canEdit={canEdit}
       disabled={disabled} onOpen={onOpen}/>;
   return <div
-    className={`medicine-market-field ${field.visibility!=="public"?"medicine-market-protected ":""}${canEdit&&!editing?"medicine-market-field-editable ":""}${editing?"medicine-market-field-editing":""}`}
+    className={`${quickPhoto?"medicine-market-quick-photo ":""}medicine-market-field ${field.visibility!=="public"?"medicine-market-protected ":""}${canEdit&&!editing?"medicine-market-field-editable ":""}${editing?"medicine-market-field-editing":""}`}
     role={canEdit?"group":undefined}
     aria-label={canEdit?`${field.label} — ${card.name}`:undefined}
     tabIndex={canEdit&&!editing&&!disabled?0:undefined}
@@ -1527,7 +1533,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         <div className="medicine-market-inline-actions">
           <small className="medicine-market-muted" role="status">
             {busy?"جارٍ الحفظ…":imageBusy?"جارٍ رفع الصورة…":
-              field.key==="image"?"تُحفظ الصورة تلقائيًا بعد الرفع.":
+              field.key==="image"?(modernPhoto?"اختر «حفظ الصورة» بعد المعاينة.":"تُحفظ الصورة تلقائيًا بعد الرفع."):
               immediate?"يُحفظ الاختيار تلقائيًا.":"يُحفظ التعديل تلقائيًا عند مغادرة الحقل أو الضغط على Enter."}
           </small>
           {error&&recovery!=="duplicate"&&<Button type="button" size="compact" disabled={!canEdit||disabled||busy||imageBusy}

@@ -90,25 +90,57 @@ try{
  t=await setup("accountingMappings","medicine",{accountingMappings:[{system:"نظام",identifier:"1"}]});await t.edit();await t.page.getByLabel("معرف الصنف في النظام",{exact:true}).fill("2");await t.outside();await until(()=>t.calls.length===1);await t.close();
  t=await setup("name","agent");await t.edit();t.fail();await t.page.getByLabel("الاسم",{exact:true}).fill("معاد الحفظ");await t.outside();await t.page.getByRole("button",{name:"إعادة المحاولة",exact:true}).waitFor();assert.equal(await t.page.getByLabel("الاسم",{exact:true}).inputValue(),"معاد الحفظ");await t.page.getByRole("button",{name:"إعادة المحاولة",exact:true}).click();await until(()=>t.card.name==="معاد الحفظ");assert.equal(t.calls[0].idempotencyKey,t.calls[1].idempotencyKey);await t.close();
  const gif=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
- t=await setup("image","agent");await t.edit();await t.page.locator("input[type=file]").setInputFiles({name:"test.gif",mimeType:"image/gif",buffer:gif});await until(()=>!!t.card.data.image);assert.equal(t.uploads(),1);assert.equal(t.calls.length,1);await t.close();
- t=await setup("image","agent");await t.edit();t.failUpload();await t.page.locator("input[type=file]").setInputFiles({name:"test.gif",mimeType:"image/gif",buffer:gif});await t.page.locator(".image-upload-error").waitFor();assert.equal(t.calls.length,0);assert.equal(await t.page.locator("input[type=file]").count(),1);await t.close();
+ const payload={name:"test.gif",mimeType:"image/gif",buffer:gif};
+ const savePicture=(page:typeof t.page)=>page.getByRole("button",{name:"حفظ الصورة",exact:true});
+ t=await setup("image","agent");await t.edit();
+ await t.page.locator("input[type=file]").setInputFiles(payload);
+ await t.page.getByAltText("معاينة الصورة المختارة").waitFor();
+ assert.equal(t.uploads(),0,"Selecting must not upload");
+ await savePicture(t.page).click();await until(()=>!!t.card.data.image);
+ assert.equal(t.uploads(),1);assert.equal(t.calls.length,1);await t.close();
+ t=await setup("image","agent");await t.edit();t.failUpload();
+ await t.page.locator("input[type=file]").setInputFiles(payload);await savePicture(t.page).click();
+ await t.page.locator(".image-upload-error").waitFor();
+ assert.equal(t.calls.length,0);assert.equal(await savePicture(t.page).count(),1);await t.close();
+
  for(const width of [390,1280]){
-   t=await setup("image","scientific-name",{},false,{width,height:800},false,true);
-   const picker=t.page.waitForEvent("filechooser");
-   await t.page.getByRole("button",{name:"إضافة صورة",exact:true}).click();
-   const chooser=await picker;
-   assert.equal(t.uploads(),0,"Opening the picker must not upload before a file is chosen");
-   assert.equal(t.calls.length,0,"Opening the picker must not send a contribution");
-   await chooser.setFiles({name:"photo.gif",mimeType:"image/gif",buffer:gif});
-   await until(()=>!!t.card.data.image);
-   assert.equal(t.uploads(),1);
-   assert.equal(t.calls.length,1);
-   assert.equal(t.calls[0].fieldKey,"image");
-   assert.equal(t.calls[0].expectedValue,null);
-   await t.close();
+   for(const kind of ["medicine","agent","manufacturer","composition","scientific-name"]){
+     t=await setup("image",kind,{},false,{width,height:800},false,true);
+     await t.page.getByRole("button",{name:"إضافة صورة",exact:true}).click();
+     const drop=t.page.getByRole("button",{name:"اسحب صورة هنا أو اختر ملفًا",exact:true});
+     await drop.waitFor();
+     assert.equal(t.uploads(),0);
+     const file=await t.page.evaluateHandle(async()=>{
+       const canvas=document.createElement("canvas");canvas.width=100;canvas.height=80;
+       const ctx=canvas.getContext("2d")!;ctx.fillStyle="green";ctx.fillRect(0,0,100,80);
+       const blob=await new Promise<Blob>(resolve=>canvas.toBlob(v=>resolve(v!),"image/png"));
+       const transfer=new DataTransfer();transfer.items.add(new File([blob],"photo.png",{type:"image/png"}));
+       return transfer;
+     });
+     if(width===390)await t.page.getByLabel("لصق صورة باستخدام Ctrl+V").evaluate((node,clipboardData)=>node.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData})),file);
+     else await drop.evaluate((node,dataTransfer)=>node.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer})),file);
+     await t.page.getByAltText("معاينة الصورة المختارة").waitFor();
+     if(kind==="composition"){
+       await t.page.getByRole("button",{name:"قص الصورة",exact:true}).click();
+       await t.page.getByRole("slider",{name:"الحد الأيسر"}).fill("20");
+       await t.page.getByRole("button",{name:"تطبيق القص",exact:true}).click();
+       await t.page.getByRole("button",{name:"استعادة الأصل",exact:true}).waitFor();
+     }
+     assert.equal(t.calls.length,0,"Neither selection nor cropping can save");
+     assert.equal(t.uploads(),0);
+     await savePicture(t.page).click();
+     await until(()=>!!t.card.data.image);
+     assert.equal(t.uploads(),1);
+     assert.equal(t.calls.length,1);
+     assert.equal(t.calls[0].fieldKey,"image");
+     assert.equal(t.calls[0].expectedValue,null);
+     await t.close();
+   }
  }
  t=await setup("image","scientific-name",{},true,{width:390,height:800},false,true);
- await t.page.locator("input[type=file]").setInputFiles({name:"pending.gif",mimeType:"image/gif",buffer:gif});
+ await t.page.getByRole("button",{name:"إضافة صورة",exact:true}).click();
+ await t.page.locator("input[type=file]").setInputFiles(payload);
+ await savePicture(t.page).click();
  await t.page.getByText("تم إرسال المساهمة للمصادقة.",{exact:true}).waitFor();
  assert.equal(t.card.data.image,undefined,"Unapproved contribution must not be published");
  assert.equal(t.calls.length,1);

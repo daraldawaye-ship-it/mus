@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { api } from "./api";
+import { api, useScopeGuard } from "./api";
 import { MarketProductImage } from "./MarketProductImage";
+import { MarketImagePicker } from "./MarketImagePicker";
 
 const MAX_INPUT_BYTES=12*1024*1024;
 const DATA_PREFIX="data:image/webp;base64,";
@@ -46,7 +47,7 @@ export async function prepareMarketImage(file:File,profile:PictureProfile="medic
 }
 
 export function MarketImageUpload({
-  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,trigger,
+  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,modern=false,trigger,
 }:{
   cardId:number;
   value:unknown;
@@ -54,32 +55,43 @@ export function MarketImageUpload({
   disabled?:boolean;
   onBusyChange?:(busy:boolean)=>void;
   prescription?:boolean;
+  modern?:boolean;
   trigger?:(choose:()=>void,disabled:boolean)=>ReactNode;
 }){
-  const input=useRef<HTMLInputElement>(null);
+  const input=useRef<HTMLInputElement>(null), uploading=useRef(false);
+  const guard=useScopeGuard(`market-image-upload:${cardId}`);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [size,setSize]=useState<number|null>(null);
   const preview=typeof value==="string" &&
     (/^https:\/\//i.test(value)||/^\/api\/medicine-market\/images\/[a-f0-9-]{36}$/.test(value))
       ?value:null;
-  async function upload(event:ChangeEvent<HTMLInputElement>){
-    const file=event.target.files?.[0];
-    event.target.value="";
-    if(!file)return;
+  async function saveImage(file:File){
+    if(disabled||uploading.current||!guard.isCurrent())return false;
+    uploading.current=true;
     setBusy(true);onBusyChange?.(true);setError("");setSize(null);
     try{
       const compressed=await prepareMarketImage(file,prescription?"prescription":"medicine");
+      if(!guard.isCurrent())return false;
       const result=await api<Uploaded>("/medicine-market/cards/"+cardId+"/images",{
-        method:"POST",body:{dataUrl:compressed.dataUrl},
+        method:"POST",signal:guard.signal,marketRequireNetwork:true,body:{dataUrl:compressed.dataUrl},
       });
+      if(!guard.isCurrent())return false;
       onChange(result.url);
       setSize(result.bytes);
+      return true;
     }catch(cause){
-      setError(cause instanceof Error?cause.message:"تعذر ضغط الصورة أو رفعها");
+      if(guard.isCurrent())setError(cause instanceof Error?cause.message:"تعذر ضغط الصورة أو رفعها");
+      return false;
     }finally{
-      setBusy(false);onBusyChange?.(false);
+      uploading.current=false;
+      if(guard.isCurrent()){setBusy(false);onBusyChange?.(false);}
     }
+  }
+  function upload(event:ChangeEvent<HTMLInputElement>){
+    const file=event.target.files?.[0];
+    event.target.value="";
+    if(file)void saveImage(file);
   }
   const field=<input ref={input} type="file" accept="image/*,.gif" hidden={!!trigger}
     aria-label={prescription?"اختر صورة بديلة للوصفة":"اختر صورة للكرت"}
@@ -100,16 +112,17 @@ export function MarketImageUpload({
         trimLegacyPadding={!prescription}
         style={{maxWidth:260,maxHeight:380,width:"auto",height:"auto",objectFit:"contain"}}
         alt={prescription?"معاينة الوصفة":"معاينة صورة الكرت"}/>}
-      {field}
+      {!modern&&field}
       {preview&&!prescription&&<button type="button" disabled={disabled||busy}
         onClick={()=>{onChange(null);setSize(null);setError("");}}>إزالة الصورة</button>}
     </div>
+    {modern&&<MarketImagePicker disabled={disabled} busy={busy} onSave={saveImage}/>}
     <small className="muted">
       WebP حتى 200 كيلوبايت و1200 بكسل + أيقونة حتى 16 كيلوبايت و64 بكسل فقط.
       GIF مسموحة وتُحفظ صورة ثابتة؛ لا يُحفظ الملف الأصلي أو نسخة معاينة ثالثة.
     </small>
     {busy&&<small aria-live="polite">جارٍ تجهيز الصورة ورفعها…</small>}
-    {size!==null&&!busy&&<small aria-live="polite">حجم الصورة المرفوعة: {Math.round(size/1024)} كيلوبايت. تُرسل المساهمة تلقائيًا.</small>}
+    {size!==null&&!busy&&<small aria-live="polite">حجم الصورة المرفوعة: {Math.round(size/1024)} كيلوبايت.</small>}
     {error&&<small role="alert" className="image-upload-error">{error}</small>}
   </div>;
 }

@@ -148,6 +148,7 @@ export const marketTypes: MarketType[] = [
       f("hasExpiry", "له تاريخ انتهاء", "boolean"),
       f("requiresRefrigeration", "يُحفظ في الثلاجة", "boolean"),
       f("protectFromLight", "يُحفظ بعيدًا عن الضوء", "boolean"),
+      image,
       keywords,
     ],
   },
