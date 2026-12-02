@@ -181,6 +181,15 @@ page(
   "إدارة الحسابات العامة؛ لا تمنح عضوية في شركة.",
 );
 page(
+  "public.user-administrative-descriptions",
+  "الأوصاف الإدارية للمستخدمين",
+  "إدارة المنصة",
+  "/users/administrative-descriptions",
+  { view: signed, edit: signed },
+  "تحرير الوصف الإداري للمستخدم؛ للمالك وإداري1 فقط، دون إتاحة إدارة الحساب.",
+  { keywords: ["وصف إداري", "المستخدمون", "إداري1"] },
+);
+page(
   "public.system-monitor",
   "مراقبة النظام وقواعد البيانات",
   "إدارة المنصة",

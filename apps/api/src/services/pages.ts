@@ -25,6 +25,7 @@ import {
   type RuleEffect,
 } from "./permission-rules.ts";
 
+import { hasMarketAdmin1 } from "../market/admin1.ts";
 import { memoFollowerSql } from "./memo-followers.ts";
 import { centralPagePolicies, centralPageAllows } from "./central-access-authorization.ts";
 
@@ -164,6 +165,8 @@ export async function directoryEntries(
   );
   // Legal files default to the owner. The owner can grant access separately
   // to individual cases; users without any grant should not see this page.
+  const userDescriptionsVisible = companyId === null && !user.suspended && !user.archived &&
+    (user.owner || await hasMarketAdmin1(db, user));
   const generalTableVisible = user.owner || Boolean((await db.query("SELECT 1 FROM general_table_grants WHERE user_id=$1 LIMIT 1",[user.id])).rowCount);
   const legalVisible = user.owner || Boolean((await db.query(
     "SELECT 1 FROM legal_case_access WHERE user_id=$1 LIMIT 1",
@@ -279,6 +282,7 @@ export async function directoryEntries(
               resolveGrant(definition.key, action) !== "deny") &&
             (definition.key !== "public.legal-cases" || legalVisible) &&
             (definition.key !== "public.general-table" || generalTableVisible) &&
+            (definition.key !== "public.user-administrative-descriptions" || userDescriptionsVisible) &&
             (!["public.ai-tasks","public.page-visit-statistics"].includes(definition.key) || user.owner) &&
             // These routes have an explicit owner-only boundary; generic grants
             // must not give another account discovery or a resolvable page card.

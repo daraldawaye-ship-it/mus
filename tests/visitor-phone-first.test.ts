@@ -50,8 +50,9 @@ test("unnamed phone accounts keep their actual allocated user ID in both names",
     await db.close();
   });
   const address=server.address();assert.ok(address&&typeof address!=="string");
+  const port=address.port;
   async function enter(body:unknown,cookie=""){
-    const r=await fetch(`http://127.0.0.1:${address.port}/auth/visitor/enter`,{
+    const r=await fetch(`http://127.0.0.1:${port}/auth/visitor/enter`,{
       method:"POST",headers:{"Content-Type":"application/json",cookie},body:JSON.stringify(body),
     });
     const data=await r.json();

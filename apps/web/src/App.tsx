@@ -83,6 +83,7 @@ import { InterestTracker } from "./InterestTracker";
 import { CompanyDeviceDiscovery } from "./company-device-discovery";
 import { AttendanceApprovalBanner } from "./AttendanceApprovalBanner";
 import { QuickLoginPage } from "./QuickLoginPage";
+import { UserAdministrativeDescriptionsPage } from "./pages/UserAdministrativeDescription";
 import { LastPresentUsersPage } from "./pages/LastPresentUsersPage";
 import { SystemMonitorPage } from "./pages/SystemMonitorPage";
 const OwnerSqlConsolePage = lazy(() => import("./pages/OwnerSqlConsolePage").then(m=>({default:m.OwnerSqlConsolePage})));
@@ -510,6 +511,7 @@ function Navigation({
     "public.profile": <CircleUserRound size={17} />,
     "public.companies": <Building2 size={17} />,
     "public.users": <Users size={17} />,
+    "public.user-administrative-descriptions": <Users size={17} />,
     "public.system-monitor": <LayoutDashboard size={17} />,
     "public.page-visit-statistics": <TrendingUp size={17} />,
     "public.design-library": <Palette size={17} />,
@@ -1643,6 +1645,7 @@ function Workspace() {
                   </Protected>
                 }
               />
+              <Route path="/users/administrative-descriptions" element={<Protected><PageRouteGuard pageKey="public.user-administrative-descriptions" trackVisit={false}><UserAdministrativeDescriptionsPage /></PageRouteGuard></Protected>} />
               <Route path="/users/last-present" element={<Protected><PageRouteGuard pageKey="public.last-present"><LastPresentUsersPage /></PageRouteGuard></Protected>} />
               <Route path="/system-monitor" element={<Protected><PageRouteGuard pageKey="public.system-monitor"><SystemMonitorPage /></PageRouteGuard></Protected>} />
             <Route path="/owner-sql" element={<Protected><PageRouteGuard pageKey="public.owner-sql-console">{user?.owner && !employeePreview ? <Suspense fallback={<Notice>جارٍ فتح الصفحة…</Notice>}><OwnerSqlConsolePage /></Suspense> : <Notice tone="error">للمالك فقط</Notice>}</PageRouteGuard></Protected>} />

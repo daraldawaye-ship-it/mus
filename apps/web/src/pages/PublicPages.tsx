@@ -43,6 +43,8 @@ import { hasOfflinePasswordAccount } from "../offline-storage";
 import { ImageUpload, thumbnailUrl } from "../ImageUpload";
 import { ProfileImageUrlField } from "../ProfileImageUrlField";
 import { OperatorActivityCard } from "../OperatorActivityCard";
+import { UserAdministrativeDescriptionDialog, UserAdministrativeDescriptionEditor } from "./UserAdministrativeDescription";
+import { usePageDirectory } from "../page-directory";
 import { UserSiteTraitsEditor } from "./UserSiteTraitsEditor";
 import {
   Button,
@@ -812,7 +814,11 @@ export function UsersPage() {
 }
 
 function UserList() {
-  const { user, reloadSession, employeePreview } = useSession();
+  const { user, reloadSession, employeePreview, visitorOnly, offlineMode } = useSession();
+  const descriptionsAccess = usePageDirectory();
+  const canDescribe = !employeePreview && !visitorOnly && !offlineMode &&
+    descriptionsAccess.data?.some(entry=>entry.key==="public.user-administrative-descriptions" && entry.actionAccess.view);
+  const [descriptionTarget,setDescriptionTarget]=useState<User|null>(null);
   const guard = useScopeGuard("public");
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -1084,7 +1090,15 @@ function UserList() {
         </Select>
       ),
     }));
+    const descriptionColumn:ColumnDef<TrackedUser,unknown>[] = canDescribe?[{
+      id:"administrative-description",header:"وصف إداري",size:130,enableSorting:false,
+      cell:({row})=>row.original.owner||row.original.id===user?.id?"—":
+        <Button type="button" size="compact" variant="secondary"
+          aria-label={"وصف إداري: "+row.original.displayName}
+          onClick={()=>setDescriptionTarget(row.original)}>عرض وتعديل</Button>,
+    }]:[];
     return [
+      ...descriptionColumn,
       {
         id: "edit", header: "الإجراءات", size: user?.owner ? 335 : 110,
         enableSorting: false,
@@ -1203,7 +1217,7 @@ function UserList() {
         cell: ({ row }) => dateLabel(row.original.createdAt),
       },
     ];
-  }, [savingIds, user?.id, user?.owner, queryClient, guard.isCurrent, guard.signal]);
+  }, [savingIds, user?.id, user?.owner, canDescribe, queryClient, guard.isCurrent, guard.signal]);
 
   return (
     <>
@@ -1372,11 +1386,14 @@ function UserList() {
           </Select>)}
           {canManagePublic(user) && !user?.suspended && !employeePreview && !editTarget.archived && (!editTarget.owner || user?.id === editTarget.id) &&
             <UserMarketLinksEditor key={editTarget.id} userId={editTarget.id} />}
+          {canDescribe && !editTarget.owner && editTarget.id !== user?.id &&
+            <UserAdministrativeDescriptionEditor key={editTarget.id} userId={editTarget.id}/>}
           {user?.owner && !employeePreview && !editTarget.owner && <UserSiteTraitsEditor key={`${user.id}:${editTarget.id}`} userId={editTarget.id} />}
           <p className="form-full">ستُسجَّل تغييرات بيانات الحساب في سجل التدقيق. أرشفة الحساب تسحب جلساته النشطة.</p>
           {editError&&<Notice tone="error">{editError}</Notice>}
         </div>}
       </Dialog>
+      {canDescribe&&<UserAdministrativeDescriptionDialog target={descriptionTarget} close={()=>setDescriptionTarget(null)}/>}
       <Dialog
         open={Boolean(fullValue)}
         onClose={() => setFullValue(null)}

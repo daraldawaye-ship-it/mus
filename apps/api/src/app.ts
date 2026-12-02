@@ -15,6 +15,7 @@ import { actor, handler, loadSession, mutationSecurity, visitorOnlyGuard } from 
 import { ownerReadOnlyPreview } from "./owner-read-only-preview.ts";
 import { trackAuthenticatedPresence } from "./services/user-presence.ts";
 import { authRoutes } from "./routes-auth.ts";
+import { userAdministrativeDescriptionRoutes } from "./routes-user-administrative-descriptions.ts";
 import { visitorEntryRoutes } from "./routes-visitor-entry.ts";
 import { setupRoutes } from "./routes-setup.ts";
 import { permissionRequest } from "./services/permission-rules.ts";
@@ -159,6 +160,7 @@ export async function createApp(options: AppOptions = {}) {
     authRoutes(pool, config.production),
     userMarketLinksRoutes(pool, marketOptions),
     visitorEntryRoutes(pool, config.production),
+    userAdministrativeDescriptionRoutes(pool),
     pushRoutes(pool),
     mediaRoutes(pool),
     chatRoutes(pool),
