@@ -333,12 +333,10 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
   ] as const;
   function missing(key:MedicineMissingField){
     const classification=key==="drugClassificationId";
-    const needsComposition=classification&&!compositionId;
-    if(!canAdd(needsComposition?"compositionId":key)||(classification&&compositionId&&!classificationTarget))
+    if(!canAdd(key)||(classification&&!classificationTarget))
       return <span className="medicine-market-unset">—</span>;
     return <button type="button" className="medicine-market-link medicine-market-add-field"
-      title={needsComposition?"أضف التركيب أولًا؛ التصنيف مرتبط به":undefined}
-      onClick={()=>onAdd(classificationTarget&&classification?classificationTarget:card.id,needsComposition?"compositionId":key)}>
+      onClick={()=>onAdd(classificationTarget&&classification?classificationTarget:card.id,key)}>
       <Pencil size={13} aria-hidden="true"/>{medicineMissingLabels[key]}
     </button>;
   }
@@ -350,7 +348,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
     </div>
     <div className={`medicine-market-medicine-overview${hasPhoto||showAddPhoto?" has-photo":""}`}>
       <dl className="medicine-market-medicine-relations">
-        {facts.map(([label,id,key])=><div key={label}>
+        {facts.filter(([, ,key])=>key!=="drugClassificationId"||!!compositionId).map(([label,id,key])=><div key={label}>
           <dt>{label}</dt>
           <dd>{id ? <RelationName id={id} onOpen={onOpen} arabicOnly={key==="drugClassificationId"}
             className={key==="drugClassificationId"?"medicine-market-classification-chip":undefined}/> : missing(key)}</dd>
@@ -1261,8 +1259,20 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   const immediate=!complex&&(["boolean","reference","relation","date"].includes(field.type)||!!field.options?.length);
   const saveOnExit=!immediate&&field.key!=="image";
   const editing=draft!==null;
+  const scrollToOpenedEditor=useRef(false);
+  function focusEditor(reveal=false){
+    const form=editor.current;
+    const control=form?.querySelector<HTMLElement>(
+      "input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])");
+    if(reveal){
+      (control??form)?.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+      control?.focus({preventScroll:true});
+    }else control?.focus();
+  }
   useLayoutEffect(()=>{
-    if(editing)editor.current?.querySelector<HTMLElement>("input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])")?.focus();
+    if(!editing)return;
+    focusEditor(scrollToOpenedEditor.current);
+    scrollToOpenedEditor.current=false;
   },[editing]);
   function update(next:MarketFieldDraft|null){current.current=next;setDraft(next);}
   function start(){
@@ -1277,7 +1287,8 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   useLayoutEffect(()=>{
     if(!editRequest||appliedEditRequest.current===editRequest||!canEdit||disabled)return;
     appliedEditRequest.current=editRequest;
-    if(!current.current)start();
+    if(current.current)focusEditor(true);
+    else {scrollToOpenedEditor.current=true;start();}
     onEditOpened?.();
   },[editRequest,canEdit,disabled]);
   function cancel(){
