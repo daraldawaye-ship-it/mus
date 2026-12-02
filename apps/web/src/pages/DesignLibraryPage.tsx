@@ -457,17 +457,21 @@ function ExternalReferencePreview() {
   </div>;
 }
 
-function BingQueryPreview() {
+function SearchQueryPreview() {
   const inputId = useId();
   const [query, setQuery] = useState("");
+  const phrase = query.trim();
   const [result, setResult] = useState<{ url: string; kind: "web" | "images"; query: string } | null>(null);
   const search = (kind: "web" | "images") => {
-    const value = query.trim();
-    if (!value) return;
+    if (!phrase) return;
     const path = kind === "images" ? "/images/search" : "/search";
-    const params = new URLSearchParams({ q: value });
-    setResult({ url: "https://www.bing.com" + path + "?" + params.toString(), kind, query: value });
+    const params = new URLSearchParams({ q: phrase });
+    setResult({ url: "https://www.bing.com" + path + "?" + params.toString(), kind, query: phrase });
   };
+  const googleOptions = [
+    { label: "بحث جوجل", images: false },
+    { label: "صور جوجل", images: true },
+  ];
   return <div className="design-wikipedia-preview">
     <form className="design-stack" onSubmit={event => { event.preventDefault(); search("web"); }}>
       <label className="design-field" htmlFor={inputId}>عبارة البحث
@@ -475,9 +479,18 @@ function BingQueryPreview() {
           value={query} onChange={event => setQuery(event.target.value)} />
       </label>
       <div className="design-inline">
-        <button type="submit" className="button button-secondary" disabled={!query.trim()}>بحث Bing</button>
-        <button type="button" className="button button-secondary" disabled={!query.trim()}
+        <button type="submit" className="button button-secondary" disabled={!phrase}>بحث Bing</button>
+        <button type="button" className="button button-secondary" disabled={!phrase}
           onClick={() => search("images")}>صور Bing</button>
+        {googleOptions.map(({ label, images }) => {
+          if (!phrase) return <button key={label} type="button" className="button button-secondary" disabled>{label}</button>;
+          const google = new URL("https://www.google.com/search");
+          google.searchParams.set("q", phrase);
+          google.searchParams.set("hl", "ar");
+          if (images) google.searchParams.set("tbm", "isch");
+          return <a key={label} href={google.href} className="button button-secondary"
+            target="_blank" rel="noopener noreferrer">{label}</a>;
+        })}
         {result && <a href={result.url} className="button button-secondary design-btn-sm"
           target="_blank" rel="noopener noreferrer">فتح النتائج في تبويب جديد</a>}
       </div>
@@ -497,9 +510,9 @@ function DemoText() {
         note="تظهر ويكيبيديا وصور Bing لـ Maalox Plus داخل الحاوية عند الطلب. بحث جوجل يفتح في تبويب جديد.">
         <ExternalReferencePreview />
       </Sample>
-      <Sample code="ن-19" title="بحث Bing بعبارة تختارها" wide
-        note="تعرض المعاينة النتائج تحت الأزرار. إذا طلب Bing تحققًا أو لم يعرض النتائج، افتحها في تبويب جديد.">
-        <BingQueryPreview />
+      <Sample code="ن-19" title="بحث Bing وجوجل بعبارة تختارها" wide
+        note="Bing يعرض النتائج تحت الأزرار مع خيار فتحها خارجيًا. جوجل يفتح البحث أو الصور في تبويب جديد.">
+        <SearchQueryPreview />
       </Sample>
     </Group>
     <Group title="شرح مرئي">
