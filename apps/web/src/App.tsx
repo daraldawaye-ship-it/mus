@@ -1,3 +1,5 @@
+import { finishMarketEntry, isMarketEntry } from "./app-install";
+import { MarketEntryLoading } from "./MarketEntryLoading";
 import { SlipMovementsPage } from "./pages/SlipMovementsPage";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -1345,6 +1347,9 @@ function Workspace() {
       });
     }).catch(() => {});
   }, [companyId, user?.id, !!company.data, company.isError, queryClient, employeePreview]);
+  useEffect(() => {
+    if (!isMarketEntry(location.pathname)) finishMarketEntry();
+  }, [location.pathname]);
   if (sessionLoading)
     return (
       <div className="boot-state">
@@ -1355,7 +1360,7 @@ function Workspace() {
   // Render the public medicine market on both / and /medicine-market without
   // changing the visitor's address. The last accessible company still wins at /.
   const marketLanding = (
-    <Suspense fallback={<Notice>جارٍ تحميل السوق الرئيسي…</Notice>}>
+    <Suspense fallback={<MarketEntryLoading onRetry={() => window.location.reload()} />}>
       <MedicineMarketPage key={user?.id ?? "guest"} />
     </Suspense>
   );

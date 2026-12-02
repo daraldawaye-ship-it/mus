@@ -78,25 +78,46 @@ export async function requestInstall(): Promise<void> {
   }
 }
 
+// A normal browser visit should render the market before the first worker
+// install fetches the offline shell. Existing installed app windows retain
+// their startup path so an offline repair/reconnect does not depend on a card.
+export const isMarketEntry = (pathname: string) =>
+  pathname === "/" || pathname === "/medicine-market" || pathname === "/medicine-market/";
+
+let releaseInitialMarketWarmup: (() => void) | undefined;
+export function finishMarketEntry(): void {
+  releaseInitialMarketWarmup?.();
+}
+
 export function prepareInstall(): void {
   if (window.isSecureContext && "serviceWorker" in navigator) {
-    // This worker handles notifications only; it never caches private API data.
+    let enabled = !isMarketEntry(window.location.pathname) || isAppWindow();
+    let started = false;
     const warmStaticAssets = () => {
-      if (!navigator.onLine || document.visibilityState === "hidden") return;
+      if (!enabled || !navigator.onLine || document.visibilityState === "hidden") return;
       void navigator.serviceWorker.ready.then(registration => {
         (registration.active ?? navigator.serviceWorker.controller)
           ?.postMessage({ type: "alraesy:warm-static" });
       }).catch(() => {});
     };
-    // On an existing installation, repair the active worker even if register
-    // or update rejects. On fresh profiles, ready waits for the first worker.
-    warmStaticAssets();
-    void navigator.serviceWorker.register("/push-sw.js", {
-      scope: "/", updateViaCache: "none",
-    }).then(registration => {
-      void registration.update().catch(() => {});
-    }).catch(() => {});
-    window.addEventListener("online", warmStaticAssets);
-    document.addEventListener("visibilitychange", warmStaticAssets);
+    const start = () => {
+      if (!enabled || !navigator.onLine || document.visibilityState === "hidden") return;
+      warmStaticAssets();
+      if (started) return;
+      started = true;
+      void navigator.serviceWorker.register("/push-sw.js", {
+        scope: "/", updateViaCache: "none",
+      }).then(registration => {
+        void registration.update().catch(() => {});
+      }).catch(() => { started = false; });
+    };
+    if (!enabled) releaseInitialMarketWarmup = () => {
+      releaseInitialMarketWarmup = undefined;
+      // Let React's committed card paint before sharing the connection.
+      window.setTimeout(() => { enabled = true; start(); }, 350);
+    };
+    start();
+    window.addEventListener("online", start);
+    document.addEventListener("visibilitychange", start);
   }
 }

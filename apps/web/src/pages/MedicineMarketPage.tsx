@@ -1,3 +1,5 @@
+import { finishMarketEntry } from "../app-install";
+import { MarketEntryLoading } from "../MarketEntryLoading";
 import { InlineDisclosure } from "../InlineDisclosure";
 import { MarketAgentCatalog } from "../MarketAgentCatalog";
 import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
@@ -1913,6 +1915,12 @@ export function MedicineMarketPage({
     enabled: createOpen && newKind!=="prescription" && newName.trim().length >= 2,
   });
   const card = detail.data?.card;
+  const entryReady = selected ? card?.id === selected || detail.isError
+    : sectionedCatalog ? meta.isSuccess || meta.isError
+    : list.isSuccess || list.isError;
+  useEffect(() => {
+    if (tab === "catalog" && entryReady) finishMarketEntry();
+  }, [tab, entryReady]);
   const cardNavigation = useMarketCardNavigation({selected,card,scope:cacheScope,
     enabled:tab==="catalog",offline:marketOffline});
   const navigationName = card ? marketCardManagementNames[card.kind] : "الكرت";
@@ -2412,9 +2420,12 @@ export function MedicineMarketPage({
               {card?.kind==="agent"&&<MarketAgentCatalog key={`agent-catalog:${user?.id??"guest"}:${card.id}`}
                 cardId={card.id} offline={marketOffline}/>}
               <MarketOfflineStatus path={detail.marketPath} detail display="alerts"/>
-              {detail.isLoading && <Notice>جارٍ تحميل الكرت…</Notice>}
+              {detail.isLoading && <MarketEntryLoading key={selected} card onRetry={() => window.location.reload()}/>}
               {detail.error && (
-                <Notice tone="error">{errorMessage(detail.error)}</Notice>
+                <Notice tone="error">
+                  <span>{errorMessage(detail.error)} </span>
+                  <Button type="button" size="compact" variant="secondary" onClick={() => void detail.refetch()}>إعادة المحاولة</Button>
+                </Notice>
               )}
               {card && (
                 <>
