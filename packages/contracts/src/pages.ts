@@ -454,6 +454,9 @@ page("public.medicine-market", "سوق الأدوية", "سوق الأدوية",
   { view: rule("public", "متاح للجميع"), create: signed, edit: signed },
   "دليل عام تشاركي للأصناف والتركيبات والجهات؛ مساهمات يدوية على مستوى الحقل.",
   { keywords: ["دواء", "صيدلية", "وكيل", "تركيب", "سعر", "أدوية"] });
+page("public.medicine-market-card-coverage", "اكتمال كروت السوق", "سوق الأدوية", "/medicine-market/card-coverage",
+  { view: owner }, "تقرير اكتمال حقول كروت السوق للمالك.",
+  { type: "report", parentKey: "public.medicine-market", keywords: ["اكتمال", "كروت السوق", "تغطية"] });
 page("public.medicine-market-admin-items", "إدارة أصناف السوق", "سوق الأدوية", "/medicine-market/admin/items",
   { view: owner }, "عرض أصناف السوق وإدارتها من جدول ض13 للمالك.",
   { parentKey: "public.medicine-market", keywords: ["أصناف السوق", "ض13"] });

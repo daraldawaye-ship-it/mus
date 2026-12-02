@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { pageByKey, pageDefinitions, pageHref, pageKeyForLocation, type User } from "../packages/contracts/src/index.ts";
 import { directoryEntries, assertDirectoryAccess } from "../apps/api/src/services/pages.ts";
+import { findWorkPanelPages } from "../apps/web/src/work-panel-search-access.ts";
 import type { Database } from "../apps/api/src/db.ts";
 
 const cases = [
   { key: "public.design-library", route: "/design-library", name: "مكتبة التصاميم" },
   { key: "public.interest-statistics", route: "/interest-statistics", name: "إحصاءات اهتمامات الزوار" },
+  { key: "public.medicine-market-card-coverage", route: "/medicine-market/card-coverage", name: "اكتمال كروت السوق" },
 ] as const;
 const user = (owner: boolean, kind: string) => ({ id: 7, owner, kind, suspended: false }) as User;
 const db = { query: async (sql: string) => {
@@ -35,7 +37,7 @@ test("existing owner pages have one canonical public directory entry and resolve
   assert.equal(pageKeyForLocation("/design-library/layout/bad", ""), undefined);
 });
 
-test("owner can resolve both page cards; generic grants cannot expose them to non-owners", async () => {
+test("owner can resolve the page cards; generic grants cannot expose them to non-owners", async () => {
   for (const [owner, kind] of [[true, "admin"], [false, "admin"], [false, "member"]] as const) {
     const entries = await directoryEntries(db, user(owner, kind), null);
     for (const {key} of cases) {
@@ -43,6 +45,10 @@ test("owner can resolve both page cards; generic grants cannot expose them to no
       assert.equal(entry.actionAccess.view, owner);
       if (owner) assert.doesNotThrow(() => assertDirectoryAccess(entry));
       else assert.throws(() => assertDirectoryAccess(entry));
+      if (key === "public.medicine-market-card-coverage") {
+        const matches = findWorkPanelPages(entries, user(owner, kind), undefined, "اكتمال كروت السوق");
+        assert.deepEqual(matches.map(match => match.href), owner ? ["/medicine-market/card-coverage"] : []);
+      }
     }
   }
 });
@@ -54,7 +60,11 @@ test("direct protected routes keep their mode restrictions and use the catalog i
     const line = source.split(`path="${route}"`)[1]?.split("</Protected>")[0] ?? "";
     assert.match(line, /user\?\.owner/);
     assert.ok(line.includes("!employeePreview"));
-    if (route === "/interest-statistics") assert.ok(line.includes("!visitorOnly"));
-    assert.ok(line.includes(`pageKey="${key}" trackVisit={false}`));
+    if (route !== "/design-library") assert.ok(line.includes("!visitorOnly"));
+    if (route === "/medicine-market/card-coverage") {
+      assert.ok(line.includes(`pageKey="${key}" visitPageKey="public.medicine-market"`));
+    } else {
+      assert.ok(line.includes(`pageKey="${key}" trackVisit={false}`));
+    }
   }
 });

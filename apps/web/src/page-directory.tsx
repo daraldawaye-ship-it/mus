@@ -49,12 +49,14 @@ export function PageRouteGuard({
   companyId,
   allowPledgeLedger = false,
   trackVisit = true,
+  visitPageKey = pageKey,
   children,
 }: {
   pageKey?: string;
   companyId?: number;
   allowPledgeLedger?: boolean;
   trackVisit?: boolean;
+  visitPageKey?: string;
   children: React.ReactNode;
 }) {
   const { user } = useSession();
@@ -77,7 +79,7 @@ export function PageRouteGuard({
     if (allowed) setAdmitted(true);
   }, [allowed]);
   useEffect(() => {
-    if (!trackVisit || !user || !pageKey || !admitted || !allowed) return;
+    if (!trackVisit || !user || !pageKey || !visitPageKey || !admitted || !allowed) return;
     const visit = `${user.id}:${companyId ?? "public"}:${pageKey}:${route.pathname}`;
     if (visitedRoute.current === visit) return;
     visitedRoute.current = visit;
@@ -86,7 +88,7 @@ export function PageRouteGuard({
       : null;
     if (!companyId) {
       void api("/page-catalog/visit", {
-        method: "POST", body: { pageKey, recordId },
+        method: "POST", body: { pageKey: visitPageKey, recordId },
       }).catch(() => {});
       return;
     }
@@ -119,6 +121,7 @@ export function PageRouteGuard({
     admitted,
     allowed,
     trackVisit,
+    visitPageKey,
     queryClient,
   ]);
   if (!user || !pageKey || admitted) return children;

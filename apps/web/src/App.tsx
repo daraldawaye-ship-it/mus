@@ -499,6 +499,7 @@ function Navigation({
     "public.home": <Home size={17} />,
     "public.medicine-market": <Package size={17} />,
     "public.medicine-market-admin-items": <TableProperties size={17} />,
+    "public.medicine-market-card-coverage": <TableProperties size={17} />,
     "public.medicine-market-review": <ShieldCheck size={17} />,
     "public.medicine-market-contributions": <ListChecks size={17} />,
     "public.medicine-market-points": <Coins size={17} />,
@@ -607,7 +608,7 @@ function Navigation({
       .filter(
         (entry) =>
           entry.scope === scope &&
-          (!["public.page-visit-statistics", "public.medicine-market-admin-items", "public.interest-statistics"].includes(entry.key) || (!!user?.owner && !visitorOnly && !employeePreview)) &&
+          (!["public.page-visit-statistics", "public.medicine-market-admin-items", "public.interest-statistics", "public.medicine-market-card-coverage"].includes(entry.key) || (!!user?.owner && !visitorOnly && !employeePreview)) &&
           isVisibleNavigationPage(entry,user),
       )
       .map((entry) => (
@@ -1547,7 +1548,7 @@ function Workspace() {
                 <PageRouteGuard pageKey="public.interest-statistics" trackVisit={false}><Suspense fallback={<Notice>جارٍ تحميل الإحصاءات…</Notice>}><InterestStatisticsPage /></Suspense></PageRouteGuard> :
                 <Notice tone="error">إحصاءات الاهتمامات للمالك فقط.</Notice>}</Protected>} />
               <Route path="/medicine-market/admin/items" element={<Protected>{user?.owner && !visitorOnly && !employeePreview ? <PageRouteGuard pageKey="public.medicine-market-admin-items"><Suspense fallback={<Notice>جارٍ التحميل…</Notice>}><MarketMedicineAdminPage /></Suspense></PageRouteGuard> : <Notice>هذه الصفحة للمالك فقط</Notice>}</Protected>} />
-              <Route path="/medicine-market/card-coverage" element={<Protected>{user?.owner && !visitorOnly && !employeePreview ? <PageRouteGuard pageKey="public.medicine-market"><Suspense fallback={<Notice>جارٍ التحميل…</Notice>}><MarketCoveragePage /></Suspense></PageRouteGuard> : <Notice>هذه الصفحة للمالك فقط</Notice>}</Protected>} />
+              <Route path="/medicine-market/card-coverage" element={<Protected>{user?.owner && !visitorOnly && !employeePreview ? <PageRouteGuard pageKey="public.medicine-market-card-coverage" visitPageKey="public.medicine-market"><Suspense fallback={<Notice>جارٍ التحميل…</Notice>}><MarketCoveragePage /></Suspense></PageRouteGuard> : <Notice>هذه الصفحة للمالك فقط</Notice>}</Protected>} />
               <Route path="/medicine-market/review" element={<Protected><PageRouteGuard pageKey="public.medicine-market-review"><Suspense fallback={<Notice>جارٍ تحميل المصادقات…</Notice>}><MedicineMarketPage key={`${user?.id}:review`} tab="review" /></Suspense></PageRouteGuard></Protected>} />
               <Route path="/medicine-market/contributions" element={<Protected><PageRouteGuard pageKey="public.medicine-market-contributions"><Suspense fallback={<Notice>جارٍ تحميل المساهمات…</Notice>}><MedicineMarketPage key={`${user?.id}:contributions`} tab="contributions" /></Suspense></PageRouteGuard></Protected>} />
               <Route path="/medicine-market/points" element={<Protected><PageRouteGuard pageKey="public.medicine-market-points"><Suspense fallback={<Notice>جارٍ تحميل إعدادات النقاط…</Notice>}><MedicineMarketPage key={`${user?.id}:points`} tab="points" /></Suspense></PageRouteGuard></Protected>} />
