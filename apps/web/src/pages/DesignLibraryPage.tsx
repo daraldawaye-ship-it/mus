@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Link, useParams } from "react-router-dom";
 import {
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown,
-  CircleHelp, Copy, FileText, Info, Layers, ListFilter, MoreHorizontal,
+  CircleHelp, Copy, FileText, ImagePlus, Info, Layers, ListFilter, MoreHorizontal,
   Plus, Search, Settings2, ShieldAlert,
 } from "lucide-react";
 import DesignLibraryScrollableCell from "./DesignLibraryScrollableCell";
@@ -34,8 +34,8 @@ const sections: { key: SectionKey; title: string; detail: string; symbol: string
   { key: "data", title: "عرض البيانات التفاعلي", detail: "فرز وتصفية وتحديد وأعمدة وصفوف وتبديل طرق العرض", symbol: "ض" },
 ];
 
-function Sample({ code, title, note, children }: {
-  code: string; title: string; note?: string; children: ReactNode;
+function Sample({ code, title, note, wide, children }: {
+  code: string; title: string; note?: string; wide?: boolean; children: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -46,7 +46,7 @@ function Sample({ code, title, note, children }: {
       setCopied(false);
     }
   };
-  return <article className="design-sample">
+  return <article className={wide ? "design-sample design-sample-wide" : "design-sample"}>
     <header className="design-sample-heading">
       <div><strong>{title}</strong><span className="design-sample-code">{code}</span></div>
       <button type="button" className="design-copy" onClick={() => void copy()} title="انسخ اسم النموذج ورمزه" aria-label={"نسخ " + title}>
@@ -116,6 +116,56 @@ function ConnectedOptionGroup({ vertical = false }: { vertical?: boolean }) {
         ? previous.filter(value => value !== index) : [...previous, index])}>{label}</button>)}
   </div>;
 }
+const designPreviewImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
+
+function ImageDropPreview() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!file) { setPreview(""); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const choose = (files: FileList | null) => {
+    if (!files?.length) return;
+    if (files.length !== 1) { setError("اختر صورة واحدة فقط."); return; }
+    const image = files[0];
+    if (!designPreviewImageTypes.includes(image.type)) { setError("اختر صورة JPG أو PNG أو WebP أو GIF أو AVIF."); return; }
+    if (image.size > 10 * 1024 * 1024) { setError("حجم الصورة يتجاوز 10 ميجابايت."); return; }
+    setError("");
+    setFile(image);
+  };
+  return <div className="design-stack design-image-preview">
+    <input ref={inputRef} type="file" accept={designPreviewImageTypes.join(",")} hidden
+      onChange={event => { choose(event.currentTarget.files); event.currentTarget.value = ""; }} />
+    <button type="button" className={`button button-secondary design-image-drop${dragging ? " is-dragging" : ""}`}
+      onClick={() => inputRef.current?.click()}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setDragging(true);
+      }}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+      }}
+      onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); }}>
+      <ImagePlus size={18} aria-hidden="true" /> {dragging ? "أفلت الصورة هنا" : "اسحب صورة هنا أو اضغط لاختيارها"}
+    </button>
+    {error && <p role="alert" className="design-notice design-notice-error">{error}</p>}
+    {file && preview && <>
+      <img src={preview} alt="معاينة الصورة المختارة"
+        onError={() => { setFile(null); setError("تعذّرت قراءة الصورة."); }} />
+      <button type="button" className="button button-secondary design-btn-sm"
+        onClick={() => { setFile(null); setError(""); }}>إزالة الصورة</button>
+    </>}
+  </div>;
+}
+
 function DemoFields() {
   const [choice, setChoice] = useState("الفعال");
   const [checked, setChecked] = useState(true);
@@ -136,6 +186,9 @@ function DemoFields() {
       <Sample code="ح-10" title="مفتاح تشغيل وإيقاف"><label className="design-toggle"><input type="checkbox" defaultChecked/><span className="design-switch-track"/><span>تفعيل التنبيهات</span></label></Sample>
       <Sample code="ح-11" title="حقل تاريخ"><DateField label="اختر التاريخ" value="2026-11-14" /></Sample>
       <Sample code="ح-12" title="اختيار ملف"><label className="design-field">إرفاق مستند<input type="file" aria-label="إرفاق مستند"/></label></Sample>
+      <Sample code="ح-22" title="سحب وإفلات صورة على الزر" note="معاينة تجريبية فقط؛ لا تُحفظ الصورة على الموقع.">
+        <ImageDropPreview />
+      </Sample>
       <Sample code="ح-18" title="مفاتيح اختيار بارزة" note="اضغط أي مفتاح لتفعيله أو إطفائه. الأحجام الثلاثة للتجربة وتتبع لون المظهر."><PressKeyOptions /></Sample>
       <Sample code="ح-19" title="مفتاح منزلق نعم / لا" note="ثلاثة أحجام تتبع ألوان المظهر. كل مفتاح مستقل للتجربة."><SlidingYesNoOptions /></Sample>
       <Sample code="ح-20" title="خيارات متلاصقة عموديًا"><ConnectedOptionGroup vertical /></Sample>
@@ -334,37 +387,26 @@ function LoopingNotificationTutorial() {
 const albuminWikipediaUrl = "https://en.wikipedia.org/wiki/Albumin";
 
 function WikipediaAlbuminPreview() {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
+  const previewId = useId();
   const [open, setOpen] = useState(false);
-  return <>
-    <button ref={triggerRef} type="button" className="button button-secondary" aria-haspopup="dialog"
-      onClick={() => { dialogRef.current?.showModal(); setOpen(true); }}>عرض مقالة Albumin</button>
-    <dialog ref={dialogRef} className="design-wikipedia-dialog" aria-labelledby={titleId}
-      onClose={() => { setOpen(false); triggerRef.current?.focus(); }}
-      onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close(); }}>
-      <div className="design-wikipedia-content">
-        <header className="design-wikipedia-header">
-          <h2 id={titleId}>ويكيبيديا: <bdi>Albumin</bdi></h2>
-          <div className="design-inline">
-            <button type="button" className="button button-secondary design-btn-sm" autoFocus
-              onClick={() => dialogRef.current?.close()}>إغلاق</button>
-            <a href={albuminWikipediaUrl} className="button button-secondary design-btn-sm" target="_blank"
-              rel="noopener noreferrer">فتح الأصل</a>
-          </div>
-        </header>
-        {open && <iframe title="مقالة Albumin على ويكيبيديا" src={albuminWikipediaUrl}
-          sandbox="" referrerPolicy="no-referrer" />}
-      </div>
-    </dialog>
-  </>;
+  return <div className="design-wikipedia-preview">
+    <div className="design-inline">
+      <button type="button" className="button button-secondary" aria-expanded={open} aria-controls={previewId}
+        onClick={() => setOpen(value => !value)}>{open ? "طي المقالة" : "عرض مقالة Albumin"}</button>
+      {open && <a href={albuminWikipediaUrl} className="button button-secondary design-btn-sm" target="_blank"
+        rel="noopener noreferrer">فتح الأصل</a>}
+    </div>
+    <div id={previewId} hidden={!open}>
+      {open && <iframe title="مقالة Albumin على ويكيبيديا" src={albuminWikipediaUrl}
+        sandbox="" referrerPolicy="no-referrer" />}
+    </div>
+  </div>;
 }
 
 function DemoText() {
   return <>
     <Group title="عرض مرجع خارجي">
-      <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع"
+      <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع" wide
         note="تُحمّل المقالة عند فتحها فقط. إذا لم يظهر المحتوى، استخدم «فتح الأصل».">
         <WikipediaAlbuminPreview />
       </Sample>
