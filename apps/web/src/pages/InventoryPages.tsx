@@ -2036,6 +2036,10 @@ function OperationEditor({
               maxLength={1000}
               disabled={disabled}
               onChange={(event) => edit("description", event.target.value)}
+              hint={mode === "adjustment" && allowed && !result && adjustmentDelta !== null &&
+                adjustmentDelta !== 0n && !fields.description.trim()
+                ? "يفضّل كتابة سبب فرق الجرد أو رقم مرجعه هنا. البيان اختياري."
+                : undefined}
             />
             {preview && (
               <p className="muted form-full">
