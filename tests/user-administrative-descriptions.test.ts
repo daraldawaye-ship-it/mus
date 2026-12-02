@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import express, { type ErrorRequestHandler } from "express";
-import type { Pool } from "pg";
+import type { Pool, QueryResultRow } from "pg";
 import { ZodError } from "zod";
 import { userAdministrativeDescriptionRoutes } from "../apps/api/src/routes-user-administrative-descriptions.ts";
 import { userDTO } from "../apps/api/src/repositories/models.ts";
@@ -27,7 +27,7 @@ test("private administrative descriptions: exact access, limited directory, no p
       ('Suspended','Suspended','e@test.invalid','','member',false,true);
     UPDATE user_site_traits SET traits=ARRAY['admin1'] WHERE user_id IN (2,5);`);
   await db.exec(await readFile("apps/api/migrations/20261202_user_administrative_descriptions.sql","utf8"));
-  const users=new Map((await db.query("SELECT * FROM users")).rows.map(row=>{
+  const users=new Map((await db.query<QueryResultRow>("SELECT * FROM users")).rows.map(row=>{
     const user=userDTO(row);
     return [user.id,user];
   }));

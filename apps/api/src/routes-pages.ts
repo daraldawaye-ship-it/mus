@@ -107,7 +107,8 @@ export function pageRoutes(pool: Pool): Router {
           "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
         );
         const user = await currentActor(client, actor(req), false);
-        const directory = await directoryEntries(client, user, companyId, true);
+        const directory = (await directoryEntries(client, user, companyId, true)).filter(entry =>
+          !req.auth?.visitorOnly || entry.key !== "public.user-administrative-descriptions");
         // Administrators may audit and configure the entire page catalog.
         // Other users should discover only pages they can actually open.
         // Public user management and public chat keep their existing admin
