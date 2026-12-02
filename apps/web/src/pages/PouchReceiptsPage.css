@@ -1,0 +1,8 @@
+/* Keep the same badge shapes and dark palette; darken the light-mode ink. */
+:root[data-theme="light"] .pouch-receipts-page .receipt-kind-close {
+  color: #a74408;
+}
+
+:root[data-theme="light"] .pouch-receipts-page .receipt-kind-transfer {
+  color: #145f6b;
+}

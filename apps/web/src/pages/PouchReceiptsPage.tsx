@@ -7,6 +7,7 @@ import { ApiFailure, api, useSession } from "../api";
 import { errorMessage } from "../phase2";
 import { formatWholeMoney } from "../format-money";
 import { Button, Card, Dialog, Field, Notice, PageHeader, Select } from "../ui";
+import "./PouchReceiptsPage.css";
 
 type Status="pending"|"received"|"all";
 type Movement={
