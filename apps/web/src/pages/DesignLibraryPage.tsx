@@ -457,12 +457,49 @@ function ExternalReferencePreview() {
   </div>;
 }
 
+function BingQueryPreview() {
+  const inputId = useId();
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<{ url: string; kind: "web" | "images"; query: string } | null>(null);
+  const search = (kind: "web" | "images") => {
+    const value = query.trim();
+    if (!value) return;
+    const path = kind === "images" ? "/images/search" : "/search";
+    const params = new URLSearchParams({ q: value });
+    setResult({ url: "https://www.bing.com" + path + "?" + params.toString(), kind, query: value });
+  };
+  return <div className="design-wikipedia-preview">
+    <form className="design-stack" onSubmit={event => { event.preventDefault(); search("web"); }}>
+      <label className="design-field" htmlFor={inputId}>عبارة البحث
+        <input id={inputId} type="search" dir="auto" maxLength={160}
+          value={query} onChange={event => setQuery(event.target.value)} />
+      </label>
+      <div className="design-inline">
+        <button type="submit" className="button button-secondary" disabled={!query.trim()}>بحث Bing</button>
+        <button type="button" className="button button-secondary" disabled={!query.trim()}
+          onClick={() => search("images")}>صور Bing</button>
+        {result && <a href={result.url} className="button button-secondary design-btn-sm"
+          target="_blank" rel="noopener noreferrer">فتح النتائج في تبويب جديد</a>}
+      </div>
+    </form>
+    {result && <>
+      <p className="design-muted" role="status">{result.kind === "images" ? "صور" : "نتائج"}: <bdi>{result.query}</bdi></p>
+      <iframe key={result.url} title={result.kind === "images" ? "نتائج بحث الصور في Bing" : "نتائج بحث الويب في Bing"}
+        src={result.url} sandbox="" referrerPolicy="no-referrer" />
+    </>}
+  </div>;
+}
+
 function DemoText() {
   return <>
     <Group title="عرض مرجع خارجي">
       <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع" wide
         note="تظهر ويكيبيديا وصور Bing لـ Maalox Plus داخل الحاوية عند الطلب. بحث جوجل يفتح في تبويب جديد.">
         <ExternalReferencePreview />
+      </Sample>
+      <Sample code="ن-19" title="بحث Bing بعبارة تختارها" wide
+        note="تعرض المعاينة النتائج تحت الأزرار. إذا طلب Bing تحققًا أو لم يعرض النتائج، افتحها في تبويب جديد.">
+        <BingQueryPreview />
       </Sample>
     </Group>
     <Group title="شرح مرئي">
