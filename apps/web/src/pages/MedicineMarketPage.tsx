@@ -2156,7 +2156,7 @@ export function MedicineMarketPage({
                 onClick={()=>setCatalogOptionsOpen(false)}>السوق الرئيسي</Link>
               {breadcrumbSection&&<>
                 <ChevronLeft size={13} aria-hidden="true"/>
-                <Link to={`${ROOT}?kind=${encodeURIComponent(breadcrumbSection.key)}`}
+                <Link className="medicine-market-breadcrumb-section" to={`${ROOT}?kind=${encodeURIComponent(breadcrumbSection.key)}`}
                   aria-current={!selected?"page":undefined} onClick={()=>setCatalogOptionsOpen(false)}>
                   {breadcrumbSection.label}
                 </Link>

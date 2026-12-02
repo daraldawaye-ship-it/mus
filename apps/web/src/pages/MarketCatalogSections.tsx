@@ -200,11 +200,6 @@ export function MarketCatalogSections({ types, q, sort, archived, references, on
 }) {
   const ordered = orderPublicMarketTypes(types);
   return <div className="market-catalog-sections">
-    <p className="market-catalog-section-note">
-      {q ? "نتائج البحث حسب القسم — حتى 10 كروت لكل قسم" :
-        sort === "created" ? "آخر 10 كروت مضافة في كل قسم" : sort === "updated"
-          ? "آخر 10 كروت تحديثًا أو إضافةً في كل قسم" : "أول 10 كروت في كل قسم حسب الترتيب المختار"}
-    </p>
     {ordered.length === 0 && <Notice>جارٍ تحميل أقسام السوق…</Notice>}
     {ordered.map(type => <MarketSection key={type.key} type={type} q={q} sort={sort}
       archived={archived} references={references} onOpen={onOpen} onBrowse={onBrowse} />)}
