@@ -192,7 +192,7 @@ export default function MarketDockTools(){
   const ownerSelection=active?selection:undefined;
   useEffect(()=>{
     if(!ownerSelection?.request)return;
-    const target=ownerSelection.lastAction==="search"?searchSection.current:imageSection.current;
+    const target=ownerSelection.lastAction==="image"?imageSection.current:searchSection.current;
     const panel=target?.closest<HTMLElement>(".resizable-work-panel-content");
     if(target&&panel){
       const top=target.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop;
@@ -200,8 +200,9 @@ export default function MarketDockTools(){
     }
   },[ownerSelection?.request]);
   if(!active||!select)return null;
-  const phrase=item?.englishName?.trim()||item?.name.trim();
-  const bing=ownerSelection?.search&&phrase ? "https://www.bing.com/images/search?"+new URLSearchParams({q:phrase}).toString() : null;
+  const phrase=item ? [...new Set([item.name.trim(),item.englishName?.trim()].filter(Boolean))].join(" ") : "";
+  const mode=ownerSelection?.search;
+  const bing=mode&&phrase ? "https://www.bing.com"+(mode==="all"?"/search":"/images/search")+"?"+new URLSearchParams({q:phrase}).toString() : null;
   return <>
     <section ref={imageSection} className="work-panel-tool-card market-dock-stack" aria-label="تعديل صورة صنف السوق">
       <strong>صورة صنف السوق</strong>
@@ -210,13 +211,19 @@ export default function MarketDockTools(){
           <Button type="button" size="compact" variant="secondary" onClick={()=>select(item,"image")}>تعديل الصورة</Button>)}</>
         :<small className="muted">اختر صنفًا من الجدول.</small>}
     </section>
-    <section ref={searchSection} className="work-panel-tool-card market-dock-stack" aria-label="بحث Bing عن صورة الصنف">
+    <section ref={searchSection} className="work-panel-tool-card market-dock-stack" aria-label="بحث Bing عن الصنف">
       <strong>بحث Bing</strong>
+      <div className="market-dock-search-types" role="group" aria-label="نوع بحث Bing">
+        <Button type="button" size="compact" variant={mode==="images"?"primary":"secondary"}
+          aria-pressed={mode==="images"} disabled={!item||!phrase} onClick={()=>item&&select(item,"search")}>صور</Button>
+        <Button type="button" size="compact" variant={mode==="all"?"primary":"secondary"}
+          aria-pressed={mode==="all"} disabled={!item||!phrase} onClick={()=>item&&select(item,"search-all")}>الكل</Button>
+      </div>
       {bing&&phrase?<><small className="market-dock-name"><bdi>{phrase}</bdi></small>
         <a href={bing} target="_blank" rel="noopener noreferrer">فتح النتائج في تبويب جديد</a>
-        <iframe key={bing} title="نتائج بحث الصور في Bing" src={bing} sandbox="allow-scripts" referrerPolicy="no-referrer"/>
-      </>:item?<Button type="button" size="compact" variant="secondary" onClick={()=>select(item,"search")}>بحث Bing</Button>:
-        <small className="muted">ابحث باسم الصنف المحدد.</small>}
+        <iframe key={bing} title={mode==="images"?"نتائج بحث الصور في Bing":"نتائج بحث الويب في Bing"} src={bing} sandbox="allow-scripts" referrerPolicy="no-referrer"/>
+      </>:!item?
+        <small className="muted">ابحث باسم الصنف المحدد.</small>:null}
     </section>
   </>;
 }

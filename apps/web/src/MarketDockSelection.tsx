@@ -3,11 +3,11 @@ import { useLocation } from "react-router-dom";
 
 export const marketMedicineAdminPath = "/medicine-market/admin/items";
 export type MarketDockItem = { id: number; name: string; englishName: string | null; archived: boolean };
-export type MarketDockAction = "image" | "search";
+export type MarketDockAction = "image" | "search" | "search-all";
 type Selection = {
   item: MarketDockItem;
   image: boolean;
-  search: boolean;
+  search: false | "images" | "all";
   request: number;
   lastAction?: MarketDockAction;
 };
@@ -39,7 +39,7 @@ function RouteMarketDock({active,scopeKey,children}:{active:boolean;scopeKey:str
       if (same && !action) return state;
       return {key:scopeKey,selection:{
         item, image: action === "image" || (same && previous.image),
-        search: action === "search" || (same && previous.search),
+        search: action === "search" ? "images" : action === "search-all" ? "all" : (same && previous.search),
         request: (previous?.request ?? 0) + (action ? 1 : 0),
         lastAction: action ?? (same ? previous?.lastAction : undefined),
       }};
