@@ -221,6 +221,8 @@
 .design-crop-surface {
   position: relative;
   display: inline-block;
+  align-self: flex-start;
+  width: fit-content;
   max-width: 100%;
   overflow: hidden;
   touch-action: none;
