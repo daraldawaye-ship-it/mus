@@ -67,14 +67,18 @@ export default function UnifiedActivityLogPage(){
       if(filters.user)params.set("user",filters.user);
       if(cursor){params.set("cursorAt",cursor.at);params.set("cursorId",cursor.id);}
       if(source==="activity"){
+        params.set("guestDevices","true");
+        if(filters.audience!=="all")params.set("audience",filters.audience);
         const data=await api<SourcePage<Activity>>("/interest-events/activity?"+params,{signal});
-        return {nextCursor:data.nextCursor,rows:data.items.map(r=>({
-          id:"activity:"+r.id,at:r.occurredAt,actor:r.actorName||(r.anonymous?"زائر غير مسجل":"مستخدم مسجّل"),
+        return {nextCursor:data.nextCursor,rows:data.items.map(r=>{
+          const browser=r.browserProfileId?marketBrowserName(r.browserLabel,r.browser,r.browserOS):undefined;
+          return {
+          id:"activity:"+r.id,at:r.occurredAt,actor:r.anonymous?(browser??"زائر غير مسجل"):(r.actorName||"مستخدم مسجّل"),
           anonymous:r.anonymous,source,action:r.actionLabel+(r.eventDetail&&r.eventDetail!==r.actionLabel?" · "+r.eventDetail:""),
           context:safeContext(r.pathname),eventId:r.id,
-          browser:r.browserProfileId?marketBrowserName(r.browserLabel,r.browser,r.browserOS):undefined,
+          browser,
           browserCode:r.browserProfileId?marketBrowserCode(r.browserProfileId):undefined,
-        }))};
+        };})};
       }
       if(filters.audience==="registered")params.set("audience","registered");
       const data=await api<SourcePage<Audit>>("/activity-log/audit?"+params,{signal});
@@ -126,13 +130,13 @@ export default function UnifiedActivityLogPage(){
    <PageHeader title="سجل النشاط" description="حركات التصفح وأحداث التدقيق العام، من الأحدث. السجل العام الأصلي لم يتغير."
      actions={<><Link to="/market-browsers">أجهزة السوق</Link>{" · "}<Link to="/audit">السجل العام</Link></>} />
    <Card>
-     <form className="table-filters" onSubmit={e=>{e.preventDefault();if(!invalid)submit({...draft,user:draft.audience==="visitors"?"":draft.user.trim()});}}>
+     <form className="table-filters" onSubmit={e=>{e.preventDefault();if(!invalid)submit({...draft,user:draft.user.trim()});}}>
        <Field label="من تاريخ" type="date" value={draft.from} onChange={e=>setDraft({...draft,from:e.target.value})}/>
        <Field label="إلى تاريخ" type="date" value={draft.to} onChange={e=>setDraft({...draft,to:e.target.value})}/>
        <Select label="المستخدمون" value={draft.audience} onChange={e=>setDraft({...draft,audience:e.target.value as Audience})}>
          <option value="all">الكل</option><option value="registered">المسجّلون</option><option value="visitors">الزوار فقط</option>
        </Select>
-       <Field label="اسم المستخدم" type="search" maxLength={100} value={draft.user} disabled={draft.audience==="visitors"}
+       <Field label="اسم المستخدم" type="search" maxLength={100} placeholder="اسم المستخدم أو جهاز الزائر" value={draft.user}
          onChange={e=>setDraft({...draft,user:e.target.value})}/>
        <Button type="submit" size="compact" disabled={invalid}>تطبيق</Button>
        <Button type="button" size="compact" variant="secondary" disabled={log.isFetching} onClick={()=>submit(filters)}>تحديث</Button>

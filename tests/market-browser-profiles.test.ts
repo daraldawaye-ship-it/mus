@@ -54,6 +54,22 @@ test("same browser across guest and two accounts stays one profile; other browse
  assert.equal(same.find((v:{actorId:number|null})=>v.actorId===null).anonymous,true);
  assert.equal(same[0].browserLabel,"جهاز اختبار");
  assert.equal(activities.data.items.filter((row:{browserProfileId:string|null})=>row.browserProfileId===null).length,1);
+ const found=await remote.call("activity",{query:{},actorIds:[],guestDeviceSearch:"اختبار"});
+ assert.equal(found.status,200);
+ assert.deepEqual(found.data.items.map((row:{actorId:number|null;browserProfileId:string})=>[row.actorId,row.browserProfileId]),[[null,named.id]]);
+ const mixed=await remote.call("activity",{query:{},actorIds:[12],guestDeviceSearch:"اختبار"});
+ assert.deepEqual(mixed.data.items.map((row:{actorId:number|null})=>row.actorId),[12,null]);
+ const guestOnly=await remote.call("activity",{query:{},audience:"visitors",guestDeviceSearch:"chrome · windows"});
+ assert.equal(guestOnly.status,200);
+ assert.equal(guestOnly.data.items.length,2);
+ assert.ok(guestOnly.data.items.every((row:{anonymous:boolean})=>row.anonymous));
+ const registered=await remote.call("activity",{query:{},audience:"registered"});
+ assert.equal(registered.data.items.length,3);
+ assert.ok(registered.data.items.every((row:{anonymous:boolean})=>!row.anonymous));
+ const byCode=await remote.call("activity",{query:{},actorIds:[],guestDeviceSearch:"MKT-"+String(named.id).padStart(6,"0")});
+ assert.equal(byCode.data.items.length,1);
+ assert.equal(byCode.data.items[0].browserProfileId,named.id);
+
 });
 test("core discards queued events from a different account and respects privacy headers",async()=>{
  const seen:Array<{events:InterestEventInput[];browser:unknown}>=[];

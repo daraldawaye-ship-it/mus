@@ -86,6 +86,8 @@ const activityQuerySchema=z.object({
   employee:z.string().trim().max(100).default(""),
   user:z.string().trim().max(100).default(""),
   event:z.string().trim().max(120).default(""),
+  audience:z.enum(["all","registered","visitors"]).default("all"),
+  guestDevices:z.literal("true").optional(),
   from:z.iso.date().refine(s=>s>="1900-01-01"&&s<="9998-12-31").optional(),
   to:z.iso.date().refine(s=>s>="1900-01-01"&&s<="9998-12-31").optional(),
   cursorAt:z.iso.datetime().optional(),
@@ -117,6 +119,7 @@ export const interestActivitySql=`
      WHERE ($1::date IS NULL OR e.occurred_at >= ($1::timestamp AT TIME ZONE 'Asia/Aden'))
        AND ($2::date IS NULL OR e.occurred_at < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Aden'))
        AND ($6::timestamptz IS NULL OR (e.occurred_at,e.id)<($6::timestamptz,$7::bigint))
+       AND ($11::text='all' OR (e.actor_id IS NULL)=($11::text='visitors'))
   ), identified AS (
     SELECT i.*,employee.name AS employee_name,
            COALESCE(NULLIF(u.display_name,''),u.name) AS actor_name,
@@ -139,7 +142,8 @@ export const interestActivitySql=`
          CASE WHEN action='operator_activity' THEN 'operator' ELSE 'general' END AS source
     FROM identified
    WHERE ($3::text='' OR strpos(lower(COALESCE(employee_name,'')),lower($3::text))>0)
-     AND ($4::text='' OR strpos(lower(COALESCE(actor_name,'')),lower($4::text))>0)
+     AND ($4::text='' OR strpos(lower(COALESCE(actor_name,'')),lower($4::text))>0
+       OR ($12::boolean AND actor_id IS NULL AND strpos('زائر غير مسجل',lower($4::text))>0))
      AND ($5::text='' OR strpos(lower(concat_ws(' ',action_label,action,target_type,
         dimension_text,CASE WHEN action<>'operator_activity' THEN label END,
         context->>'detailKey',context->>'searchText')),lower($5::text))>0)
@@ -317,9 +321,12 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
     const q=parse(activityQuerySchema,req.query);
     if (storage && await storage.mode() === "market") {
       const filters = await identityFilters(pool,q);
-      const { employee: _employee, user: _user, ...query } = q;
+      const { employee: _employee, user: _user, guestDevices, audience, ...query } = q;
       const result = await storage.request<{ items: IdentityRow[]; nextCursor: unknown }>(
-        "activity", { query, ...filters }, user);
+        "activity", { query, ...filters,
+          ...(audience!=="all"?{audience}:{}),
+          ...(guestDevices&&q.user&&audience!=="registered"?{guestDeviceSearch:q.user}:{}),
+        }, user);
       const names = await identityNames(pool,result.items);
       res.set("Cache-Control","private, no-store").json({ ...result,
         items:result.items.map(row => ({ ...row,actorName:names.actorName(row),employeeName:names.employeeName(row) })),
@@ -329,6 +336,7 @@ export function interestEventRoutes(pool: Pool, storage?: InterestStorage): Rout
     const rows=(await pool.query(interestActivitySql,[
       q.from??null,q.to??null,q.employee,q.user,q.event,q.cursorAt??null,q.cursorId??null,
       JSON.stringify(activityLabels),JSON.stringify(operatorActivityDetailLabels),activityPageSize+1,
+      q.audience,!!q.guestDevices,
     ])).rows;
     const items=rows.slice(0,activityPageSize);
     const last=items.at(-1);

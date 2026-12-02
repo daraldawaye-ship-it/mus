@@ -100,6 +100,8 @@ const activityQuerySchema = z.object({
   .refine(q => Boolean(q.cursorAt) === Boolean(q.cursorId));
 const activitySchema = z.object({
   query: activityQuerySchema,
+  audience: z.enum(["all","registered","visitors"]).default("all"),
+  guestDeviceSearch: z.string().trim().min(1).max(100).optional(),
   actorIds: z.array(positiveId).max(10000).optional(),
   employees: z.array(z.object({ companyId: positiveId, employeeId: positiveId }).strict()).max(10000).optional(),
 }).strict();
@@ -272,13 +274,23 @@ export function interestStorageRoutes(pool: Pool): Router {
   router.post("/activity", handler(async (req, res) => {
     owner(req);
     const input = parse(activitySchema, req.body), q = input.query;
-    const rows = (await pool.query(`WITH evidence AS (
+    const rows = (await pool.query(`WITH matching_browsers AS (
+      SELECT id FROM analytics.browser_profiles
+      WHERE $12::text IS NOT NULL AND (
+        strpos(lower(concat_ws(' ',label,browser,operating_system,
+          'MKT-'||lpad(id::text,GREATEST(6,length(id::text)),'0'))),lower($12::text))>0
+        OR strpos(lower(concat_ws(' · ',browser,operating_system)),lower($12::text))>0)
+    ), evidence AS (
       SELECT e.*,CASE WHEN action='operator_activity' THEN analytics.interest_operator_context(label) ELSE NULL END AS context
       FROM analytics.interest_events e
       WHERE ($1::date IS NULL OR occurred_at>=($1::timestamp AT TIME ZONE 'Asia/Aden'))
         AND ($2::date IS NULL OR occurred_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Aden'))
         AND ($4::timestamptz IS NULL OR (occurred_at,id)<($4::timestamptz,$5::bigint))
-        AND ($8::integer[] IS NULL OR actor_id=ANY($8::integer[]))
+        AND ($11::text='all' OR (actor_id IS NULL)=($11::text='visitors'))
+        AND (($8::integer[] IS NULL AND $12::text IS NULL) OR actor_id=ANY($8::integer[])
+          OR ($12::text IS NOT NULL AND actor_id IS NULL AND (
+              browser_profile_id IN (SELECT id FROM matching_browsers)
+              OR (browser_profile_id IS NULL AND strpos('زائر غير مسجل',lower($12::text))>0))))
     ), identified AS (
       SELECT e.*,CASE WHEN action='operator_activity' THEN
         COALESCE($7::jsonb->>(context->>'detailKey'),CASE WHEN target_type='operator_search' THEN 'بحث المشغل' ELSE 'نشاط المشغل' END)
@@ -312,6 +324,7 @@ export function interestStorageRoutes(pool: Pool): Router {
       q.from ?? null, q.to ?? null, q.event, q.cursorAt ?? null, q.cursorId ?? null,
       JSON.stringify(activityLabels), JSON.stringify(operatorActivityDetailLabels), input.actorIds ?? null,
       input.employees === undefined ? null : JSON.stringify(input.employees), pageSize + 1,
+      input.audience,input.guestDeviceSearch ?? null,
     ])).rows;
     const items = rows.slice(0, pageSize), last = items.at(-1);
     res.set("Cache-Control", "private, no-store").json({ items,
