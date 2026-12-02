@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown,
@@ -331,8 +331,44 @@ function LoopingNotificationTutorial() {
   </div>;
 }
 
+const albuminWikipediaUrl = "https://en.wikipedia.org/wiki/Albumin";
+
+function WikipediaAlbuminPreview() {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const [open, setOpen] = useState(false);
+  return <>
+    <button ref={triggerRef} type="button" className="button button-secondary" aria-haspopup="dialog"
+      onClick={() => { dialogRef.current?.showModal(); setOpen(true); }}>عرض مقالة Albumin</button>
+    <dialog ref={dialogRef} className="design-wikipedia-dialog" aria-labelledby={titleId}
+      onClose={() => { setOpen(false); triggerRef.current?.focus(); }}
+      onClick={event => { if (event.target === event.currentTarget) dialogRef.current?.close(); }}>
+      <div className="design-wikipedia-content">
+        <header className="design-wikipedia-header">
+          <h2 id={titleId}>ويكيبيديا: <bdi>Albumin</bdi></h2>
+          <div className="design-inline">
+            <button type="button" className="button button-secondary design-btn-sm" autoFocus
+              onClick={() => dialogRef.current?.close()}>إغلاق</button>
+            <a href={albuminWikipediaUrl} className="button button-secondary design-btn-sm" target="_blank"
+              rel="noopener noreferrer">فتح الأصل</a>
+          </div>
+        </header>
+        {open && <iframe title="مقالة Albumin على ويكيبيديا" src={albuminWikipediaUrl}
+          sandbox="" referrerPolicy="no-referrer" />}
+      </div>
+    </dialog>
+  </>;
+}
+
 function DemoText() {
   return <>
+    <Group title="عرض مرجع خارجي">
+      <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع"
+        note="تُحمّل المقالة عند فتحها فقط. إذا لم يظهر المحتوى، استخدم «فتح الأصل».">
+        <WikipediaAlbuminPreview />
+      </Sample>
+    </Group>
     <Group title="شرح مرئي">
       <Sample code="ن-15" title="فيديو مضغوط: تفعيل الإشعارات"><NotificationTutorial fps={1}/></Sample>
       <Sample code="ن-16" title="فيديو مضغوط: تفعيل الإشعارات (5 لقطات/ثانية)"><NotificationTutorial fps={5}/></Sample>

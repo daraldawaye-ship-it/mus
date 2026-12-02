@@ -185,3 +185,35 @@
 
 .design-loop-preview { display:block; align-self:flex-start; width:min(100%,240px); padding:0; border:0; background:transparent; border-radius:8px; }
 .design-loop-preview .design-tutorial-video { width:100%; aspect-ratio:3/5; }
+
+.design-wikipedia-dialog {
+  width: min(960px, calc(100% - 24px));
+  max-width: none;
+  height: min(780px, calc(100dvh - 24px));
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line, #7090a6);
+  border-radius: 12px;
+  color: inherit;
+  background: var(--panel, #17222b);
+}
+.design-wikipedia-dialog::backdrop { background: rgb(0 0 0 / 64%); }
+.design-wikipedia-content { height: 100%; display: flex; flex-direction: column; }
+.design-wikipedia-header {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.design-wikipedia-header h2 { margin: 0; font-size: 1rem; }
+.design-wikipedia-content iframe {
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
