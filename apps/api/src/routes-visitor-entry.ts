@@ -103,12 +103,14 @@ export function visitorEntryRoutes(pool:Pool,secure:boolean):Router {
           // A name is optional for the public directory. No usable
           // hardcoded starter password is issued to the new visitor.
           const phone=phoneForAccountWrite(input.phone);
-          const visitorName=input.name?.trim() || "زائر";
+          const chosenName=input.name?.trim() || null;
           const secret=await passwordHash(randomBytes(24).toString("base64url"));
           const inserted=await db.query(
-            "INSERT INTO users(name,display_name,email,phone,phone_login_key,image,password_hash) " +
-            "VALUES($1,$1,'',$2,$2,'',$3) RETURNING *",
-            [visitorName,phone,secret],
+            "WITH allocated AS (SELECT nextval(pg_get_serial_sequence('users','id'))::integer AS id) " +
+            "INSERT INTO users(id,name,display_name,email,phone,phone_login_key,image,password_hash) " +
+            "OVERRIDING SYSTEM VALUE SELECT id,COALESCE($1::text,'مستخدم'||id),COALESCE($1::text,'مستخدم'||id), " +
+            "'',$2,$2,'',$3 FROM allocated RETURNING *",
+            [chosenName,phone,secret],
           );
           row=inserted.rows[0];
           await db.query(
