@@ -14,7 +14,7 @@ export function MarketStarRating({ value, disabled, onChange }: {
 
   return <fieldset className="market-star-rating" disabled={disabled}
     onPointerLeave={() => setPreview(undefined)}>
-    <legend>تقييمك</legend>
+    <legend className="visually-hidden">تقييمك</legend>
     <div className="market-star-rating-row">
       <div className="market-star-rating-stars" dir="ltr">
         {scores.map(score => <label key={score} className="market-star-rating-choice"
@@ -25,7 +25,7 @@ export function MarketStarRating({ value, disabled, onChange }: {
             aria-label={`${score} من 5`}
             onChange={() => { setPreview(undefined); onChange(score); }} />
           <span className={score <= highlighted ? "is-filled" : ""} aria-hidden="true">
-            <Star size={12} strokeWidth={2} fill={score <= highlighted ? "currentColor" : "none"} />
+            <Star size={20} strokeWidth={2} fill={score <= highlighted ? "currentColor" : "none"} />
             <small>{score}</small>
           </span>
         </label>)}

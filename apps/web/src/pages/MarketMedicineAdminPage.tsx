@@ -12,7 +12,7 @@ import { errorMessage } from "../phase2";
 import { Button, Card, Field, Notice, PageHeader, Select } from "../ui";
 
 type Row = {
-  id: number; name: string; englishName: string | null; dosageForm: string | null;
+  id: number; name: string; englishName: string | null;
   composition: string | null; classification: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
   hasImage: boolean; updatedAt: string; archived: boolean; revision: number;
   medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null; manufacturerId: number | null;
@@ -60,7 +60,6 @@ const dataColumns: InteractiveTableColumn<Row, Column>[] = [
   {key:"composition", label:"التركيب", width:210, sortable:true, cell: row => show(row.composition)},
   {key:"classification", label:"التصنيف", width:170, sortable:true, cell: row => show(row.classification)},
   {key:"compositionMedicines", label:"أصناف التركيب", width:125, sortable:true, cell: row => showCount(row.compositionMedicines)},
-  {key:"dosageForm", label:"الشكل الصيدلاني", width:145, sortable:true, cell: row => show(row.dosageForm)},
   {key:"agent", label:"الوكيل", width:230, sortable:true, cell: row => <AgentCell row={row}/>},
   {key:"agentMedicines", label:"أصناف الوكيل", width:125, sortable:true, cell: row => showCount(row.agentMedicines)},
   {key:"agentManufacturers", label:"مصنّعو الوكيل", width:135, sortable:true, cell: row => showCount(row.agentManufacturers)},

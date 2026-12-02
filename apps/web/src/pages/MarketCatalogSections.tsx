@@ -58,7 +58,7 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
 }) {
   const publicFields = type?.fields.filter(field => field.visibility === "public") ?? [];
   const priorities = item.kind === "medicine"
-    ? ["compositionId", "agentId", "englishName", "dosageFormId"]
+    ? ["compositionId", "agentId", "englishName"]
     : item.kind === "composition" ? ["dosageFormId", "ingredients"]
     : item.kind === "scientific-name" ? ["englishName", "details"]
     : item.kind === "drug-classification" ? ["englishName"]

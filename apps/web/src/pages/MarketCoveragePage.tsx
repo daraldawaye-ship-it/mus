@@ -46,7 +46,8 @@ export default function MarketCoveragePage() {
   const references = meta.data?.references ?? [];
   const countries = references.filter(entry => entry.kind === "country");
   const governorates = references.filter(entry => entry.kind === "governorate");
-  const rows = [...(query.data?.fields ?? [])];
+  const rows = (query.data?.fields ?? []).filter(field =>
+    kind !== "medicine" || !["dosageFormId", "formCoverage"].includes(field.key));
   if (sort) rows.sort((a, b) => {
     const result = sort.column === "label" ? collator.compare(a.label, b.label)
       : sort.column === "filled" ? a.filled - b.filled : b.filled - a.filled;

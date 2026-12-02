@@ -6767,16 +6767,15 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-engagement { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-block:20px; }
 .medicine-market-engagement > span { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); }
 .market-star-rating { min-inline-size:0; margin:0; padding:0; border:0; }
-.market-star-rating legend { padding:0; color:var(--muted); font-size:10px; line-height:12px; }
 .market-star-rating-row, .market-star-rating-stars { display:flex; align-items:center; }
 .market-star-rating-row { gap:3px; }
 .market-star-rating-stars { gap:0; }
 .market-star-rating-choice, .market-star-rating-clear {
-  position:relative; display:grid; place-items:center; block-size:28px;
+  position:relative; display:grid; place-items:center; block-size:34px;
   flex:none; margin:0; padding:0; box-sizing:border-box; cursor:pointer; border-radius:4px;
 }
-.market-star-rating-choice { inline-size:16px; }
-.market-star-rating-clear { inline-size:20px; }
+.market-star-rating-choice { inline-size:24px; }
+.market-star-rating-clear { inline-size:24px; }
 .market-star-rating-choice input { position:absolute; inset:0; inline-size:100%; block-size:100%; margin:0; opacity:0; cursor:inherit; }
 .market-star-rating-choice span { display:grid; justify-items:center; gap:0; color:var(--muted); pointer-events:none; }
 .market-star-rating-choice small { font-size:9px; line-height:9px; }
@@ -9163,3 +9162,21 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .item-reviewed-chips button.is-selected { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .item-reviewed-chips button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .item-reviewed-chips button:disabled { opacity: .6; cursor: default; }
+
+
+.medicine-market-inline-save-row:has(> .medicine-market-inline-save) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:6px;
+}
+.medicine-market-inline-save, .medicine-market-lookup-create {
+  border:1px solid currentColor; border-radius:5px; color:var(--accent);
+  background:var(--surface,transparent); font:inherit; cursor:pointer;
+}
+.medicine-market-inline-save {
+  display:grid; place-items:center; inline-size:40px; min-block-size:40px;
+}
+.medicine-market-inline-save:disabled { opacity:.6; cursor:default; }
+.medicine-market-lookup-create {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.35em; margin:6px;
+  padding:6px 8px; min-block-size:36px; max-inline-size:calc(100% - 12px);
+  text-align:start; overflow-wrap:anywhere;
+}

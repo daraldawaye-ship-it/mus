@@ -325,7 +325,6 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
     composition.data.card.kind==="composition"&&!composition.data.card.archived
     ?compositionId:undefined;
   const facts=[
-    ["الشكل الصيدلاني",marketRelationId(card.data.dosageFormId),"dosageFormId"],
     ["التركيب",compositionId,"compositionId"],
     ["التصنيف",classificationId,"drugClassificationId"],
   ] as const;
@@ -390,7 +389,7 @@ function MarketCardManagement({label,defer,openRequest,children}:{label:string;d
  * no stale suggestions, and paging. The query remains in the isolated market.
  */
 function RelationPicker({
-  kind,value,onChange,label,disabled=false,minChars=0,
+  kind,value,onChange,label,disabled=false,minChars=0,onCreate,
 }:{
   kind:Kind;
   value:number|null;
@@ -398,6 +397,7 @@ function RelationPicker({
   label:string;
   disabled?:boolean;
   minChars?:number;
+  onCreate?:(name:string)=>void;
 }){
   const {user}=useSession();
   const inputId=useId();
@@ -464,6 +464,10 @@ function RelationPicker({
     staleTime:30000,
   });
   const matches=current&&data.isSuccess?(data.data?.items??[]):[];
+  const noResults=current&&data.isSuccess&&!data.isFetching&&data.data?.total===0;
+  const verifiedEmpty=noResults&&data.marketStatus?.source==="network"&&!data.marketStatus.refreshing;
+  const searchError=data.error?errorMessage(data.error):data.marketStatus?.source!=="network"?data.marketStatus?.error:undefined;
+  const createAs=kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
   const choose=(card:MarketCard)=>{
     onChange(card.id);setQuery("");setSearch("");setOpen(false);
     setPage(1);setActive(0);
@@ -530,12 +534,16 @@ function RelationPicker({
           </button>)}
           {(!current||data.isFetching||data.isPending)&&
             <span className="medicine-market-lookup-status">جارٍ البحث…</span>}
-          {current&&!data.isFetching&&!data.isError&&matches.length===0 &&
-            <span className="medicine-market-lookup-status">لا توجد أصناف مطابقة</span>}
-          {current&&data.error&&
-            <span className="medicine-market-lookup-status text-error">{errorMessage(data.error)}</span>}
+          {noResults&&!searchError &&
+            <span className="medicine-market-lookup-status">لا توجد نتائج مطابقة</span>}
+          {current&&searchError&&
+            <span className="medicine-market-lookup-status text-error">{searchError}</span>}
         </div>
-        {current&&data.data&&<div className="medicine-market-lookup-pages">
+        {onCreate&&verifiedEmpty&&search&&<button type="button" className="medicine-market-lookup-create"
+          onClick={()=>{setOpen(false);onCreate(search);}}>
+          <Plus size={16} aria-hidden="true"/> إضافة «<bdi>{search}</bdi>» {createAs}
+        </button>}
+        {current&&data.data&&data.data.total>20&&<div className="medicine-market-lookup-pages">
           <button type="button" disabled={page<=1||data.isFetching}
             onMouseDown={event=>event.preventDefault()}
             onClick={()=>{setPage(p=>p-1);setActive(0);}}>السابق</button>
@@ -808,6 +816,7 @@ function FieldEditor({
   cardId,
   onImageBusyChange,
   cardKind,
+  onCreateRelation,
 }: {
   field: FieldDefinition;
   value: unknown;
@@ -818,6 +827,7 @@ function FieldEditor({
   cardId?:number;
   onImageBusyChange?:(busy:boolean)=>void;
   cardKind?:Kind;
+  onCreateRelation?:(name:string)=>void;
 }) {
   if(field.key==="image" && cardId)
     return <MarketImageUpload cardId={cardId} value={value} disabled={disabled}
@@ -836,6 +846,7 @@ function FieldEditor({
         onChange={onChange}
         label={field.label}
         disabled={disabled}
+        onCreate={onCreateRelation}
       />
     );
   if (field.type === "boolean")
@@ -1263,6 +1274,56 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   }
   const [busy,setBusy]=useState(false),[imageBusy,setImageBusy]=useState(false);
   const [error,setError]=useState(""),[message,setMessage]=useState("");
+  const [createRelationName,setCreateRelationName]=useState<string|null>(null);
+  const [createRelationError,setCreateRelationError]=useState("");
+  const [creatingRelation,setCreatingRelation]=useState(false);
+  const relationInFlight=useRef(false);
+  const relationKey=useRef<{name:string;key:string}|null>(null);
+  const relationKind=field.relationKind;
+  const canCreateRelation=field.type==="relation"&&(
+    card.kind==="medicine"&&(relationKind==="agent"||relationKind==="composition"||relationKind==="manufacturer")
+    ||card.kind==="manufacturer"&&relationKind==="agent");
+  const relationLabel=relationKind==="manufacturer"?"شركة مصنّعة":relationKind==="composition"?"تركيب":"وكيل";
+  function closeRelationCreator(){
+    if(!relationInFlight.current)setCreateRelationName(null);
+  }
+  async function createRelation(event:FormEvent){
+    event.preventDefault();
+    const name=createRelationName?.trim();
+    const parent=current.current;
+    if(!name||!relationKind||!canCreateRelation||!parent||!canEdit||disabled||
+      relationInFlight.current||pending.current||blocked.current||!guard.isCurrent())return;
+    relationInFlight.current=true;setCreatingRelation(true);setCreateRelationError("");
+    try{
+      // Recheck on the network before creating from a cached empty result.
+      // If we already attempted this exact name, replay the idempotent request.
+      const prior=relationKey.current;
+      if(prior?.name!==name){
+        const matches=await api<Page<MarketCard>>(`${ROOT}/cards?${new URLSearchParams({kind:relationKind,q:name,page:"1",pageSize:"20"})}`,{marketRequireNetwork:true});
+        if(!guard.isCurrent())return;
+        if(matches.total>0){setCreateRelationError("ظهرت نتائج مطابقة. ارجع للبحث واختر الكرت الموجود.");return;}
+      }
+      const idempotencyKey=prior?.name===name?prior.key:crypto.randomUUID();
+      relationKey.current={name,key:idempotencyKey};
+      const {card:created}=await api<{card:MarketCard}>(`${ROOT}/cards`,{method:"POST",
+        body:{kind:relationKind,name,idempotencyKey}});
+      if(!guard.isCurrent())return;
+      setCreateRelationName(null);relationKey.current=null;
+      if(created.kind!==relationKind||created.status!=="published"||created.archived){
+        setMessage("تم تسجيل الكرت للمراجعة؛ لم يُربط قبل اعتماده.");
+        update(null);
+      }else{
+        const next={...parent,value:created.id};update(next);
+        await save(next);
+      }
+      if(guard.isCurrent())void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
+    }catch(cause){
+      if(guard.isCurrent())setCreateRelationError(errorMessage(cause));
+    }finally{
+      relationInFlight.current=false;
+      if(guard.isCurrent())setCreatingRelation(false);
+    }
+  }
   const remembered=confirmed.current;
   const shown=remembered?.scope===scope&&remembered.card.id===card.id&&remembered.card.revision>card.revision
     ?remembered.card:card;
@@ -1305,7 +1366,8 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     onEditOpened?.();
   },[editRequest,canEdit,disabled]);
   function cancel(){
-    if(pending.current||uploading.current)return;
+    if(pending.current||uploading.current||relationInFlight.current)return;
+    setCreateRelationName(null);
     cancelled.current=true;block(null);update(null);setError("");
   }
   async function reviewCurrent(){
@@ -1356,7 +1418,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
       }
       update(null);retry.current=null;
       setMessage(result.contribution?.status==="pending"&&!result.contribution.published
-        ?"تم إرسال المساهمة للمصادقة.":"تم الحفظ تلقائيًا.");
+        ?"تم إرسال المساهمة للمصادقة.":explicit?"تم الحفظ.":"تم الحفظ تلقائيًا.");
       await client.invalidateQueries({queryKey:["medicine-market",user?.id]});
     }catch(cause){
       if(requestGuard.isCurrent()){
@@ -1419,7 +1481,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     }}>
     <div className="medicine-market-inline-content">
       {draft?<form ref={editor} className="medicine-market-inline-editor"
-        onSubmit={event=>{event.preventDefault();void save();}}
+        onSubmit={event=>{event.preventDefault();void save(undefined,true);}}
         onBlur={event=>{
           if(!saveOnExit||event.currentTarget.contains(event.relatedTarget as Node|null))return;
           const form=event.currentTarget;
@@ -1438,10 +1500,18 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
             if(field.key!=="image")void save();
           }
         }}>
-        <FieldEditor field={field} value={draft.value} references={references}
-          cardData={draft.cardData} cardId={card.id} cardKind={card.kind}
-          disabled={!canEdit||disabled||busy||imageBusy} onChange={change}
-          onImageBusyChange={imageBusyChanged}/>
+        <div className={saveOnExit?"medicine-market-inline-save-row":undefined}>
+          <FieldEditor field={field} value={draft.value} references={references}
+            cardData={draft.cardData} cardId={card.id} cardKind={card.kind}
+            disabled={!canEdit||disabled||busy||imageBusy||creatingRelation} onChange={change}
+            onCreateRelation={canCreateRelation&&!recovery?name=>{
+              setCreateRelationError("");setCreateRelationName(name);
+            }:undefined}
+            onImageBusyChange={imageBusyChanged}/>
+          {saveOnExit&&!recovery&&JSON.stringify(draft.value)!==JSON.stringify(draft.initialValue)&&
+            <button type="submit" className="medicine-market-inline-save" aria-label="حفظ التعديل" title="حفظ التعديل"
+              disabled={!canEdit||disabled||busy||imageBusy}><Check size={19} aria-hidden="true"/></button>}
+        </div>
         <details className="medicine-market-inline-source">
           <summary>مصدر المعلومة أو ملاحظتك — اختياري</summary>
           <Field label="مصدر المعلومة أو ملاحظتك" value={draft.source} maxLength={1000}
@@ -1471,6 +1541,21 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         {message&&<small className="medicine-market-inline-message" role="status">{message}</small>}
       </>}
     </div>
+    {createRelationName!==null&&createPortal(<Dialog open title={"إضافة "+relationLabel}
+      onClose={closeRelationCreator} className="medicine-market-dialog">
+      <form className="stack" onSubmit={event=>void createRelation(event)}>
+        <Field label="اسم الكرت" value={createRelationName} required maxLength={250} autoFocus
+          disabled={creatingRelation} onChange={event=>setCreateRelationName(event.target.value)}/>
+        <small className="medicine-market-muted">يُربط بالكرت الحالي بعد الحفظ إذا نُشر مباشرة.</small>
+        {createRelationError&&<Notice tone="error">{createRelationError}</Notice>}
+        <div className="page-actions">
+          <Button type="submit" disabled={creatingRelation||!createRelationName.trim()}>
+            {creatingRelation?"جارٍ الحفظ…":"إنشاء وربط"}
+          </Button>
+          <Button type="button" variant="secondary" disabled={creatingRelation} onClick={closeRelationCreator}>إلغاء</Button>
+        </div>
+      </form>
+    </Dialog>,document.body)}
     {canEdit&&!editing&&<Button variant="ghost" size="compact" disabled={disabled||busy}
       aria-label={`${present(value)?"تعديل":"إضافة"} ${field.label}`}
       title={`تعديل ${field.label} مباشرة`} onClick={start}><Pencil size={15}/></Button>}
@@ -1847,7 +1932,8 @@ export function MedicineMarketPage({
     recordInterest({action:"card_open",targetType:"market:"+card.kind,
       targetId:card.id,label:card.name,path:"/medicine-market"});
   },[tab,selected,card?.id,card?.kind,card?.name]);
-  const fields = types.find((t) => t.key === card?.kind)?.fields ?? [];
+  const fields = (types.find((t) => t.key === card?.kind)?.fields ?? [])
+    .filter(field=>card?.kind!=="medicine"||field.key!=="dosageFormId");
   const breadcrumbKind=card?.kind??kind;
   const breadcrumbSection=types.find(t=>t.key===breadcrumbKind)??marketTypes.find(t=>t.key===breadcrumbKind);
   // A Router index counts entries in this tab's app, not unrelated websites.
