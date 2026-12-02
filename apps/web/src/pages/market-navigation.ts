@@ -17,6 +17,7 @@ type ReturnPosition = {
   scrollY: number;
   anchorId: number;
   anchorTop: number | null;
+  openDetails?: { className: string; summary: string }[];
 };
 type NavigationOrigin = ReturnPosition & { url: string; state: unknown; historyIndex: number | null };
 type NavigationContext = {
@@ -174,6 +175,37 @@ function findCard(id: number): HTMLElement | null {
     document.querySelector<HTMLElement>(`a[href="${ROOT}?card=${id}"]`);
 }
 
+function captureOpenDetails(anchor: HTMLElement | null): ReturnPosition["openDetails"] {
+  const result: NonNullable<ReturnPosition["openDetails"]> = [];
+  for (let element = anchor?.closest("details"); element; element = element.parentElement?.closest("details")) {
+    if (element.open) result.unshift({ className: element.className,
+      summary: element.querySelector(":scope > summary")?.textContent?.trim() ?? "" });
+  }
+  return result;
+}
+
+function restoreOpenDetails(value: unknown): boolean {
+  if (!Array.isArray(value)) return true;
+  let parent: ParentNode = document;
+  let ready = true;
+  for (const saved of value.slice(0, 8)) {
+    const entry = record(saved);
+    if (typeof entry.className !== "string" || typeof entry.summary !== "string") continue;
+    const element = Array.from(parent.querySelectorAll<HTMLDetailsElement>("details")).find(candidate =>
+      candidate.className === entry.className &&
+      (candidate.querySelector(":scope > summary")?.textContent?.trim() ?? "") === entry.summary);
+    if (!element) return false;
+    if (!element.open) {
+      // These disclosures use native, uncontrolled `open`. Their existing
+      // onToggle handler mounts deferred fields; let that render before scrolling.
+      element.open = true;
+      ready = false;
+    }
+    parent = element;
+  }
+  return ready;
+}
+
 function makeContext(scope: string, source: MarketNavigationSource | null, origin: NavigationOrigin | null, id: number): NavigationContext {
   return {
     version: 1, token: crypto.randomUUID(), scope, updatedAt: Date.now(), source, origin,
@@ -327,6 +359,10 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
         if (Date.now() < deadline) timer = setTimeout(restore, 100);
         return;
       }
+      if (!restoreOpenDetails(position.openDetails) && Date.now() < deadline) {
+        timer = setTimeout(restore, 100);
+        return;
+      }
       const anchor = typeof position.anchorId === "number" ? findCard(position.anchorId) : null;
       const top = anchor && typeof position.anchorTop === "number"
         ? window.scrollY + anchor.getBoundingClientRect().top - position.anchorTop
@@ -352,12 +388,15 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
     if (!current.enabled || !current.scope || !Number.isSafeInteger(id) || id < 1) return;
     if (id === current.selected && !source) return;
     stepRequest.current?.abort();
-    const anchor = findCard(id);
+    const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null;
+    const anchor = findCard(id) ?? focused;
     const state = withoutReturn(current.location.state);
     const origin: NavigationOrigin = {
       url: current.location.pathname + current.location.search + current.location.hash,
       state, scope: current.scope, at: Date.now(), scrollY: window.scrollY,
       anchorId: id, anchorTop: anchor?.getBoundingClientRect().top ?? null,
+      openDetails: captureOpenDetails(anchor),
       historyIndex: Number.isSafeInteger(window.history.state?.idx) ? window.history.state.idx : null,
     };
     const created = makeContext(current.scope, source ?? null, origin, id);
@@ -367,6 +406,7 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
     navigate(origin.url, { replace: true, state: { ...state, [RETURN_KEY]: {
       scope: origin.scope, at: origin.at, scrollY: origin.scrollY,
       anchorId: origin.anchorId, anchorTop: origin.anchorTop,
+      openDetails: origin.openDetails,
     } }, preventScrollReset: true });
     const search = new URLSearchParams(current.location.search);
     search.set("card", String(id));
@@ -444,6 +484,7 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
       navigate(origin.url, { replace: true, state: { ...record(origin.state), [RETURN_KEY]: {
         scope: origin.scope, at: Date.now(), scrollY: origin.scrollY,
         anchorId: origin.anchorId, anchorTop: origin.anchorTop,
+        openDetails: origin.openDetails,
       } }, preventScrollReset: true });
     }
     return true;
