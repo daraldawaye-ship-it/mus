@@ -1,8 +1,9 @@
 export type LogCursor={at:string;id:string};
 export type LogSource="activity"|"audit";
+export type LogChange={field:string;before:string|null;after:string|null};
 export type LogRow={
   id:string; at:string; actor:string; anonymous:boolean;
-  source:LogSource; action:string; context:string; auditId?:string; browser?:string;
+  source:LogSource; action:string; context:string; auditId?:string; browser?:string; browserCode?:string; eventId?:string; targetType?:string; targetId?:number|null; changes?:LogChange[];
 };
 type Stream={cursor:LogCursor|null;buffer:LogRow[];exhausted:boolean};
 export type MergeState=Record<LogSource,Stream>;

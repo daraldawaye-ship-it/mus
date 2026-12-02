@@ -6,11 +6,11 @@ import { auditActionLabels, auditTargetLabels } from "../../../../packages/contr
 import { api, useSession } from "../api";
 import { marketBrowserCode, marketBrowserName } from "../market-browser-display";
 import { Button, Card, DataTable, Dialog, Field, Notice, PageHeader, Select } from "../ui";
-import { initialMergeState, logPageSize, mergeLogPage, type Audience, type LogCursor, type LogPage, type LogRow } from "../unified-activity-log";
+import { initialMergeState, logPageSize, mergeLogPage, type Audience, type LogCursor, type LogPage, type LogRow, type LogChange } from "../unified-activity-log";
 
 type Filters={from:string;to:string;user:string;audience:Audience};
 type Activity={id:string;occurredAt:string;actorName:string|null;anonymous:boolean;actionLabel:string;pathname:string;eventDetail:string|null;browserProfileId?:string|null;browserLabel?:string|null;browser?:string|null;browserOS?:string|null};
-type Audit={id:string;occurredAt:string;actorId:number|null;actorName:string|null;action:string;targetType:string;targetId:number|null;hasValues:boolean};
+type Audit={id:string;occurredAt:string;actorId:number|null;actorName:string|null;action:string;targetType:string;targetId:number|null;hasValues:boolean;changes?:LogChange[]};
 type SourcePage<T>={items:T[];nextCursor:LogCursor|null};
 const actionLabels:Record<string,string>=auditActionLabels;
 const targetLabels:Record<string,string>=auditTargetLabels;
@@ -28,6 +28,23 @@ const safeContext=(path:string)=>{
   if(!path)return "—";
   return path.split(/[?#]/,1)[0]||"—";
 };
+
+const fieldNames:Record<string,string>={
+  "":"القيمة",name:"الاسم",displayName:"الاسم الظاهر",label:"الاسم",mode:"الوضع",color:"اللون",
+  description:"الوصف",title:"العنوان",notes:"الملاحظات",status:"الحالة",role:"الدور",
+  amount:"المبلغ",price:"السعر",defaultSalePrice:"سعر البيع الافتراضي",defaultPurchasePrice:"سعر الشراء الافتراضي",
+  phone:"الهاتف",archived:"مؤرشف",enabled:"التفعيل",value:"القيمة",quantity:"الكمية",
+  agentId:"الوكيل",manufacturerId:"الشركة المصنّعة",compositionId:"التركيب",
+};
+function ChangeCell({row,side}:{row:LogRow;side:"before"|"after"}){
+  if(!row.changes?.length)return <span className="muted">—</span>;
+  return <div style={{display:"grid",gap:4,whiteSpace:"normal",overflowWrap:"anywhere"}}>
+    {row.changes.map((change,i)=><div key={change.field+":"+i}>
+      <small className="muted">{Object.hasOwn(fieldNames,change.field)?fieldNames[change.field]:change.field}:</small>{" "}
+      <bdi>{change[side]===null?"—":change[side]===""?"(فارغ)":change[side]}</bdi>
+    </div>)}
+  </div>;
+}
 
 export default function UnifiedActivityLogPage(){
  const {user}=useSession();
@@ -54,15 +71,17 @@ export default function UnifiedActivityLogPage(){
         return {nextCursor:data.nextCursor,rows:data.items.map(r=>({
           id:"activity:"+r.id,at:r.occurredAt,actor:r.actorName||(r.anonymous?"زائر غير مسجل":"مستخدم مسجّل"),
           anonymous:r.anonymous,source,action:r.actionLabel+(r.eventDetail&&r.eventDetail!==r.actionLabel?" · "+r.eventDetail:""),
-          context:safeContext(r.pathname),
-          browser:r.browserProfileId?marketBrowserCode(r.browserProfileId)+" · "+marketBrowserName(r.browserLabel,r.browser,r.browserOS):undefined,
+          context:safeContext(r.pathname),eventId:r.id,
+          browser:r.browserProfileId?marketBrowserName(r.browserLabel,r.browser,r.browserOS):undefined,
+          browserCode:r.browserProfileId?marketBrowserCode(r.browserProfileId):undefined,
         }))};
       }
       if(filters.audience==="registered")params.set("audience","registered");
       const data=await api<SourcePage<Audit>>("/activity-log/audit?"+params,{signal});
       return {nextCursor:data.nextCursor,rows:data.items.map(r=>({
         id:"audit:"+r.id,at:r.occurredAt,actor:r.actorName||(r.actorId===null?"النظام":"مستخدم مسجّل"),
-        anonymous:false,source,action:(actionLabels[r.action]??r.action)+(r.targetId?" · "+(targetLabels[r.targetType]??"سجل")+" #"+r.targetId:""),
+        anonymous:false,source,action:actionLabels[r.action]??r.action, eventId:r.id,
+        targetType:targetLabels[r.targetType]??r.targetType,targetId:r.targetId,changes:r.changes??[],
         context:"سجل التدقيق العام",auditId:r.hasValues?r.id:undefined,
       }))};
    }),
@@ -82,7 +101,13 @@ export default function UnifiedActivityLogPage(){
       </div>;
    }},
    {accessorKey:"context",header:"من أين",size:145,enableSorting:false},
-   {id:"browser",header:"المتصفح",accessorFn:r=>r.browser??"—",size:205,enableSorting:false},
+   {id:"before",header:"قبل التعديل",size:205,enableSorting:false,cell:({row})=><ChangeCell row={row.original} side="before"/>},
+   {id:"after",header:"بعد التعديل",size:205,enableSorting:false,cell:({row})=><ChangeCell row={row.original} side="after"/>},
+   {id:"browser",header:"اسم الجهاز",accessorFn:r=>r.browser??"—",size:175,enableSorting:false},
+   {id:"browserCode",header:"رمز الجهاز",accessorFn:r=>r.browserCode??"—",size:130,enableSorting:false},
+   {id:"targetType",header:"نوع السجل",accessorFn:r=>r.targetType??"—",size:135,enableSorting:false},
+   {id:"targetId",header:"معرّف السجل",accessorFn:r=>r.targetId??"—",size:115,enableSorting:false},
+   {id:"eventId",header:"معرّف الحدث",accessorFn:r=>r.eventId??"—",size:120,enableSorting:false},
  ],[]);
  const pages=log.data?.pages??[];
  const rows=pages[page-1]?.rows??[];

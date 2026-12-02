@@ -44,3 +44,28 @@ test("audit summaries are date-bounded and omit snapshots; detail stays in the p
  assert.deepEqual(await readActivityAuditValues(db,"99"),{before:null,after:{x:1}});
  assert.match(seen[1][0],/company_id IS NULL/);assert.deepEqual(seen[1][1],["99"]);
 });
+
+test("inline previews include changed values, protect private fields and remain bounded",async t=>{
+ const {PGlite}=await import("@electric-sql/pglite");
+ const db=new PGlite();t.after(()=>db.close());
+ await db.exec(`CREATE TABLE audit_events(
+   id bigint PRIMARY KEY, actor_id integer, actor_name text, company_id integer,
+   action text,target_type text,target_id integer,created_at timestamptz,
+   before_value jsonb,after_value jsonb);`);
+ const add=(id:number,company:number|null,action:string,before:unknown,after:unknown)=>
+   db.query(`INSERT INTO audit_events VALUES($1,1,'مالك', $2,$3,'user',4,'2026-12-02T10:05:06.123456Z',$4::jsonb,$5::jsonb)`,
+   [id,company,action,before===null?null:JSON.stringify(before),after===null?null:JSON.stringify(after)]);
+ await add(1,null,"user.update",{name:"قبل",sessionToken:"private",revision:1},{name:"بعد",sessionToken:"changed",revision:2});
+ await add(2,null,"card.field.update",{field:"notes",value:"قيمة قديمة"},{field:"notes",value:"ص".repeat(500)});
+ await add(3,10,"user.update",{name:"شركة قبل"},{name:"شركة بعد"});
+ await add(4,null,"audit.view",null,null);
+ await add(5,null,"user.update",{notes:{secrets:"سر قديم"}},{notes:{secrets:"سر جديد"}});
+ const page=await readActivityAudit(db as unknown as Database,{from:"2026-12-02",to:"2026-12-02"});
+ assert.deepEqual(page.items.map(r=>r.id),["5","4","2","1"]);
+ const row=(id:string)=>page.items.find(r=>r.id===id)!;
+ assert.deepEqual(row("1").changes,[{field:"name",before:"قبل",after:"بعد"},{field:"sessionToken",before:"[محجوب]",after:"[محجوب]"}]);
+ assert.deepEqual(row("2").changes,[{field:"notes",before:"قيمة قديمة",after:"ص".repeat(95)+"…"}]);
+ assert.equal(row("4").hasValues,false);assert.deepEqual(row("4").changes,[]);
+ assert.deepEqual(row("5").changes,[{field:"notes",before:"[بيانات مركبة]",after:"[بيانات مركبة]"}]);
+ assert.ok(!JSON.stringify(page).includes("private")&&!JSON.stringify(page).includes("سر قديم"));
+});
