@@ -2,12 +2,12 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 export const marketMedicineAdminPath = "/medicine-market/admin/items";
-export type MarketDockItem = { id: number; name: string; englishName: string | null; archived: boolean };
-export type MarketDockAction = "image" | "search" | "search-all";
+export type MarketDockItem = { id: number; name: string; englishName: string | null; archived: boolean; manufacturer: string | null };
+export type MarketDockAction = "edit" | "search" | "search-all" | "search-agent";
 type Selection = {
   item: MarketDockItem;
-  image: boolean;
-  search: false | "images" | "all";
+  edit: boolean;
+  search: false | "images" | "all" | "agent";
   request: number;
   lastAction?: MarketDockAction;
 };
@@ -38,8 +38,8 @@ function RouteMarketDock({active,scopeKey,children}:{active:boolean;scopeKey:str
       const same = previous?.item.id === item.id;
       if (same && !action) return state;
       return {key:scopeKey,selection:{
-        item, image: action === "image" || (same && previous.image),
-        search: action === "search" ? "images" : action === "search-all" ? "all" : (same && previous.search),
+        item, edit: action === "edit" || (same && previous.edit),
+        search: action === "search" ? "images" : action === "search-all" ? "all" : action === "search-agent" ? "agent" : (same && previous.search),
         request: (previous?.request ?? 0) + (action ? 1 : 0),
         lastAction: action ?? (same ? previous?.lastAction : undefined),
       }};

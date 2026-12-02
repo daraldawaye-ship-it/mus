@@ -3,7 +3,7 @@ import { api, ApiFailure } from "./api";
 import { errorMessage } from "./phase2";
 import { Button } from "./ui";
 
-export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:number;offline:boolean;onRaised:(updatedAt:string)=>void}) {
+export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:number;offline:boolean;onRaised?:(updatedAt:string)=>void}) {
   const input=useId(), path=`/medicine-market/cards/${cardId}/administrative-notes`;
   const [note,setNote]=useState<{notes:string;revision:number}|null>(null);
   const [draft,setDraft]=useState(""),[error,setError]=useState(""),[status,setStatus]=useState("");
@@ -39,7 +39,7 @@ export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:numb
   }
   async function raiseCard() {
     const c=scope.current;
-    if(!c||offline||raiseLock.current)return;
+    if(!c||offline||raiseLock.current||!onRaised)return;
     raiseLock.current=true;setRaising(true);setRaiseError("");
     try {
       const result=await api<{id:number;updatedAt:string}>(`/medicine-market/cards/${cardId}/bump`,{method:"POST",signal:c.signal});
@@ -54,11 +54,11 @@ export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:numb
     }
   }
   return <section className="medicine-market-field form-stack" style={{marginBlock:8}}>
-    <div className="medicine-market-admin-action">
+    {onRaised&&<div className="medicine-market-admin-action">
       <Button type="button" variant="secondary" size="compact" disabled={offline||raising}
         aria-busy={raising} onClick={()=>void raiseCard()}>رفع الكرت</Button>
       {raiseError&&<small role="alert">{raiseError}</small>}
-    </div>
+    </div>}
     <label htmlFor={input}><strong>ملاحظات إدارية</strong> <small className="muted">للمالك فقط</small></label>
     {offline?<small>اتصل بالإنترنت لعرض الملاحظات الخاصة.</small>:note?<><textarea id={input} dir="auto" rows={4} maxLength={5000} value={draft}
       disabled={saving} onChange={event=>{setDraft(event.target.value);setStatus("");}} />

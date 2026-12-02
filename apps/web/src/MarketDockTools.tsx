@@ -4,6 +4,8 @@ import { ClipboardPaste, ImagePlus } from "lucide-react";
 import { api, ApiFailure, useScopeGuard, useSession } from "./api";
 import { useMarketOffline } from "./market-query";
 import { useMarketDockSelection, type MarketDockItem } from "./MarketDockSelection";
+import { MarketAdministrativeNotes } from "./MarketAdministrativeNotes";
+import { MarketDockRelations } from "./MarketDockRelations";
 import { MarketCardIcon } from "./MarketCardIcon";
 import { prepareMarketImage } from "./MarketImageUpload";
 import Crop from "./pages/DesignLibraryImageCrop";
@@ -187,12 +189,13 @@ export default function MarketDockTools(){
   const {user,visitorOnly,employeePreview}=useSession();
   const {selection,select}=useMarketDockSelection();
   const imageSection=useRef<HTMLElement>(null), searchSection=useRef<HTMLElement>(null);
+  const offline=useMarketOffline();
   const active=!!user?.owner&&!user.archived&&!user.suspended&&!visitorOnly&&!employeePreview;
   const item=selection?.item;
   const ownerSelection=active?selection:undefined;
   useEffect(()=>{
     if(!ownerSelection?.request)return;
-    const target=ownerSelection.lastAction==="image"?imageSection.current:searchSection.current;
+    const target=ownerSelection.lastAction==="edit"?imageSection.current:searchSection.current;
     const panel=target?.closest<HTMLElement>(".resizable-work-panel-content");
     if(target&&panel){
       const top=target.getBoundingClientRect().top-panel.getBoundingClientRect().top+panel.scrollTop;
@@ -200,24 +203,31 @@ export default function MarketDockTools(){
     }
   },[ownerSelection?.request]);
   if(!active||!select)return null;
-  const phrase=item ? [...new Set([item.name.trim(),item.englishName?.trim()].filter(Boolean))].join(" ") : "";
   const mode=ownerSelection?.search;
-  const bing=mode&&phrase ? "https://www.bing.com"+(mode==="all"?"/search":"/images/search")+"?"+new URLSearchParams({q:phrase}).toString() : null;
+  const productPhrase=item ? [...new Set([item.name.trim(),item.englishName?.trim()].filter(Boolean))].join(" ") : "";
+  const manufacturer=item?.manufacturer?.trim();
+  const phrase=mode==="agent" ? (manufacturer ? `وكيل ${manufacturer} في اليمن` : "") : productPhrase;
+  const bing=mode&&phrase ? "https://www.bing.com"+(mode==="images"?"/images/search":"/search")+"?"+new URLSearchParams({q:phrase}).toString() : null;
   return <>
-    <section ref={imageSection} className="work-panel-tool-card market-dock-stack" aria-label="تعديل صورة صنف السوق">
-      <strong>صورة صنف السوق</strong>
+    <section ref={imageSection} className="work-panel-tool-card market-dock-stack" aria-label="تعديل كرت صنف السوق">
+      <strong>تعديل كرت الصنف</strong>
       {item?<><small className="market-dock-name">{item.name} <bdi>#{item.id}</bdi></small>
-        {!item.archived&&(ownerSelection?.image?<MarketDockImageEditor key={item.id} item={item}/>:
-          <Button type="button" size="compact" variant="secondary" onClick={()=>select(item,"image")}>تعديل الصورة</Button>)}</>
+        {!item.archived&&(ownerSelection?.edit?<div className="market-dock-stack" key={item.id}>
+          <strong className="market-dock-field-heading">صورة الصنف</strong>
+          <MarketDockImageEditor item={item}/>
+          <MarketDockRelations item={item}/>
+          <MarketAdministrativeNotes cardId={item.id} offline={offline}/>
+        </div>:
+          <Button type="button" size="compact" variant="secondary" onClick={()=>select(item,"edit")}>تعديل الكرت</Button>)}</>
         :<small className="muted">اختر صنفًا من الجدول.</small>}
     </section>
     <section ref={searchSection} className="work-panel-tool-card market-dock-stack" aria-label="بحث Bing عن الصنف">
       <strong>بحث Bing</strong>
       <div className="market-dock-search-types" role="group" aria-label="نوع بحث Bing">
         <Button type="button" size="compact" variant={mode==="images"?"primary":"secondary"}
-          aria-pressed={mode==="images"} disabled={!item||!phrase} onClick={()=>item&&select(item,"search")}>صور</Button>
+          aria-pressed={mode==="images"} disabled={!item||!productPhrase} onClick={()=>item&&select(item,"search")}>صور</Button>
         <Button type="button" size="compact" variant={mode==="all"?"primary":"secondary"}
-          aria-pressed={mode==="all"} disabled={!item||!phrase} onClick={()=>item&&select(item,"search-all")}>الكل</Button>
+          aria-pressed={mode==="all"} disabled={!item||!productPhrase} onClick={()=>item&&select(item,"search-all")}>الكل</Button>
       </div>
       {bing&&phrase?<><small className="market-dock-name"><bdi>{phrase}</bdi></small>
         <a href={bing} target="_blank" rel="noopener noreferrer">فتح النتائج في تبويب جديد</a>

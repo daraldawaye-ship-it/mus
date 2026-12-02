@@ -388,7 +388,7 @@ function MarketCardManagement({label,defer,openRequest,children}:{label:string;d
  * Short debounce, viewport-safe results, keyboard selection,
  * no stale suggestions, and paging. The query remains in the isolated market.
  */
-function RelationPicker({
+export function RelationPicker({
   kind,value,onChange,label,disabled=false,minChars=0,onCreate,
 }:{
   kind:Kind;

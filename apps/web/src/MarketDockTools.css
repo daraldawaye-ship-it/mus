@@ -8,3 +8,7 @@
 .market-dock-table-selected > td:first-child { box-shadow:inset -3px 0 var(--focus); }
 
 .market-dock-search-types { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.market-dock-field-heading { margin-block-start:5px; }
+.market-dock-relation { min-width:0; display:grid; gap:4px; padding-block:5px; border-block-start:1px solid var(--border); }
+.market-dock-relation > .button { justify-self:start; }
+.market-dock-stack > .medicine-market-field { display:grid; padding:6px 0 0; border-inline:0; }

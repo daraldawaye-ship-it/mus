@@ -151,12 +151,15 @@ export default function MarketMedicineAdminPage() {
     </span>,
   };
   const imageTools:InteractiveTableColumn<Row,Column> = {
-    key:"marketImageTools", label:"الصورة والبحث", width:186, introduceAfter:"name", colorValue:false,
-    cell:row => <span data-scroll-gesture="ignore" style={{display:"inline-flex",gap:4}}>
+    key:"marketImageTools", label:"الصورة والبحث", width:255, introduceAfter:"name", colorValue:false,
+    cell:row => <span data-scroll-gesture="ignore" style={{display:"inline-flex",flexWrap:"wrap",maxWidth:"100%",gap:4}}>
       <Button type="button" size="compact" variant="secondary" disabled={row.archived}
-        aria-label={`تعديل الصورة: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"image");}}>تعديل الصورة</Button>
+        aria-label={`تعديل الكرت: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"edit");}}>تعديل الكرت</Button>
       <Button type="button" size="compact" variant="secondary"
         aria-label={`بحث Bing: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"search");}}>بحث Bing</Button>
+      <Button type="button" size="compact" variant="secondary" disabled={!row.manufacturer?.trim()}
+        title={row.manufacturer?.trim() ? "بحث الويب عن وكيل الشركة المصنّعة في اليمن" : "لا توجد شركة مصنّعة مسجّلة"}
+        aria-label={`بحث الوكيل: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"search-agent");}}>بحث الوكيل</Button>
     </span>,
   };
   const columns=canRaise?[...dataColumns.slice(0,2),imageTools,raiseColumn,...dataColumns.slice(2)]:dataColumns;
