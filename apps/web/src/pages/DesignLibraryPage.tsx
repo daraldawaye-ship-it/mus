@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Link, useParams } from "react-router-dom";
 import {
   AlertTriangle, Bell, Check, CheckCircle2, ChevronDown,
-  CircleHelp, Copy, FileText, ImagePlus, Info, Layers, ListFilter, MoreHorizontal,
+  CircleHelp, ClipboardPaste, Copy, FileText, ImagePlus, Info, Layers, ListFilter, MoreHorizontal,
   Plus, Search, Settings2, ShieldAlert,
 } from "lucide-react";
 import DesignLibraryScrollableCell from "./DesignLibraryScrollableCell";
@@ -120,8 +120,10 @@ const designPreviewImageTypes = ["image/jpeg", "image/png", "image/webp", "image
 
 function ImageDropPreview() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const pasteTargetRef = useRef<HTMLInputElement>(null);
+  const pasteInFlight = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<Blob | null>(null);
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -130,7 +132,7 @@ function ImageDropPreview() {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  const choose = (files: FileList | null) => {
+  const choose = (files: ArrayLike<Blob> | null) => {
     if (!files?.length) return;
     if (files.length !== 1) { setError("اختر صورة واحدة فقط."); return; }
     const image = files[0];
@@ -139,7 +141,39 @@ function ImageDropPreview() {
     setError("");
     setFile(image);
   };
-  return <div className="design-stack design-image-preview">
+  const pasteInstruction = "اضغط Ctrl+V في خانة اللصق.";
+  const readClipboard = async () => {
+    if (pasteInFlight.current) return;
+    if (!navigator.clipboard?.read) { pasteTargetRef.current?.focus(); setError(pasteInstruction); return; }
+    pasteInFlight.current = true;
+    setError("");
+    try {
+      const clipboard = await navigator.clipboard.read();
+      const images = clipboard.flatMap(item => {
+        const type = designPreviewImageTypes.find(t => item.types.includes(t));
+        return type ? [{ item, type }] : [];
+      });
+      if (!images.length) { setError("ما في صورة مدعومة في الحافظة. انسخ صورة أولًا."); return; }
+      if (images.length > 1) { setError("انسخ صورة واحدة فقط."); return; }
+      const { item, type } = images[0];
+      choose([await item.getType(type)]);
+    } catch {
+      pasteTargetRef.current?.focus();
+      setError("تعذّر الوصول للحافظة. " + pasteInstruction);
+    } finally {
+      pasteInFlight.current = false;
+    }
+  };
+  return <div className="design-stack design-image-preview" onPaste={event => {
+    const data = event.clipboardData;
+    const images = Array.from(data.items)
+      .filter(item => item.kind === "file" && item.type.startsWith("image/"))
+      .map(item => item.getAsFile()).filter((image): image is File => image !== null);
+    const received = images.length ? images : Array.from(data.files).filter(image => image.type.startsWith("image/"));
+    if (!received.length) return;
+    event.preventDefault();
+    choose(received);
+  }}>
     <input ref={inputRef} type="file" accept={designPreviewImageTypes.join(",")} hidden
       onChange={event => { choose(event.currentTarget.files); event.currentTarget.value = ""; }} />
     <button type="button" className={`button button-secondary design-image-drop${dragging ? " is-dragging" : ""}`}
@@ -156,6 +190,13 @@ function ImageDropPreview() {
       onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); }}>
       <ImagePlus size={18} aria-hidden="true" /> {dragging ? "أفلت الصورة هنا" : "اسحب صورة هنا أو اضغط لاختيارها"}
     </button>
+    <div className="design-inline">
+      <button type="button" className="button button-secondary" onClick={() => void readClipboard()}>
+        <ClipboardPaste size={17} aria-hidden="true" /> لصق الصورة
+      </button>
+      <input ref={pasteTargetRef} type="text" aria-label="لصق صورة باستخدام Ctrl+V"
+        placeholder="اضغط هنا ثم Ctrl+V" value="" onChange={() => {}} autoComplete="off" />
+    </div>
     {error && <p role="alert" className="design-notice design-notice-error">{error}</p>}
     {file && preview && <>
       <img src={preview} alt="معاينة الصورة المختارة"
@@ -186,7 +227,7 @@ function DemoFields() {
       <Sample code="ح-10" title="مفتاح تشغيل وإيقاف"><label className="design-toggle"><input type="checkbox" defaultChecked/><span className="design-switch-track"/><span>تفعيل التنبيهات</span></label></Sample>
       <Sample code="ح-11" title="حقل تاريخ"><DateField label="اختر التاريخ" value="2026-11-14" /></Sample>
       <Sample code="ح-12" title="اختيار ملف"><label className="design-field">إرفاق مستند<input type="file" aria-label="إرفاق مستند"/></label></Sample>
-      <Sample code="ح-22" title="سحب وإفلات صورة على الزر" note="معاينة تجريبية فقط؛ لا تُحفظ الصورة على الموقع.">
+      <Sample code="ح-22" title="اختيار صورة بالسحب أو اللصق" note="معاينة تجريبية فقط؛ لا تُحفظ الصورة على الموقع.">
         <ImageDropPreview />
       </Sample>
       <Sample code="ح-18" title="مفاتيح اختيار بارزة" note="اضغط أي مفتاح لتفعيله أو إطفائه. الأحجام الثلاثة للتجربة وتتبع لون المظهر."><PressKeyOptions /></Sample>
