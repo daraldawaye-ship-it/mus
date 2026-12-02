@@ -1,6 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
+export function marketAgentSearchPhrase(manufacturer?: string | null) {
+  const name = manufacturer?.trim();
+  return name ? `وكيل ${name} في اليمن` : "";
+}
 export const marketMedicineAdminPath = "/medicine-market/admin/items";
 export type MarketDockItem = { id: number; name: string; englishName: string | null; archived: boolean; manufacturer: string | null };
 export type MarketDockAction = "edit" | "search" | "search-all" | "search-agent";

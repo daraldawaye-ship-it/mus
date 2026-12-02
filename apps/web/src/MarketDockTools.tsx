@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardPaste, ImagePlus } from "lucide-react";
 import { api, ApiFailure, useScopeGuard, useSession } from "./api";
 import { useMarketOffline } from "./market-query";
-import { useMarketDockSelection, type MarketDockItem } from "./MarketDockSelection";
+import { marketAgentSearchPhrase, useMarketDockSelection, type MarketDockItem } from "./MarketDockSelection";
 import { MarketAdministrativeNotes } from "./MarketAdministrativeNotes";
 import { MarketDockRelations } from "./MarketDockRelations";
 import { MarketCardIcon } from "./MarketCardIcon";
@@ -205,8 +205,7 @@ export default function MarketDockTools(){
   if(!active||!select)return null;
   const mode=ownerSelection?.search;
   const productPhrase=item ? [...new Set([item.name.trim(),item.englishName?.trim()].filter(Boolean))].join(" ") : "";
-  const manufacturer=item?.manufacturer?.trim();
-  const phrase=mode==="agent" ? (manufacturer ? `وكيل ${manufacturer} في اليمن` : "") : productPhrase;
+  const phrase=mode==="agent" ? marketAgentSearchPhrase(item?.manufacturer) : productPhrase;
   const bing=mode&&phrase ? "https://www.bing.com"+(mode==="images"?"/images/search":"/search")+"?"+new URLSearchParams({q:phrase}).toString() : null;
   return <>
     <section ref={imageSection} className="work-panel-tool-card market-dock-stack" aria-label="تعديل كرت صنف السوق">

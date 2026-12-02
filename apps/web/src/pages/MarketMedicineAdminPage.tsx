@@ -4,7 +4,7 @@ import { Building2, Image as ImageIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import InteractiveColumnsTable, { type InteractiveTableColumn } from "../InteractiveColumnsTable";
 import { DefineMarketAgentsAction } from "./DefineMarketAgentsAction";
-import { useMarketDockSelection } from "../MarketDockSelection";
+import { marketAgentSearchPhrase, useMarketDockSelection } from "../MarketDockSelection";
 import { ImagePreviewModal } from "../ImagePreviewModal";
 import { MarketCardIcon, hasMarketCardImage, marketCardImageVariant } from "../MarketCardIcon";
 import { api, useScopeGuard, useSession } from "../api";
@@ -151,8 +151,11 @@ export default function MarketMedicineAdminPage() {
     </span>,
   };
   const imageTools:InteractiveTableColumn<Row,Column> = {
-    key:"marketImageTools", label:"الصورة والبحث", width:255, introduceAfter:"name", colorValue:false,
-    cell:row => <span data-scroll-gesture="ignore" style={{display:"inline-flex",flexWrap:"wrap",maxWidth:"100%",gap:4}}>
+    key:"marketImageTools", label:"الصورة والبحث", width:374, introduceAfter:"name", colorValue:false,
+    cell:row => {
+      const phrase=marketAgentSearchPhrase(row.manufacturer);
+      const google=phrase ? "https://www.google.com/search?"+new URLSearchParams({q:phrase,hl:"ar"}).toString() : null;
+      return <span data-scroll-gesture="ignore" style={{display:"inline-flex",flexWrap:"wrap",maxWidth:"100%",gap:4}}>
       <Button type="button" size="compact" variant="secondary" disabled={row.archived}
         aria-label={`تعديل الكرت: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"edit");}}>تعديل الكرت</Button>
       <Button type="button" size="compact" variant="secondary"
@@ -160,7 +163,12 @@ export default function MarketMedicineAdminPage() {
       <Button type="button" size="compact" variant="secondary" disabled={!row.manufacturer?.trim()}
         title={row.manufacturer?.trim() ? "بحث الويب عن وكيل الشركة المصنّعة في اليمن" : "لا توجد شركة مصنّعة مسجّلة"}
         aria-label={`بحث الوكيل: ${row.name}`} onClick={event=>{event.stopPropagation();marketDock.select?.(row,"search-agent");}}>بحث الوكيل</Button>
-    </span>,
+      {google ? <a className="button button-secondary button-compact" href={google} target="_blank" rel="noopener noreferrer"
+        aria-label={`بحث الوكيل جوجل: ${row.name}`} onClick={event=>event.stopPropagation()}>بحث الوكيل جوجل</a>
+        : <Button type="button" size="compact" variant="secondary" disabled
+          aria-label={`بحث الوكيل جوجل: ${row.name}`} title="لا توجد شركة مصنّعة مسجّلة">بحث الوكيل جوجل</Button>}
+      </span>;
+    },
   };
   const columns=canRaise?[...dataColumns.slice(0,2),imageTools,raiseColumn,...dataColumns.slice(2)]:dataColumns;
   const visibleColumns=columns.map(column=>column.key);
