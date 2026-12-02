@@ -427,22 +427,31 @@ function LoopingNotificationTutorial() {
 
 const albuminWikipediaUrl = "https://en.wikipedia.org/wiki/Albumin";
 const maaloxGoogleImagesUrl = "https://www.google.com/search?q=Maalox+plus&hl=ar&tbm=isch";
+const maaloxBingImagesUrl = "https://www.bing.com/images/search?q=Maalox+plus";
 
-function WikipediaAlbuminPreview() {
+function ExternalReferencePreview() {
   const previewId = useId();
-  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState<"wiki" | "bing" | null>(null);
+  const toggle = (source: "wiki" | "bing") => setPreview(value => value === source ? null : source);
+  const active = preview === "wiki"
+    ? { url: albuminWikipediaUrl, title: "مقالة Albumin على ويكيبيديا", link: "فتح الأصل" }
+    : preview === "bing"
+      ? { url: maaloxBingImagesUrl, title: "صور Maalox Plus في Bing", link: "فتح Bing في تبويب جديد" }
+      : null;
   return <div className="design-wikipedia-preview">
     <div className="design-inline">
-      <button type="button" className="button button-secondary" aria-expanded={open} aria-controls={previewId}
-        onClick={() => setOpen(value => !value)}>{open ? "طي المقالة" : "عرض مقالة Albumin"}</button>
+      <button type="button" className="button button-secondary" aria-expanded={preview === "wiki"} aria-controls={previewId}
+        onClick={() => toggle("wiki")}>{preview === "wiki" ? "طي المقالة" : "عرض مقالة Albumin"}</button>
+      <button type="button" className="button button-secondary" aria-expanded={preview === "bing"} aria-controls={previewId}
+        onClick={() => toggle("bing")}>{preview === "bing" ? "طي نتائج Bing" : "عرض صور Bing"}</button>
       <a href={maaloxGoogleImagesUrl} className="button button-secondary" target="_blank" rel="noopener noreferrer">
         بحث صور <bdi>Maalox Plus</bdi>
       </a>
-      {open && <a href={albuminWikipediaUrl} className="button button-secondary design-btn-sm" target="_blank"
-        rel="noopener noreferrer">فتح الأصل</a>}
+      {active && <a href={active.url} className="button button-secondary design-btn-sm" target="_blank"
+        rel="noopener noreferrer">{active.link}</a>}
     </div>
-    <div id={previewId} hidden={!open}>
-      {open && <iframe title="مقالة Albumin على ويكيبيديا" src={albuminWikipediaUrl}
+    <div id={previewId} hidden={!active}>
+      {active && <iframe key={active.url} title={active.title} src={active.url}
         sandbox="" referrerPolicy="no-referrer" />}
     </div>
   </div>;
@@ -452,8 +461,8 @@ function DemoText() {
   return <>
     <Group title="عرض مرجع خارجي">
       <Sample code="ن-18" title="مقالة ويكيبيديا داخل الموقع" wide
-        note="تظهر ويكيبيديا داخل الحاوية. بحث الصور يفتح في تبويب جديد لأن جوجل لا يسمح بعرض صفحة نتائجه داخل الموقع.">
-        <WikipediaAlbuminPreview />
+        note="تظهر ويكيبيديا وصور Bing لـ Maalox Plus داخل الحاوية عند الطلب. بحث جوجل يفتح في تبويب جديد.">
+        <ExternalReferencePreview />
       </Sample>
     </Group>
     <Group title="شرح مرئي">
