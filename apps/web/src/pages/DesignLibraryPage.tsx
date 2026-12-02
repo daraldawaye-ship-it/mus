@@ -452,7 +452,7 @@ function ExternalReferencePreview() {
     </div>
     <div id={previewId} hidden={!active}>
       {active && <iframe key={active.url} title={active.title} src={active.url}
-        sandbox="" referrerPolicy="no-referrer" />}
+        sandbox={preview === "bing" ? "allow-scripts" : ""} referrerPolicy="no-referrer" />}
     </div>
   </div>;
 }
@@ -498,7 +498,7 @@ function SearchQueryPreview() {
     {result && <>
       <p className="design-muted" role="status">{result.kind === "images" ? "صور" : "نتائج"}: <bdi>{result.query}</bdi></p>
       <iframe key={result.url} title={result.kind === "images" ? "نتائج بحث الصور في Bing" : "نتائج بحث الويب في Bing"}
-        src={result.url} sandbox="" referrerPolicy="no-referrer" />
+        src={result.url} sandbox={result.kind === "images" ? "allow-scripts" : ""} referrerPolicy="no-referrer" />
     </>}
   </div>;
 }
