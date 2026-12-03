@@ -142,6 +142,10 @@ export const marketTypes: MarketType[] = [
     fields: [
       f("name", "اسم التركيب"),
       f("compositionDescription", "وصف التركيب", "textarea"),
+      f("genericMedicineId", "تعريف الصنف العام", "relation", {
+        relationKind: "medicine",
+        visibility: "admin1",
+      }),
       f("dosageFormId", "الشكل الصيدلاني", "relation", {
         relationKind: "dosage-form",
       }),

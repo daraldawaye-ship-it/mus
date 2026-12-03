@@ -1300,8 +1300,10 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   const relationKind=field.relationKind;
   const canCreateRelation=field.type==="relation"&&(
     card.kind==="medicine"&&(relationKind==="agent"||relationKind==="composition"||relationKind==="manufacturer")
-    ||card.kind==="manufacturer"&&relationKind==="agent");
-  const relationLabel=relationKind==="manufacturer"?"شركة مصنّعة":relationKind==="composition"?"تركيب":"وكيل";
+    ||card.kind==="manufacturer"&&relationKind==="agent"
+    ||card.kind==="composition"&&card.status==="published"&&field.key==="genericMedicineId");
+  const relationLabel=field.key==="genericMedicineId"?"صنف عام":
+    relationKind==="manufacturer"?"شركة مصنّعة":relationKind==="composition"?"تركيب":"وكيل";
   function closeRelationCreator(){
     if(!relationInFlight.current)setCreateRelationName(null);
   }
@@ -2255,7 +2257,8 @@ export function MedicineMarketPage({
     points:{add:0,edit:0},policyRevision:0,
   },...activeFields];
   const canEditField=(target:MarketCard,field:string)=>!marketOffline&&!!permissions?.canContribute&&
-    !target.archived&&(target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
+    !target.archived&&(field!=="genericMedicineId"||target.status==="published")&&
+    (target.kind!=="question"||(!!permissions?.canModerate&&field!=="name"))&&
     (!isMarketAdministrativeKind(target.kind)||(field==="image"&&!!permissions?.canConfigure));
   const requestedEdit=quickEdit?.cardId===card?.id?quickEdit:undefined;
   const storageFields=card?.kind==="composition"?detailFields.filter(field=>

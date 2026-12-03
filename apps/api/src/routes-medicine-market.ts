@@ -290,8 +290,30 @@ async function validateReferences(
   db: Database,
   field: MarketField,
   value: unknown,
+  source?: QueryResultRow,
 ) {
   if (value === null) return;
+  if (field.key === "genericMedicineId") {
+    if (source?.kind !== "composition" || source.status !== "published" || source.archived)
+      throw new HttpError(400, "invalid_generic_composition", "عرّف الصنف العام من تركيب منشور وفعال.");
+    // Lock the candidate before checking its links, including concurrent definitions.
+    const candidate = (await db.query(
+      "SELECT data FROM medicine_market_cards WHERE id=$1 AND kind='medicine' AND status='published' AND NOT archived FOR NO KEY UPDATE",
+      [value],
+    )).rows[0];
+    if (!candidate)
+      throw new HttpError(400, "invalid_reference", "اختر صنفًا منشورًا وفعالًا.");
+    const { agentId, manufacturerId, compositionId } = candidate.data;
+    if (agentId || manufacturerId || (compositionId && String(compositionId) !== String(source.id)))
+      throw new HttpError(400, "invalid_generic_medicine", "اختر صنفًا بلا وكيل أو مصنع، وغير مرتبط بتركيب آخر.");
+    const definedElsewhere = await db.query(
+      "SELECT id FROM medicine_market_cards WHERE kind='composition' AND status='published' AND NOT archived AND id<>$1 AND data->>'genericMedicineId'=$2 LIMIT 1",
+      [source.id, String(value)],
+    );
+    if (definedElsewhere.rowCount)
+      throw new HttpError(409, "generic_medicine_already_defined", "هذا الصنف معرّف كصنف عام لتركيب آخر.");
+    return;
+  }
   if (field.type === "prescription-lines") {
     const rows = value as z.infer<typeof prescriptionLinesSchema>;
     const links = rows.flatMap((line) => {
@@ -2170,7 +2192,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       norm(previous as string) === norm(value as string)
     )
       throw new HttpError(400, "unchanged", "التعديل شكلي ولا يغيّر الاسم");
-    await validateReferences(db, field, value);
+    await validateReferences(db, field, value, card);
     const pendingPrescriptionDraft =
       card.kind === "prescription" && card.status === "pending" &&
       (field.key === "image" || field.key === "prescriptionLines") &&
@@ -2536,7 +2558,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           )
             status = "conflict";
           else {
-            await validateReferences(db, field, c.proposed_value);
+            await validateReferences(db, field, c.proposed_value, card);
             if (!c.published)
               await applyField(db, card, field, c.proposed_value);
             const policy = (
