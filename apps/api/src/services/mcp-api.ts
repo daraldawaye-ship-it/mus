@@ -1,6 +1,6 @@
 import { agentCatalogPath, agentCatalogUploadSchema } from "../market/agent-catalog-images.ts";
 import { ownerMarketCardNotesPath, ownerMarketCardNotesSchema } from "../market/owner-card-notes.ts";
-import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema } from "../routes-pharmacy-market-link.ts";
+import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema, pharmacyGenericLinkPath, pharmacyGenericLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
 import { ownerPharmacyBatchSchema, mcpBodySchemas as marketSchemas } from "../routes-medicine-market.ts";
 import { stagingImageAssetsOperation, stagingImageAssetsSchema } from "../market-staging-image-assets.ts";
@@ -94,6 +94,10 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
   },
   "GET /interest-events/activity": {
     source:"routes-interest-events.ts",queryFields:["employee","user","event","from","to","cursorAt","cursorId"],pathParams:[],
+  },
+  ["POST "+pharmacyGenericLinkPath]: {
+    source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId","itemId"],
+    bodyContract:"pharmacyGenericLinkSchema",bodySchema:z.toJSONSchema(pharmacyGenericLinkSchema,{io:"input"}),
   },
   ["POST "+pharmacyMarketLinkPath]: {
     source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId"],

@@ -17,6 +17,30 @@ export const pharmacyMarketLinkSchema = z.object({
   dryRun: z.boolean().default(true),
 }).strict();
 
+export const pharmacyGenericLinkPath = "/companies/:companyId/items/:itemId/generic-market-link";
+const positiveId = z.number().int().min(1).max(2147483647);
+export const pharmacyGenericLinkSchema = z.object({
+  legacyId:z.string().trim().min(1).max(100),
+  marketCardId:positiveId,
+  compositionId:positiveId,
+  expectedMarketCardId:positiveId.nullable(),
+  expectedRevision:positiveId,
+}).strict();
+
+const genericProofCard = z.object({
+  id:positiveId,kind:z.string(),name:z.string(),status:z.string(),archived:z.boolean(),
+  data:z.record(z.string(),z.unknown()),
+});
+type ProofCard = z.infer<typeof genericProofCard>;
+export function verifiedGenericTarget(card:ProofCard, comp:ProofCard, cardId:number, compositionId:number) {
+  const usable = (x:ProofCard) => x.status==="published" && !x.archived;
+  const ref = (v:unknown,id:number) => v===id || v===String(id);
+  return usable(card) && usable(comp) && card.id===cardId && comp.id===compositionId &&
+    card.kind==="medicine" && comp.kind==="composition" &&
+    ref(card.data.compositionId,compositionId) && ref(comp.data.genericMedicineId,cardId) &&
+    !card.data.agentId && !card.data.manufacturerId;
+}
+
 const company = 2; // Dar Aldawa; the only company with this historical provenance.
 type Candidate = { id: number; revision: number; market_card_id: number | null; keys: Array<string | null> };
 
@@ -58,6 +82,46 @@ export function uniquePharmacyCard(keys: Array<string | null>, matches: Map<stri
 
 export function pharmacyMarketLinkRoutes(pool: Pool, market?: MarketGatewayOptions) {
   const router = Router();
+  router.post(pharmacyGenericLinkPath, handler(async (req,res) => {
+    const itemId=parse(z.coerce.number().int().min(1).max(2147483647),req.params.itemId);
+    const input=parse(pharmacyGenericLinkSchema,req.body);
+    const result=await mutateMaster(pool,req,"items.manage",async(client,user,companyId)=>{
+      ownerOnly(user);
+      if(user.suspended || req.auth?.visitorOnly || companyId!==company)
+        throw new HttpError(403,"forbidden","الربط مخصص لمالك صيدلية دار الدواء");
+      if(!market) throw new HttpError(503,"market_unavailable","تعذر التحقق من الصنف العام");
+      const readProof=async(id:number)=>{
+        const path="/api/medicine-market/cards/"+id;
+        const reply=await fetch(new URL(path,market.url),{method:"GET",redirect:"error",
+          signal:AbortSignal.timeout(3600),headers:signMarketRequest(market.secret,"GET",path,user,[],"")});
+        if(!reply.ok) throw new Error("market_link_proof");
+        return z.object({card:genericProofCard}).parse(await reply.json()).card;
+      };
+      let card:ProofCard, comp:ProofCard;
+      try { [card,comp]=await Promise.all([readProof(input.marketCardId),readProof(input.compositionId)]); }
+      catch { throw new HttpError(503,"market_unavailable","تعذرت قراءة علاقة الصنف العام في السوق؛ لم يُحفظ شيء."); }
+      if(!verifiedGenericTarget(card,comp,input.marketCardId,input.compositionId))
+        throw new HttpError(409,"generic_market_target_changed","الصنف ليس تعريفًا عامًا منشورًا لهذا التركيب.");
+      await client.query("SET LOCAL lock_timeout='600ms'");
+      const old=(await client.query<{id:number;revision:number;market_card_id:number|null}>(
+        "SELECT id,revision,market_card_id FROM items WHERE id=$1 AND company_id=$2 AND legacy_id=$3 AND active FOR UPDATE",
+        [itemId,companyId,input.legacyId],
+      )).rows[0];
+      if(!old) throw new HttpError(404,"item_not_found","لم يُطابق المعرّف القديم صنفًا نشطًا في دار الدواء.");
+      if(old.market_card_id===card.id) return {itemId,marketCardId:card.id,revision:old.revision,changed:false};
+      if(old.revision!==input.expectedRevision || old.market_card_id!==input.expectedMarketCardId)
+        throw new HttpError(409,"item_changed","تغير صنف الصيدلية أو رابطه منذ آخر قراءة.");
+      const saved=(await client.query<{revision:number}>(
+        "UPDATE items SET market_card_id=$1,revision=revision+1,updated_at=clock_timestamp() WHERE id=$2 AND company_id=$3 RETURNING revision",
+        [card.id,itemId,companyId],
+      )).rows[0]!;
+      await audit(client,user,"item.field.update","item",itemId,
+        {field:"marketCardId",label:"معرف صنف السوق",value:old.market_card_id},
+        {field:"marketCardId",label:"معرف صنف السوق",value:card.id},companyId);
+      return {itemId,marketCardId:card.id,revision:saved.revision,changed:true};
+    });
+    res.set("Cache-Control","no-store").json(result);
+  }));
   router.post(pharmacyMarketLinkPath, handler(async (req,res) => {
     const input = parse(pharmacyMarketLinkSchema,req.body);
     const result = await mutateMaster(pool,req,"items.manage",async (client,user,companyId) => {

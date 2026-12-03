@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { PoolClient } from "pg";
 import { PGlite } from "@electric-sql/pglite";
 import { findPharmacyLinkMatches } from "../apps/api/src/market/pharmacy-link-matches.ts";
-import { rankPharmacyItems, uniquePharmacyCard, pharmacyMarketLinkSchema } from "../apps/api/src/routes-pharmacy-market-link.ts";
+import { rankPharmacyItems, uniquePharmacyCard, pharmacyMarketLinkSchema, pharmacyGenericLinkSchema, verifiedGenericTarget } from "../apps/api/src/routes-pharmacy-market-link.ts";
 
 test("uses the saved prior-system sales count, ranks globally, keeps links and excludes supplies and weakly identified items", async () => {
   const db = new PGlite();
@@ -65,4 +65,19 @@ test("preview by default; rejects payloads with rows and conflicting match evide
   assert.equal(pharmacyMarketLinkSchema.parse({}).dryRun,true);
   assert.equal(pharmacyMarketLinkSchema.safeParse({items:[1]}).success,false);
   assert.equal(uniquePharmacyCard(["a","b"],new Map([["a",1],["b",2]])),null);
+});
+
+test("only a published, noncommercial, bidirectional generic target is eligible",()=>{
+ const target={id:14,kind:"medicine",name:"Generic",status:"published",archived:false,data:{compositionId:15}};
+ const comp={id:15,kind:"composition",name:"Generic",status:"published",archived:false,data:{genericMedicineId:14}};
+ assert.equal(verifiedGenericTarget(target,comp,14,15),true);
+ assert.equal(verifiedGenericTarget(target,{...comp,data:{genericMedicineId:31}},14,15),false);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:11}},comp,14,15),false);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:27}},comp,14,15),false);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,manufacturerId:27}},comp,14,15),false);
+ assert.equal(verifiedGenericTarget({...target,archived:true},comp,14,15),false);
+ const req={legacyId:"16095",marketCardId:14,compositionId:15,expectedMarketCardId:null,expectedRevision:1};
+ assert.equal(pharmacyGenericLinkSchema.safeParse(req).success,true);
+ assert.equal(pharmacyGenericLinkSchema.safeParse({...req,expectedRevision:undefined}).success,false);
+ assert.equal(pharmacyGenericLinkSchema.safeParse({...req,salePrice1:"5"}).success,false);
 });
