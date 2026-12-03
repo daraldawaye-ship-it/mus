@@ -132,6 +132,7 @@ test("startup sends a warm signal when the worker update check rejects", async (
   try {
     setGlobal("window", {
       isSecureContext: true,
+      location: new URL("https://example.test/login"),
       matchMedia: () => ({ matches: false, addEventListener() {} }),
       addEventListener() {},
     });
