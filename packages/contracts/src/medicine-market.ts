@@ -98,6 +98,7 @@ export const marketTypes: MarketType[] = [
     fields: [
       f("name", "اسم الصنف بالعربي"),
       f("englishName", "اسم الصنف بالإنجليزي"),
+      f("productDetails", "تفاصيل الصنف", "textarea"),
       f("displayOrder", "ترتيب الصنف", "integer", { visibility: "admin1" }),
       ...locationRelations,
       f("dosageFormId", "الشكل الصيدلاني", "relation", {

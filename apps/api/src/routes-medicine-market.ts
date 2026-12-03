@@ -926,7 +926,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       + relation("a", "agent", "agentId") + relation("m", "manufacturer", "manufacturerId")
       + relation("ma", "agent", "agentId", "m");
     const fields = ["c.normalized_name","c.data->>'arabicSearchKey'","lower(" + english + ")",
-      "lower(c.data->>'keywords')","f.normalized_name","p.normalized_name","dc.normalized_name","a.normalized_name","m.normalized_name","ma.normalized_name"];
+      "lower(c.data->>'keywords')","lower(c.data->>'productDetails')","f.normalized_name","p.normalized_name","dc.normalized_name","a.normalized_name","m.normalized_name","ma.normalized_name"];
     const patterns = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))]
       .map(word => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
     const args: (string | boolean | number)[] = [archived];
@@ -1477,7 +1477,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         : "";
       const wordMatches = patterns.map((_, index) => {
         const parameter = `$${index + 5}`;
-        return `(c.normalized_name LIKE ${parameter} ESCAPE '\\' OR COALESCE(c.data->>'arabicSearchKey','') LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'englishName','')) LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'keywords','')) LIKE ${parameter} ESCAPE '\\')`;
+        return `(c.normalized_name LIKE ${parameter} ESCAPE '\\' OR COALESCE(c.data->>'arabicSearchKey','') LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'englishName','')) LIKE ${parameter} ESCAPE '\\' OR (c.kind='medicine' AND lower(COALESCE(c.data->>'productDetails','')) LIKE ${parameter} ESCAPE '\\') OR lower(COALESCE(c.data->>'keywords','')) LIKE ${parameter} ESCAPE '\\')`;
       });
       const searchFilter = wordMatches.length ? ` AND (c.id::text=$4 OR (${wordMatches.join(" AND ")}))` : "";
       const condition =

@@ -21,7 +21,7 @@ test("guest HTML and bounded sitemap reflect publish/archive without changing no
     CREATE TABLE market_reference_entries(kind text,code text,name text);
     CREATE TABLE market_card_statistics(card_id int,relations jsonb);
     INSERT INTO medicine_market_cards VALUES
-      (1,'medicine','اسم الصنف & <الأصلي>','{"englishName":"Sample Brand 100mg","compositionId":2,"drugClassificationId":9,"agentId":4,"manufacturerId":5,"keywords":"internal-no-export","purchasePrice":"secret-333","ministryNotes":"not-public","accountingMappings":["secret"]}','published',false),
+      (1,'medicine','اسم الصنف & <الأصلي>','{"englishName":"Sample Brand 100mg","productDetails":"56 hard gelatin capsules","compositionId":2,"drugClassificationId":9,"agentId":4,"manufacturerId":5,"keywords":"internal-no-export","purchasePrice":"secret-333","ministryNotes":"not-public","accountingMappings":["secret"]}','published',false),
       (2,'composition','تركيب 100','{"drugClassificationId":8,"ingredients":[{"scientificId":3,"strength":"100","unit":"mg"}]}','published',false),
       (3,'scientific-name','مادة علمية','{}','published',false),
       (4,'agent','وكيل عام','{"cityCode":"YE-ADEN-ADEN","contacts":[{"phone":"hidden-contact"}]}','published',false),
@@ -56,6 +56,8 @@ test("guest HTML and bounded sitemap reflect publish/archive without changing no
   assert.match(html,/href="\/medicine-market\?card=2"/);
   assert.doesNotMatch(html,/secret|internal-no-export|مصنع مؤرشف|hidden-contact|not-public|<الأصلي>/);
   assert.match(html,/og:image" content="https:\/\/market.example\/site-icon-512.png"/);
+  assert.match(html,/og:description[^>]+56 hard gelatin capsules/);
+  assert.doesNotMatch(html,/<title>[^<]+gelatin/);
   assert.match(html,/og:description[^>]+تركيب 100[^>]+التصنيف المنشور/);
   assert.match(html,/href="\/medicine-market\?card=8"/);
   assert.doesNotMatch(html,/تصنيف مباشر قديم/);

@@ -89,6 +89,7 @@ export async function readPublicDiscovery(
   const lines:string[]=[];
   const add=(v:unknown,label="")=>{const s=text(v);if(!dup(title,s)&&!lines.some(x=>key(x)===key(s)))lines.push(label?`${label}: ${s}`:s);};
   if(kind==="medicine") {
+    add(d.productDetails,"تفاصيل الصنف");
     add(composition?.name||ingredients.join(" + "),"التركيب");
     add(classification?.name,"التصنيف");
     if(composition)add(ingredients.join(" + "),"المكونات");

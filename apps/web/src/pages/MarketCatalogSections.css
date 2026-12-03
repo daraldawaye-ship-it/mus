@@ -345,6 +345,8 @@
   overflow-wrap:anywhere;
 }
 .medicine-market-medicine-title > h2 bdi { unicode-bidi:isolate; }
+.medicine-market-product-details { min-width:0; margin-block-start:8px; font-size:.85rem; }
+.medicine-market-product-details p { margin:2px 0 0; white-space:pre-line; overflow-wrap:anywhere; }
 .medicine-market-medicine-overview { display:grid; grid-template-columns:minmax(0,1fr); margin-block-start:10px; }
 .medicine-market-medicine-overview.has-photo { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
 .medicine-market-medicine-overview.has-photo > dl { padding-inline-end:clamp(8px, 2vw, 18px); }

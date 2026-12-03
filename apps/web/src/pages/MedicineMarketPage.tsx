@@ -313,6 +313,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
 }){
   const {user}=useSession();
   const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
+  const details=typeof card.data.productDetails==="string"?card.data.productDetails.trim():"";
   const compositionId=marketRelationId(card.data.compositionId);
   const composition=useMarketQuery<Detail>({
     queryKey:["medicine-market",user?.id,"relation",compositionId],
@@ -367,6 +368,10 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
         <dd>{id ? <RelationName id={id} onOpen={onOpen}/> : missing(key)}</dd>
       </div>)}
     </dl>
+    {details&&<div className="medicine-market-product-details">
+      <strong>تفاصيل الصنف</strong>
+      <p dir="auto">{details}</p>
+    </div>}
   </div>;
 }
 
