@@ -32,13 +32,28 @@ import type {
   User,
 } from "../../../packages/contracts/src/index";
 
+export type ApiErrorFields = Record<string, string[]>;
+type ApiErrorDetails = { message?: string; code?: string; fields?: unknown };
+
 export class ApiFailure extends Error {
+  public fields?: ApiErrorFields;
   constructor(
     message: string,
     public status: number,
     public code: string,
+    fields?: unknown,
   ) {
     super(message);
+    // Validation details contain messages, never arbitrary response objects.
+    if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+      const entries = Object.entries(fields).flatMap(([field, value]) => {
+        if (!Array.isArray(value)) return [];
+        const messages = value.filter((message): message is string =>
+          typeof message === "string" && message.trim().length > 0);
+        return messages.length ? [[field, messages] as const] : [];
+      });
+      if (entries.length) this.fields = Object.fromEntries(entries);
+    }
   }
 }
 let csrf: string | null = null;
@@ -101,9 +116,9 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
         const data = await readApiJson(response).catch(() => null);
         current();
         const failure = data && typeof data === "object" ?
-          (data as { error?: { message?: string; code?: string } }).error : undefined;
+          (data as { error?: ApiErrorDetails }).error : undefined;
         const error = new ApiFailure(failure?.message ?? "هذه البيانات لم تعد متاحة لهذا الحساب",
-          response.status, failure?.code ?? "forbidden");
+          response.status, failure?.code ?? "forbidden", failure?.fields);
         markNetworkSuccess();
         const galleryMissing=response.status===404 && /^\/medicine-market\/cards\/[1-9]\d*\/agent-catalog$/.test(path);
         await (galleryMissing ? invalidateMarketAgentCatalogRead(context,path) :
@@ -139,8 +154,8 @@ async function marketApiRead<T>(path: string, options: { signal?: AbortSignal; m
       markNetworkSuccess();
       if (!response.ok) {
         const failure = data && typeof data === "object" ?
-          (data as { error?: { message?: string; code?: string } }).error : undefined;
-        const error = new ApiFailure(failure?.message ?? "تعذر تحديث بيانات السوق", response.status, failure?.code ?? "unknown");
+          (data as { error?: ApiErrorDetails }).error : undefined;
+        const error = new ApiFailure(failure?.message ?? "تعذر تحديث بيانات السوق", response.status, failure?.code ?? "unknown", failure?.fields);
         throw error;
       }
       const persisted = await saveMarketRead(context, path, data, response.headers.get("etag"), requestedAt).catch(() => false);
@@ -288,12 +303,13 @@ export async function api<T>(
   }
   markNetworkSuccess();
   if (!response.ok) {
-    const error = (data as { error?: { message?: string; code?: string } })
-      .error;
+    const error = data && typeof data === "object" ?
+      (data as { error?: ApiErrorDetails }).error : undefined;
     throw new ApiFailure(
       error?.message ?? "تعذر إكمال الطلب",
       response.status,
       error?.code ?? "unknown",
+      error?.fields,
     );
   }
   if (method === "GET" && !preview && !privateMarketRead) {

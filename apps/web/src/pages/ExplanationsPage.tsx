@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, ApiFailure, useSession } from "../api";
+import { api, ApiFailure, useSession, type ApiErrorFields } from "../api";
 import { Button, Card, Field, Notice, PageHeader, Select } from "../ui";
 import { errorMessage } from "../phase2";
 import "./ExplanationsPage.css";
@@ -18,6 +18,8 @@ type SavedAsset={id:number;filename:string;displayName:string;mimeType:string};
 const blank=(kind:"heading"|"paragraph"="paragraph"):Draft=>({title:"",body:"",evidence:"",kind,color:null,fontSize:null,readAcl:null,editAcl:null});
 const draftFrom=(r:Detail["record"]):Draft=>({title:r.title,body:r.body,evidence:r.evidence,kind:r.kind,color:r.color,fontSize:r.fontSize,readAcl:r.readAcl,editAcl:r.editAcl});
 const kinds=[{value:"admin",name:"إدارة"},{value:"supervisor",name:"مشرف"},{value:"member",name:"مستخدم"}] as const;
+const draftFieldNames:Record<string,string>={title:"العنوان",body:"الشرح",evidence:"وجه الاستدلال",kind:"نوع السجل",color:"لون الخط",fontSize:"حجم الخط",readAcl:"صلاحيات القراءة",editAcl:"صلاحيات التعديل",form:"بيانات السجل"};
+const draftFieldLabel=(field:string)=>Object.hasOwn(draftFieldNames,field.split(".")[0])?draftFieldNames[field.split(".")[0]]:"بيانات السجل";
 function AclField({title,value,onChange,people}:{title:string;value:Acl;onChange:(acl:Acl)=>void;people:Person[]}) {
  return <div className="explain-acl"><Select label={title} value={value===null?"inherit":"custom"} onChange={e=>onChange(e.target.value==="inherit"?null:{users:[],kinds:[]})}>
  <option value="inherit">الافتراضي — يرث صلاحيات الأب</option><option value="custom">اختيار مستخدمين أو أدوار</option></Select>
@@ -171,6 +173,7 @@ export function ExplanationsPage() {
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
  };
  const [draft,setDraft]=useState<Draft>(blank());
+ const [fieldErrors,setFieldErrors]=useState<ApiErrorFields>({});
  const [notice,setNotice]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [newGroup,setNewGroup]=useState(false),[newGroupName,setNewGroupName]=useState(""),[newGroupSlug,setNewGroupSlug]=useState("");
  const [editGroup,setEditGroup]=useState(false),[groupDraft,setGroupDraft]=useState<{title:string;defaultRead:Acl;defaultEdit:Acl}|null>(null);
@@ -199,14 +202,14 @@ export function ExplanationsPage() {
  function beginInsert(where:Insertion,kind:"heading"|"paragraph"){
   if(busy)return;
   setDraft(blank(kind));setPendingAssets([]);setAssetNames({});setUploadStatus("");
-  setEditor({id:null,where,updatedAt:null});setError("");setConflict(false);setPreviousDrafts([]);
+  setEditor({id:null,where,updatedAt:null});setError("");setFieldErrors({});setConflict(false);setPreviousDrafts([]);
  }
  async function beginEdit(node:Node) {
   if(busy)return;
   setBusy(true);setError("");
   try{const result=await api<Detail>("/explanations/nodes/"+node.id);
    const r=result.record;
-   setDraft(draftFrom(r));setConflict(false);setPreviousDrafts([]);
+   setDraft(draftFrom(r));setFieldErrors({});setConflict(false);setPreviousDrafts([]);
    setPendingAssets([]);setAssetNames({});setUploadStatus("");
    setEditor({id:node.id,where:{groupId:node.groupId,parentId:node.parentId,afterId:null},updatedAt:r.updatedAt});
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
@@ -216,7 +219,7 @@ export function ExplanationsPage() {
   setBusy(true);setError("");
   try{
    const {record}=await api<Detail>("/explanations/nodes/"+editor.id);
-   setPreviousDrafts(previous=>[...previous,draft]);setDraft(draftFrom(record));
+   setPreviousDrafts(previous=>[...previous,draft]);setDraft(draftFrom(record));setFieldErrors({});
    setEditor({...editor,updatedAt:record.updatedAt});setConflict(false);
    setNotice("حُمّلت النسخة الأحدث في الحقول. مسودتك السابقة ظاهرة أسفلها للمقارنة؛ ادمج ما يلزم ثم احفظ.");
   }catch(e){setError(errorMessage(e));}finally{setBusy(false);}
@@ -228,23 +231,25 @@ export function ExplanationsPage() {
  }
  const save=()=>void run(async()=>{
   if(!editor)return;
+  setFieldErrors({});
   if(draft.kind==="heading"&&!draft.title.trim())throw new Error("اكتب عنوانًا.");
   if(draft.kind==="paragraph"&&!draft.title.trim()&&!draft.body.trim())throw new Error("أدخل شرحًا أو عنوانًا.");
   if(pendingAssets.some(item=>!item.displayName.trim()||item.displayName.length>250))
    throw new Error("اكتب اسمًا لكل مرفق لا يتجاوز 250 حرفًا.");
   let recordId=editor.id;
-  if(recordId===null){
-   const result=await api<{id:number;updatedAt:string}>("/explanations/nodes",{method:"POST",body:{...draft,...editor.where}});
-   recordId=result.id;
-   setEditor({...editor,id:recordId,updatedAt:result.updatedAt});
-  }else{
-   try{
+  try{
+   if(recordId===null){
+    const result=await api<{id:number;updatedAt:string}>("/explanations/nodes",{method:"POST",body:{...draft,...editor.where}});
+    recordId=result.id;
+    setEditor({...editor,id:recordId,updatedAt:result.updatedAt});
+   }else{
     const result=await api<{updatedAt:string}>("/explanations/nodes/"+recordId,{method:"PATCH",body:{...draft,expectedUpdatedAt:editor.updatedAt}});
     setEditor({...editor,updatedAt:result.updatedAt});
-   }catch(e){
-    if(e instanceof ApiFailure&&e.code==="explanation_conflict")setConflict(true);
-    throw e;
    }
+  }catch(e){
+   if(e instanceof ApiFailure&&e.code==="explanation_conflict")setConflict(true);
+   if(e instanceof ApiFailure&&e.code==="validation")setFieldErrors(e.fields??{});
+   throw e;
   }
   try{
    for(let i=0;i<pendingAssets.length;i++){
@@ -300,6 +305,11 @@ export function ExplanationsPage() {
     <div className="explain-actions"><Button disabled={busy} onClick={saveGroup}>حفظ المجموعة</Button><Button variant="secondary" onClick={()=>setEditGroup(false)}>إلغاء</Button></div>
   </Card>}
   {editor&&<div ref={editorAnchor} className="explain-editor-anchor"><Card title={editor.id===null?"إضافة سجل ومرفقاته":"تعديل السجل ومرفقاته"}>
+    {Object.keys(fieldErrors).length>0&&<Notice tone="error"><ul aria-label="أخطاء حقول السجل">
+     {Object.entries(fieldErrors).map(([field,messages])=><li key={field} id={"explain-field-error-"+encodeURIComponent(field)}>
+      <strong>{draftFieldLabel(field)}:</strong> {messages.join("، ")}
+     </li>)}
+    </ul></Notice>}
     {conflict&&<Notice tone="error">
      تعارض الحفظ مع تعديل أحدث. مسودتك والمرفقات المختارة باقية هنا.
      <Button size="compact" variant="secondary" disabled={busy} onClick={()=>void loadLatestDraft()}>تحميل أحدث نسخة مع إبقاء مسودتي للمقارنة</Button>
@@ -308,9 +318,9 @@ export function ExplanationsPage() {
      <Select label="نوع السجل" value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as Draft["kind"]})}>
       <option value="heading">عنوان</option><option value="paragraph">فقرة شرح</option>
      </Select>
-     <Field label="العنوان (اختياري للفقرة)" value={draft.title} maxLength={500} onChange={e=>setDraft({...draft,title:e.target.value})}/>
-     <label>الشرح<textarea rows={6} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>
-     <label>وجه الاستدلال (اختياري)<textarea rows={3} value={draft.evidence} onChange={e=>setDraft({...draft,evidence:e.target.value})}/></label>
+     <Field label="العنوان (اختياري للفقرة)" value={draft.title} maxLength={500} error={fieldErrors.title?.join("، ")} onChange={e=>setDraft({...draft,title:e.target.value})}/>
+     <label>الشرح<textarea rows={6} value={draft.body} aria-invalid={!!fieldErrors.body} aria-describedby={fieldErrors.body?"explain-field-error-body":undefined} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>
+     <label>وجه الاستدلال (اختياري)<textarea rows={3} value={draft.evidence} aria-invalid={!!fieldErrors.evidence} aria-describedby={fieldErrors.evidence?"explain-field-error-evidence":undefined} onChange={e=>setDraft({...draft,evidence:e.target.value})}/></label>
      <label>لون الخط <input type="color" value={draft.color||"#333333"} onChange={e=>setDraft({...draft,color:e.target.value})}/><button type="button" onClick={()=>setDraft({...draft,color:null})}>تلقائي</button></label>
      <Select label="حجم الخط" value={draft.fontSize??""} onChange={e=>setDraft({...draft,fontSize:e.target.value?Number(e.target.value):null})}>
       <option value="">تلقائي</option>{[12,14,16,18,20,24,28,32].map(x=><option key={x} value={x}>{x}</option>)}

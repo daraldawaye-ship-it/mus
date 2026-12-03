@@ -230,9 +230,9 @@ page(
   "تسجيل الخروج",
   "إدارة المنصة",
   "/owner-sql",
-  {view:owner,create:owner,edit:owner},
-  "محرر SQL للمالك فقط بكلمة مرور إضافية، معاينة SELECT وتأكيد مستقل لأوامر INSERT وUPDATE وDELETE.",
-  {type:"form",keywords:["SQL","PostgreSQL","استعلام","قاعدة البيانات","تعديل","حذف","إضافة"]},
+  { view: owner },
+  "استعراض قاعدة البيانات للمالك بكلمة مرور إضافية؛ استعلامات SELECT للقراءة فقط.",
+  { type: "form", keywords: ["SQL", "PostgreSQL", "استعلام", "قراءة", "استعراض", "قاعدة البيانات"] },
 );
 page(
   "public.last-present",
