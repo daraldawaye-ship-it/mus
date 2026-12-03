@@ -1,3 +1,4 @@
+import { legalIntakeFinishSchema } from "../routes-legal-intake.ts";
 import { agentCatalogPath, agentCatalogUploadSchema } from "../market/agent-catalog-images.ts";
 import { ownerMarketCardNotesPath, ownerMarketCardNotesSchema } from "../market/owner-card-notes.ts";
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema, pharmacyGenericLinkPath, pharmacyGenericLinkSchema } from "../routes-pharmacy-market-link.ts";
@@ -225,6 +226,9 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
     source:"routes-central-access.ts",queryFields:[],pathParams:["companyId","key","employeeId"],
     bodyContract:"centralPermissionAssignmentSchema",bodySchema:z.toJSONSchema(centralPermissionAssignmentSchema),
   },
+  "GET /legal/intake":{source:"routes-legal-intake.ts",queryFields:["after","pending"]},
+  "GET /legal/intake/:uploadId/chunk":{source:"routes-legal-intake.ts",queryFields:["offset"],pathParams:["uploadId"]},
+  "POST /legal/intake/:uploadId/finish":{source:"routes-legal-intake.ts",queryFields:[],pathParams:["uploadId"],bodyContract:"legalIntakeFinishSchema",bodySchema:z.toJSONSchema(legalIntakeFinishSchema,{io:"input"})},
   "GET /legal/records":{source:"routes-legal-cases.ts",queryFields:["kind","q","page","unlinked","compact","caseId","manual","priority","imageState","transcriptionState","importanceScore","importanceOrder","automationWork","manualWork","imageTransfer"]},
   "PATCH /legal/cases/:id/organization":{source:"routes-legal-cases.ts",queryFields:[],pathParams:["id"],bodyContract:"legalCaseOrganizationPatchSchema",bodySchema:z.toJSONSchema(legalSchemas.legalCaseOrganizationPatchSchema,{io:"input"})},
   "GET /legal/cases/:id/relations":{source:"routes-legal-cases.ts",queryFields:[],pathParams:["id"]},

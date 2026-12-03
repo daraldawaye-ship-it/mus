@@ -1,3 +1,4 @@
+import { LegalIntakePanel } from "./LegalIntakePanel";
 import { transcriptionStates, transcriptionLabels, type TranscriptionState, type TranscriptionSummary } from "../../../../packages/contracts/src/legal-transcription";
 import { documentImageTransferStates, documentImageTransferLabels, documentImageStates, documentImportanceScores, documentImageLabels, documentAutomationWorkLabels, documentManualWorkLabels, type LegalDocumentReview } from "../../../../packages/contracts/src/legal-document-review";
 import { DocumentReviewCard, DocumentReviewFields, groupDocumentRows, type ReviewEntry } from "./LegalDocumentReview";
@@ -123,6 +124,7 @@ function CaseRelationEditor({caseId,existingIds}:{caseId:number;existingIds:numb
 export function LegalCasesPage() {
  const {user}=useSession(),owner=!!user?.owner,client=useQueryClient(),[params,setParams]=useSearchParams();
  const caseId=Number(params.get("case"))||0,tab=params.get("tab")||"overview";
+ const [showIntake,setShowIntake]=useState(false);
  const globalKind=globalLists.find(k=>k.id===params.get("list"))?.id??null;
  const [globalSearch,setGlobalSearch]=useState(""),[globalPage,setGlobalPage]=useState(1);
  const [imageTransfer,setImageTransfer]=useState("");
@@ -237,7 +239,7 @@ export function LegalCasesPage() {
  <PageHeader title="إدارة قضايا مصطفى" description="القضايا والشرح والمعطيات والمستندات والتقارير المرتبطة" actions={owner?<Button onClick={()=>{setActivePanel("cases");setCaseNew(true);setCaseEdit(true);setCaseDraft(emptyCase);}}>قضية جديدة</Button>:undefined}/>
  {error&&<Notice tone="error">{error}</Notice>}{notice&&<Notice tone="success">{notice}</Notice>}
  <nav className="legal-main-navigation" aria-label="التنقل في متابعة القضايا">
-  <Button variant={globalKind==="instruction"?"primary":"secondary"} aria-pressed={globalKind==="instruction"} onClick={()=>openGlobal("instruction")}>التعليمات</Button>
+  <Button variant={showIntake?"primary":"secondary"} aria-expanded={showIntake} onClick={()=>setShowIntake(x=>!x)}>رفع مرفقات</Button>
   <Button variant={!globalKind&&activePanel==="tasks"?"primary":"secondary"} aria-pressed={!globalKind&&activePanel==="tasks"} onClick={()=>{openGlobal(null);setActivePanel("tasks");}}>الأولويات — المهام</Button>
   <Button variant={!globalKind&&activePanel==="cases"?"primary":"secondary"} aria-pressed={!globalKind&&activePanel==="cases"} onClick={()=>{openGlobal(null);setActivePanel("cases");}}>القضايا</Button>
   <details className="legal-actions-menu">
@@ -245,10 +247,11 @@ export function LegalCasesPage() {
    <div className="legal-actions-menu-items">
     <Link className="button button-secondary" to="/explanations/topics?group=mustafa-cases">شرح قضايا مصطفى</Link>
      {owner&&<Link className="button button-secondary" to="/archive?legal=1">أرشيف مرفقات القضايا</Link>}
-    {globalLists.filter(item=>item.id!=="instruction").map(item=><Button key={item.id} variant={globalKind===item.id?"primary":"secondary"} aria-pressed={globalKind===item.id} onClick={()=>openGlobal(item.id)}>{item.label}</Button>)}
+    {globalLists.map(item=><Button key={item.id} variant={globalKind===item.id?"primary":"secondary"} aria-pressed={globalKind===item.id} onClick={()=>openGlobal(item.id)}>{item.label}</Button>)}
    </div>
   </details>
  </nav>
+ {showIntake&&<LegalIntakePanel initialCaseId={caseId} onClose={()=>setShowIntake(false)}/>}
  {globalKind?<Card title={manual?"يحتاج تفريغًا يدويًا"+(manualCase?" · القضية #"+manualCase:" — جميع القضايا"):globalLists.find(item=>item.id===globalKind)?.label+" — جميع القضايا"}>
  <div className="legal-directory-head">
  <Field label="بحث في القائمة" type="search" value={globalSearch} onChange={e=>{setGlobalSearch(e.target.value);setGlobalPage(1);setExpandedId(null);}} placeholder="#رقم السجل أو العنوان أو التفاصيل"/>
