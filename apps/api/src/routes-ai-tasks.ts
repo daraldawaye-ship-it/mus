@@ -1,3 +1,4 @@
+import {sendLegalFollowupOwnerTest} from "./services/legal-followup-notifications.ts";
 import {legalPriorityReportReady,legalPriorityReportSource} from "./services/legal-followup-notification-scope.ts";
 import { Router } from "express";
 import type { Pool, QueryResultRow } from "pg";
@@ -36,6 +37,7 @@ const taskQuery = `SELECT t.*, g.*, g.created_at AS task_created_at, c.name AS c
   LEFT JOIN companies c ON c.id=t.company_id
   WHERE (g.general_table_table_name=$1 OR t.private_title IS NOT NULL)`;
 
+export const legalOwnerTestSchema=z.object({}).strict();
 export const legalNoticeDigestSchema=z.object({
   labels:z.array(z.object({
     label:z.string().trim().min(1).max(32).regex(/^[\p{L}\p{M}\p{N} .-]+$/u),
@@ -276,6 +278,18 @@ export function aiTaskRoutes(pool: Pool) {
         WHERE d.report_id=$1 AND r.kind='report' AND r.source_issuer=$2 AND r.status=$3
           AND NOT EXISTS(SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)`,[reportId,legalPriorityReportSource,legalPriorityReportReady]);
     res.json({digest:rows[0]??null});
+  }));
+
+  router.post("/ai-tasks/legal-followup-report/:reportId/send-owner-test",handler(async(req,res)=>{
+    parse(legalOwnerTestSchema,req.body);
+    const reportId=id(req.params.reportId);
+    const result=await transaction(pool,async client=>{
+      const user=await currentActor(client,actor(req));
+      if(!user.owner||user.suspended)throw new HttpError(403,"owner_only","للمالك فقط");
+      return sendLegalFollowupOwnerTest(client,user.id,reportId);
+    });
+    if(!result)throw new HttpError(409,"legal_notice_not_ready","مختصر أحدث تقرير غير جاهز أو التنبيهات متوقفة");
+    res.status(result.reused?200:201).json(result);
   }));
 
   router.get("/ai-tasks/:id/history", handler(async (req, res) => {

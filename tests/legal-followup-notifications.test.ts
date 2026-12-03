@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {PGlite} from "@electric-sql/pglite";
 import type {PoolClient} from "pg";
-import {scanLegalFollowupNotifications,currentLegalNoticeDisplay} from "../apps/api/src/services/legal-followup-notifications.ts";
+import {scanLegalFollowupNotifications,currentLegalNoticeDisplay,sendLegalFollowupOwnerTest} from "../apps/api/src/services/legal-followup-notifications.ts";
 import {effectiveTemplate} from "../apps/api/src/services/notifications.ts";
 
 test("legal follow-up notifies eligible users with accessible overdue tasks, respecting cooldown and latest-only",async()=>{
@@ -69,5 +69,20 @@ test("legal follow-up notifies eligible users with accessible overdue tasks, res
   assert.equal((await list()).rows.filter(r=>r.recipient_user_id===1&&!r.completed_at).length,2);
   await db.exec("UPDATE notifications SET created_at=clock_timestamp()-interval '5 hours'; UPDATE legal_records SET status='completed';");
   assert.equal(await scanLegalFollowupNotifications(client),0);
+  await db.exec("UPDATE legal_records SET status='جاهز للعرض' WHERE id=20; UPDATE notifications SET created_at=clock_timestamp() WHERE recipient_user_id=1;");
+  const productionGuard=await readFile("apps/api/migrations/020_notifications.sql","utf8");
+  const guard=productionGuard.slice(productionGuard.indexOf("CREATE FUNCTION protect_notification_identity"),productionGuard.indexOf("INSERT INTO notification_templates"));
+  await db.exec(guard);
+  const beforeTest=(await list()).rows.length;
+  assert.equal(await sendLegalFollowupOwnerTest(client,2,20),null);
+  assert.equal(await sendLegalFollowupOwnerTest(client,1,19),null);
+  const sent=await sendLegalFollowupOwnerTest(client,1,20);
+  assert.ok(sent);
+  assert.equal(sent.reused,false);
+  assert.equal((await sendLegalFollowupOwnerTest(client,1,20))?.notification.id,sent.notification.id);
+  assert.equal((await list()).rows.length,beforeTest+1);
+  const fresh=(await db.query<{recipient_user_id:number;message:string;href:string;silent_update:boolean;read_at:null}>(
+    "SELECT recipient_user_id,message,href,silent_update,read_at FROM notifications WHERE id=$1",[sent.notification.id])).rows[0];
+  assert.deepEqual(fresh,{recipient_user_id:1,message:"الحمزي، خاص بالمالك",href:"/legal-cases?from=legal-notice",silent_update:false,read_at:null});
  }finally{await db.close()}
 });

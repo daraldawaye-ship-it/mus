@@ -94,6 +94,35 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
   return rows.length;
 }
 
+// Only the authenticated owner can request a test, once per published report.
+export async function sendLegalFollowupOwnerTest(client:PoolClient,ownerId:number,reportId:number) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext(current_schema()||':legal-followup-notices'))");
+  const eventKey=`legal:follow-up:owner-test:${reportId}:${ownerId}`;
+  const find=async()=>(await client.query<{id:number;created_at:Date}>(
+    "SELECT id,created_at FROM notifications WHERE company_id IS NULL AND code=$1 AND recipient_user_id=$2 AND event_key=$3",
+    [legalFollowupNotificationCode,ownerId,eventKey])).rows[0]??null;
+  const previous=await find();
+  if(previous)return {notification:previous,reused:true};
+  const disabled=await client.query(
+    "SELECT 1 FROM page_settings WHERE company_id IS NULL AND page_key IN ('public.legal-cases','public.notifications') AND enabled=false",
+  );
+  if(disabled.rowCount)return null;
+  const latest=(await client.query<{id:number;labels:NoticeLabel[]|null}>(
+    `SELECT r.id,d.labels FROM legal_records r LEFT JOIN legal_priority_notice_digests d ON d.report_id=r.id
+     WHERE r.kind='report' AND r.source_issuer=$1 AND r.status=$2 AND length(btrim(r.body))>0
+       AND NOT EXISTS(SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)
+     ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
+    [legalPriorityReportSource,legalPriorityReportReady])).rows[0];
+  if(latest?.id!==reportId||!latest.labels?.length)return null;
+  const message=formatLegalNoticeLabels(latest.labels,true);
+  await emitNotification(client,{
+    code:legalFollowupNotificationCode,companyId:null,subjectUserId:ownerId,explicitSubjectOnly:true,
+    manualLegalOwnerTest:true,subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message:message||fallback,href:legalFollowupTaskHref,
+  });
+  const notification=await find();
+  return notification?{notification,reused:false}:null;
+}
+
 export function startLegalFollowupNotifications(pool:Pool):()=>Promise<void>{
   let stopped=false,running:Promise<unknown>|null=null;
   const tick=()=>{

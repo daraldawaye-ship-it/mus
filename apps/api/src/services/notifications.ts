@@ -272,6 +272,7 @@ export async function emitNotification(
     // Only used with explicitSubjectOnly; active membership is still checked.
     recipientUserId?: number;
     refreshOnly?: boolean;
+    manualLegalOwnerTest?: boolean;
     streamKey?: string;
     subjectKey: string;
     eventKey: string;
@@ -296,7 +297,12 @@ export async function emitNotification(
   const latestOnly = template.latestOnly || groupedSummary || deviceActivity;
   const ownerOnlyEvent = isOwnerOnlyNotice(input.code);
   let recipients: number[] = [];
-  if (ownerOnlyEvent) {
+  const manualLegalOwnerTest=input.manualLegalOwnerTest===true&&input.code===legalFollowupNotificationCode&&input.companyId===null&&input.explicitSubjectOnly===true;
+  if (manualLegalOwnerTest) {
+    recipients=(await client.query(
+      "SELECT id FROM users WHERE id=$1 AND owner AND NOT archived AND NOT suspended",[input.subjectUserId??null],
+    )).rows.map(r=>r.id);
+  } else if (ownerOnlyEvent) {
     recipients = (await client.query("SELECT id FROM users WHERE owner AND NOT archived AND NOT suspended ORDER BY id")).rows.map(r => r.id);
   } else if (input.companyId !== null) {
     if (
@@ -387,7 +393,7 @@ export async function emitNotification(
     // For grouped stock reports, one durable per-company scan lock already
     // enforces the card's hour interval. Avoid an additional delivery window
     // that could silently suppress the notification by milliseconds.
-    const blocked = !!input.refreshOnly || (!groupedSummary && !deviceActivity &&
+    const blocked = !!input.refreshOnly || (!groupedSummary && !deviceActivity && !manualLegalOwnerTest &&
       await insideDeliveryWindow(client, input.companyId, input.code, userId, template.minIntervalHours));
     if (blocked && !latestOnly) continue;
     let readAt: Date | null = null, snoozedUntil: Date | null = null;
