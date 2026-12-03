@@ -1,0 +1,58 @@
+import type {Pool,PoolClient} from "pg";
+import {transaction} from "../db.ts";
+import {effectiveTemplate,emitNotification} from "./notifications.ts";
+import {legalFollowupNotificationCode,legalFollowupRecipient} from "./legal-followup-notification-scope.ts";
+
+const href="/legal-cases";
+const message="توجد مهام في القضايا تحتاج إلى متابعة.";
+const defaultHours=4;
+
+export async function scanLegalFollowupNotifications(client:PoolClient) {
+  if(!(await client.query("SELECT pg_try_advisory_xact_lock(hashtext(current_schema()||':legal-followup-notices')) AS ok")).rows[0]?.ok)return 0;
+  const disabled=await client.query(
+    "SELECT 1 FROM page_settings WHERE company_id IS NULL AND page_key IN ('public.legal-cases','public.notifications') AND enabled=false",
+  );
+  if(disabled.rowCount)return 0;
+  const template=await effectiveTemplate(client,null,legalFollowupNotificationCode);
+  if(!template?.enabled||!template.implemented)return 0;
+  const hours=template.minIntervalHours??defaultHours;
+  const {rows}=await client.query<{id:number}>(`
+    SELECT u.id FROM users u WHERE ${legalFollowupRecipient("u")}
+    AND NOT EXISTS(SELECT 1 FROM notifications n
+      WHERE n.company_id IS NULL AND n.recipient_user_id=u.id AND n.code=$1
+      AND ((NOT n.silent_update AND n.created_at>clock_timestamp()-$2::int*interval '1 hour')
+        OR n.last_reminded_at>clock_timestamp()-$2::int*interval '1 hour'))
+    AND EXISTS(SELECT 1 FROM legal_records t WHERE t.kind='task'
+      AND COALESCE(t.status,'') NOT IN ('verified','done','completed','submitted','حُرر الحجز — 5/5 موثق','انتهت الدفعة — الحجز محرر')
+      AND COALESCE(t.status,'') !~ '^(superseded$|ملغى$|تاريخي|أرشفة|مؤجل)'
+      AND (t.due_at<clock_timestamp() OR EXISTS(
+        SELECT 1 FROM legal_record_cases rc JOIN legal_cases c ON c.id=rc.case_id
+        WHERE rc.record_id=t.id AND c.next_hearing<=(clock_timestamp() AT TIME ZONE 'Asia/Aden')::date
+      ))
+      AND (u.owner OR (EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=t.id)
+        AND NOT EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=t.id AND NOT EXISTS(
+          SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=u.id
+        ))))
+    ) ORDER BY u.id LIMIT 100`,[legalFollowupNotificationCode,hours]);
+  for(const {id} of rows){
+    const eventKey="legal:follow-up:"+new Date().toISOString()+":"+id;
+    await emitNotification(client,{
+      code:legalFollowupNotificationCode,companyId:null,subjectUserId:id,explicitSubjectOnly:true,
+      subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message,href,
+    });
+  }
+  return rows.length;
+}
+
+export function startLegalFollowupNotifications(pool:Pool):()=>Promise<void>{
+  let stopped=false,running:Promise<unknown>|null=null;
+  const tick=()=>{
+    if(stopped||running||pool.waitingCount>0)return;
+    running=transaction(pool,scanLegalFollowupNotifications)
+      .catch(()=>console.error("LEGAL_FOLLOWUP_NOTIFICATION_WORKER_FAILED"))
+      .finally(()=>{running=null});
+  };
+  const timer=setInterval(tick,60_000);timer.unref();
+  tick();
+  return async()=>{stopped=true;clearInterval(timer);await running};
+}

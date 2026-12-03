@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const userSiteTraits = [
   "admin1", "companyEmployee", "editor", "marketSupervisor", "member",
-  "chatAllowed", "chatGrantor", "child", "legalCasesAllowed", "approved", "personallyKnown", "monitor",
+  "chatAllowed", "chatGrantor", "child", "legalCasesAllowed", "legalCasesFollowup", "approved", "personallyKnown", "monitor",
 ] as const;
 
 export type UserSiteTrait = (typeof userSiteTraits)[number];
@@ -17,6 +17,7 @@ export const userSiteTraitLabels: Record<UserSiteTrait, string> = {
   chatGrantor: "مانح صلاحيات الدردشة",
   child: "طفل",
   legalCasesAllowed: "مسموح في القضايا",
+  legalCasesFollowup: "متابعة القضايا",
   approved: "معتمد",
   personallyKnown: "معروف شخصيا",
   monitor: "مراقب",

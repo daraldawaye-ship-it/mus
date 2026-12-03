@@ -12,6 +12,7 @@ test("reactivation notifies the subscribed owner on new episodes, not migration 
     await db.exec(`
       CREATE TABLE companies(id integer PRIMARY KEY);
       CREATE TABLE users(id integer PRIMARY KEY,owner boolean,archived boolean,suspended boolean);
+      CREATE TABLE user_site_traits(user_id int,traits text[]);
       CREATE TABLE employees(company_id integer,id integer,user_id integer,active boolean,is_general_manager boolean,position_keys text[],role text);
       CREATE TABLE memos(company_id integer,id integer,status text,current_user_id integer,current_employee_id integer);
       CREATE TABLE memo_followers(company_id integer,memo_id integer,employee_id integer,role_id integer);

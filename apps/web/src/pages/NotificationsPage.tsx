@@ -842,7 +842,7 @@ export function NotificationTemplatesPage({
             <div className="notification-details"><span>{template.reviewed ? "مراجع" : "غير مراجع"}</span></div>
             <div className="notification-details" aria-label="المستلمون المصرح لهم">
               <strong>المستلمون:</strong>
-              {[
+              {template.code==="LEGAL_TASK_FOLLOWUP"?<span>المالك · صفة متابعة القضايا</span>:[
                 ...(!["CASHBOX_ELECTRONIC_TRANSFER", "CASHBOX_POUCH_TRANSFER", "CASHBOX_CLOSED"].includes(template.code) && template.notifyManagers
                   ? [companyId ? "المديرون العامون" : "إدارة المنصة"] : []),
                 ...(!["CASHBOX_ELECTRONIC_TRANSFER", "CASHBOX_POUCH_TRANSFER", "CASHBOX_CLOSED"].includes(template.code) && template.notifySubject
@@ -870,7 +870,7 @@ export function NotificationTemplatesPage({
               <span>
                 {template.allowRepeat
                   ? repeatLabels[template.repeatInterval]
-                  : "التكرار غير مسموح"}
+                  : template.code==="LEGAL_TASK_FOLLOWUP" ? "يفحص المهام المستعجلة ويحترم الفاصل" : "التكرار غير مسموح"}
               </span>
               {template.minIntervalHours != null && <span>لا يتكرر نفس النوع خلال {template.minIntervalHours.toLocaleString("ar")} ساعة</span>}
               {template.completeOnClick && <span>يُنجز عند النقر</span>}
@@ -945,7 +945,7 @@ export function NotificationTemplatesPage({
                   : "لا يتكرر نفس نوع التنبيه خلال (ساعات)"}
                 type="number" min={1} step={1}
                 placeholder={["ITEM_ORDER_LEVEL","ITEM_EXPIRED","ITEM_EXPIRING_30"].includes(draft.code)
-                  ? "1 ساعة افتراضيًا" : "بدون حد"} value={draft.minIntervalHours ?? ""}
+                  ? "1 ساعة افتراضيًا" : draft.code==="LEGAL_TASK_FOLLOWUP" ? "4 ساعات افتراضيًا" : "بدون حد"} value={draft.minIntervalHours ?? ""}
                 onChange={event => setDraft({...draft, minIntervalHours: event.target.value === "" ? null : Number(event.target.value)})} />
               <CheckField label="إظهار آخر تنبيه فقط"
                 checked={draft.latestOnly || ["ITEM_ORDER_LEVEL","ITEM_EXPIRED","ITEM_EXPIRING_30"].includes(draft.code)}
@@ -962,13 +962,14 @@ export function NotificationTemplatesPage({
               />
               <CheckField
                 label="السماح بتأجيل المتابعة"
+                disabled={draft.code==="LEGAL_TASK_FOLLOWUP"}
                 checked={draft.canSnooze}
                 onChange={(canSnooze) => setDraft({ ...draft, canSnooze })}
               />
               <CheckField
                 label="السماح بالتكرار حتى الإنجاز"
                 checked={draft.allowRepeat}
-                disabled={["ITEM_ORDER_LEVEL","ITEM_EXPIRED","ITEM_EXPIRING_30"].includes(draft.code)}
+                disabled={["LEGAL_TASK_FOLLOWUP","ITEM_ORDER_LEVEL","ITEM_EXPIRED","ITEM_EXPIRING_30"].includes(draft.code)}
                 onChange={(allowRepeat) =>
                   setDraft({
                     ...draft,
@@ -988,6 +989,7 @@ export function NotificationTemplatesPage({
             )}
             <fieldset className="notification-recipients">
               <legend>المستلمون وصلاحية المتابعة</legend>
+              {draft.code==="LEGAL_TASK_FOLLOWUP" ? <p>المالك وكل من يحمل صفة «متابعة القضايا»، ضمن القضايا المسموح له بعرضها.</p> : <>
               <CheckField label="إرسال التنبيه للمالك" checked={draft.notifyOwner}
                 onChange={notifyOwner => setDraft({...draft, notifyOwner})} />
               {!["CASHBOX_ELECTRONIC_TRANSFER","CASHBOX_POUCH_TRANSFER","CASHBOX_CLOSED"].includes(draft.code) && <>
@@ -1054,6 +1056,7 @@ export function NotificationTemplatesPage({
                   </div>
                 </>
               )}
+            </>}
             </fieldset>
             <Notice>
               الافتراضي بدون تكرار. الأهمية والمستلمون الافتراضيون يخصون

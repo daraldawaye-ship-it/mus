@@ -1,3 +1,4 @@
+import {startLegalFollowupNotifications} from "./services/legal-followup-notifications.ts";
 import { createServer } from "node:http";
 import { createApp } from "./app.ts";
 import { stageNineNewOctoberPurchasesOnce } from "./services/stage-nine-new-oct-purchases.ts";
@@ -133,6 +134,7 @@ if (!AUTOMATIONS_PAUSED && process.env.ALRAESY_POST_2026_NONCASHBOX_SALES_494 ==
 }
 const noWorker = async (): Promise<void> => {};
 const stopNotifications = AUTOMATIONS_PAUSED ? noWorker : startAttendanceNotifications(application.pool);
+const stopLegalFollowupNotices = AUTOMATIONS_PAUSED ? noWorker : startLegalFollowupNotifications(application.pool);
 const stopPush = AUTOMATIONS_PAUSED ? noWorker : startPushNotifications(application.pool,application.config.appOrigin);
 const stopItemSaleRankings = AUTOMATIONS_PAUSED ? noWorker : startItemSaleRankings(application.pool);
 const stopInvoiceFollowups = AUTOMATIONS_PAUSED ? noWorker : startInvoicePostFollowups(application.pool);
@@ -157,6 +159,7 @@ async function shutdown(): Promise<void> {
     server.close((error) => (error ? reject(error) : resolve())),
   );
   await stopNotifications();
+  await stopLegalFollowupNotices();
   await stopPush();
   await stopItemSaleRankings();
   await stopInvoiceFollowups();

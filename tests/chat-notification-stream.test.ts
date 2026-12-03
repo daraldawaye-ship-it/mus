@@ -10,8 +10,9 @@ test("chat notification streams consolidate old and new rows by room, with scope
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(`
-    CREATE TABLE users(id int PRIMARY KEY, archived boolean, owner boolean);
-    INSERT INTO users VALUES (1,false,false),(2,false,false);
+    CREATE TABLE users(id int PRIMARY KEY, archived boolean, owner boolean, suspended boolean DEFAULT false);
+    CREATE TABLE user_site_traits(user_id int,traits text[]);
+    INSERT INTO users(id,archived,owner) VALUES (1,false,false),(2,false,false);
     CREATE TABLE employees(id int,company_id int,user_id int,active boolean,position_keys text[],role text);
     INSERT INTO employees VALUES(22,2,1,true,'{}','employee'),(23,3,1,true,'{}','employee');
     CREATE TABLE page_settings(company_id int,enabled boolean,page_key text);
@@ -29,8 +30,8 @@ test("chat notification streams consolidate old and new rows by room, with scope
       can_snooze boolean,allow_repeat boolean,repeat_interval text,notify_managers boolean,notify_owner boolean,
       reviewed boolean,notify_subject boolean,position_keys text[],min_interval_hours int,latest_only boolean,employee_ids int[]);
     CREATE TABLE notification_templates(code text,scope text,implemented boolean,default_importance text,
-      default_notify_managers boolean,default_position_keys text[],default_latest_only boolean);
-    INSERT INTO notification_templates VALUES
+      default_notify_managers boolean,default_position_keys text[],default_latest_only boolean,default_min_interval_hours int);
+    INSERT INTO notification_templates(code,scope,implemented,default_importance,default_notify_managers,default_position_keys,default_latest_only) VALUES
       ('CHAT_GROUP_COMPANY','company',true,'high',false,'{}',false),
       ('CHAT_GROUP_GLOBAL','public',true,'high',false,'{}',true),
       ('CHAT_DIRECT_COMPANY','company',true,'high',false,'{}',true),

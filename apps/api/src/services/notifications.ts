@@ -1,3 +1,4 @@
+import {legalFollowupNotificationCode,legalFollowupRecipient} from "./legal-followup-notification-scope.ts";
 import type { PoolClient, QueryResultRow } from "pg";
 import type {
   NotificationRecord,
@@ -62,15 +63,15 @@ export const templateDTO = (r: QueryResultRow): NotificationTemplate => ({
   canDisable: r.can_disable,
   importance: r.importance,
   enabled: r.enabled,
-  canSnooze: r.can_snooze,
-  allowRepeat: r.allow_repeat,
-  repeatInterval: r.repeat_interval,
+  canSnooze: r.code !== legalFollowupNotificationCode && r.can_snooze,
+  allowRepeat: r.code !== legalFollowupNotificationCode && r.allow_repeat,
+  repeatInterval: r.code === legalFollowupNotificationCode ? "none" : r.repeat_interval,
   notifyManagers: r.notify_managers,
-  notifyOwner: r.notify_owner,
+  notifyOwner: r.code === legalFollowupNotificationCode || r.notify_owner,
   reviewed: r.reviewed,
   notifySubject: r.notify_subject,
   positionKeys: r.position_keys,
-  minIntervalHours: r.min_interval_hours,
+  minIntervalHours: r.code === legalFollowupNotificationCode ? r.min_interval_hours ?? 4 : r.min_interval_hours,
   latestOnly: r.latest_only,
   completeOnClick: r.complete_on_click,
   employeeIds: r.employee_ids,
@@ -116,6 +117,9 @@ export const inboxFilter = `n.recipient_user_id=$1 AND ${nonLegacyNegativeStockN
  AND (n.code NOT IN (${ownerNoticeCodesSql}) OR EXISTS(
  SELECT 1 FROM users owner_recipient WHERE owner_recipient.id=$1
  AND owner_recipient.owner AND NOT owner_recipient.archived AND NOT owner_recipient.suspended
+ ))
+ AND (n.code<>'${legalFollowupNotificationCode}' OR EXISTS(
+   SELECT 1 FROM users legal_recipient WHERE legal_recipient.id=$1 AND ${legalFollowupRecipient("legal_recipient")}
  ))
  AND ${currentNotification}
  AND (n.code NOT IN ('MEMO_RECEIVED','MEMO_REPLY','MEMO_APPROVAL','MEMO_COMPLETED','MEMO_FOLLOW','MEMO_DUE') OR n.subject_employee_id=$3::integer OR $4::boolean)
@@ -211,9 +215,9 @@ export const notificationDTO = (
   groupCount: Number(r.group_count ?? 1),
   groupUnread: Number(r.group_unread ?? (r.read_at ? 0 : 1)),
   completeOnClick: r.complete_on_click,
-  canSnooze: !r.completed_at && r.can_snooze,
+  canSnooze: r.code !== legalFollowupNotificationCode && !r.completed_at && r.can_snooze,
   canRepeat:
-    !r.completed_at && r.allow_repeat && r.template_enabled && r.implemented,
+    r.code !== legalFollowupNotificationCode && !r.completed_at && r.allow_repeat && r.template_enabled && r.implemented,
   canAssign: r.code !== companyExternalDesktopActivityCode && !r.completed_at && general && r.company_id !== null && !memoNotificationCodes.includes(r.code) && !pendingCashboxCodes.includes(r.code),
   href: stoppedPurchaseHref(r) ?? salesReturnInvoiceHref(r) ?? expiryFollowUpHref(r) ?? orderLevelReportHref(r) ?? r.href ?? null,
 });
@@ -462,7 +466,7 @@ export async function refreshNotificationReminders(
     await client.query(
       notificationSelect +
         ` WHERE n.company_id IS NOT DISTINCT FROM $1::integer AND ${nonLegacyNegativeStockNotice} AND n.completed_at IS NULL
- AND n.code<>'${companyExternalDesktopActivityCode}'
+ AND n.code NOT IN ('${companyExternalDesktopActivityCode}','${legalFollowupNotificationCode}')
  AND ${stoppedPurchaseNotificationIsEligible}
  AND ${currentNotification} AND ((n.next_reminder_at<=clock_timestamp() AND COALESCE(s.allow_repeat,false) AND COALESCE(s.enabled,t.implemented)) OR n.snoozed_until<=clock_timestamp())
  AND (n.snoozed_until IS NULL OR n.snoozed_until<=clock_timestamp()) ORDER BY n.id FOR UPDATE OF n`,
