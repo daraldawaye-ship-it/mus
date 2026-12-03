@@ -123,8 +123,13 @@ export function mutationSecurity(origin: string): RequestHandler {
       next(new HttpError(403, "csrf", "رمز حماية الطلب غير صالح"));
       return;
     }
-    if (!req.is("application/json")) {
-      next(new HttpError(415, "content_type", "الطلب يتطلب JSON"));
+    // Only legal-file uploads accept raw bytes. Same-Origin and CSRF checks
+    // above still apply; the route checks upload rights before reading its body.
+    const binaryLegalUpload = req.method === "POST" && req.auth &&
+      /^\/legal\/(?:intake|cases\/[1-9]\d*\/intake-upload)\/?$/.test(req.path);
+    if (!req.is("application/json") && !(binaryLegalUpload && req.is("application/octet-stream"))) {
+      next(new HttpError(415, "content_type", binaryLegalUpload
+        ? "رفع المرفق يتطلب ملفًا" : "الطلب يتطلب JSON"));
       return;
     }
     next();

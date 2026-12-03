@@ -5,6 +5,7 @@ import express,{type ErrorRequestHandler} from "express";
 import {PGlite} from "@electric-sql/pglite";
 import type {Pool} from "pg";
 import type {User} from "../packages/contracts/src/index.ts";
+import {mutationSecurity} from "../apps/api/src/http.ts";
 import {legalIntakeRoutes} from "../apps/api/src/routes-legal-intake.ts";
 
 test("case editor uploads privately; only owner can remove a verified staging original",async()=>{
@@ -32,18 +33,28 @@ test("case editor uploads privately; only owner can remove a verified staging or
  const pool={query,connect:async()=>({query,release:()=>{}})} as unknown as Pool;
  const app=express();app.use(express.json());
  app.use((req,_res,next)=>{const id=Number(req.get("x-test-user")??"1");req.auth={user:{id,owner:id===1,displayName:"fixture",archived:false,suspended:false} as User,tokenHash:"fixture",csrf:"fixture"};next();});
+ const siteOrigin="https://legal-intake.test";
+ app.use(mutationSecurity(siteOrigin));
+ app.post("/unrelated",(_req,res)=>res.json({ok:true}));
  app.use(legalIntakeRoutes(pool));
  const fail:ErrorRequestHandler=(err,_req,res,_next)=>{res.status(err.status??500).json({error:err.code??err.message});};
  app.use(fail);
  const s=app.listen(0,"127.0.0.1");await new Promise<void>(r=>s.once("listening",r));
  const origin="http://127.0.0.1:"+(s.address() as {port:number}).port;
  const call=async(path:string,user=1,params:RequestInit={})=>{
-   const res=await fetch(origin+path,{...params,headers:{"x-test-user":String(user),...params.headers}});
+   const res=await fetch(origin+path,{...params,headers:{"x-test-user":String(user),"origin":siteOrigin,"x-csrf-token":"fixture",...params.headers}});
    return {status:res.status,data:await res.json()};
  };
  const pdf=Buffer.from("%PDF-1.4\nfixture");
  const upload=(caseId:number,user:number)=>call("/legal/cases/"+caseId+"/intake-upload",user,{method:"POST",headers:{"content-type":"application/octet-stream","x-legal-filename":"case.pdf"},body:new Uint8Array(pdf)});
  try{
+  const binary={method:"POST",body:new Uint8Array(pdf)};
+  const uploadHeaders={"content-type":"application/octet-stream","x-legal-filename":"fixture.pdf"};
+  assert.equal((await call("/legal/intake",15,{...binary,headers:{...uploadHeaders,origin:"https://other.test"}})).status,403);
+  assert.equal((await call("/legal/intake",15,{...binary,headers:{...uploadHeaders,"x-csrf-token":"wrong"}})).status,403);
+  assert.equal((await call("/unrelated",15,{...binary,headers:uploadHeaders})).status,415);
+  assert.equal((await call("/legal/intake/1/finish",1,{...binary,headers:uploadHeaders})).status,415);
+  assert.equal((await call("/unrelated",15,{method:"POST",headers:{"content-type":"application/json"},body:"{}"})).status,200);
   assert.equal((await upload(21,15)).status,403);
   assert.equal((await upload(20,16)).status,403);
   const received=await upload(20,15);assert.equal(received.status,201,JSON.stringify(received));
