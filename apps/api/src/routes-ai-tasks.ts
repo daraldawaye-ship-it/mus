@@ -1,3 +1,4 @@
+import {legalPriorityReportReady,legalPriorityReportSource} from "./services/legal-followup-notification-scope.ts";
 import { Router } from "express";
 import type { Pool, QueryResultRow } from "pg";
 import { z } from "zod";
@@ -34,6 +35,13 @@ const taskQuery = `SELECT t.*, g.*, g.created_at AS task_created_at, c.name AS c
   FROM ai_tasks t JOIN general_table g ON g.general_table_id=t.task_id
   LEFT JOIN companies c ON c.id=t.company_id
   WHERE (g.general_table_table_name=$1 OR t.private_title IS NOT NULL)`;
+
+export const legalNoticeDigestSchema=z.object({
+  labels:z.array(z.object({
+    label:z.string().trim().min(1).max(32).regex(/^[\p{L}\p{M}\p{N} .-]+$/u),
+    caseIds:z.array(z.number().int().positive().max(2147483647)).max(10),
+  }).strict()).max(12).refine(items=>new Set(items.map(x=>x.label)).size===items.length,"لا تكرر أسماء القضايا"),
+}).strict();
 
 type Run = {
   id: number;
@@ -232,10 +240,42 @@ export function aiTaskRoutes(pool: Pool) {
         WHERE r.kind='report' AND r.source_issuer=$1 AND r.status=$2 AND length(btrim(r.body))>0
           AND NOT EXISTS (SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)
         ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
-      ["تقرير أولويات متابعة القضايا #1525","جاهز للعرض"],
+      [legalPriorityReportSource,legalPriorityReportReady],
     );
     const report=rows[0];
     res.json({report:report ? {id:report.id,publishedAt:new Date(report.created_at).toISOString(),summary:report.body} : null});
+  }));
+
+  router.put("/ai-tasks/legal-followup-report/:reportId/notice-labels",handler(async(req,res)=>{
+    const reportId=id(req.params.reportId),input=parse(legalNoticeDigestSchema,req.body);
+    const digest=await transaction(pool,async client=>{
+      const user=await currentActor(client,actor(req));
+      if(!user.owner||user.suspended)throw new HttpError(403,"owner_only","للمالك فقط");
+      const report=await client.query(
+        `SELECT id FROM legal_records r WHERE r.id=$1 AND r.kind='report' AND r.source_issuer=$2 AND r.status=$3
+         AND NOT EXISTS(SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id) FOR UPDATE`,
+        [reportId,legalPriorityReportSource,legalPriorityReportReady]);
+      if(!report.rowCount)missing();
+      const caseIds=[...new Set(input.labels.flatMap(l=>l.caseIds))];
+      if(caseIds.length&&(await client.query("SELECT id FROM legal_cases WHERE id=ANY($1::int[])",[caseIds])).rowCount!==caseIds.length)
+        throw new HttpError(400,"invalid_case","أحد أرقام القضايا في مختصر التنبيه غير موجود");
+      const row=(await client.query(
+        `INSERT INTO legal_priority_notice_digests(report_id,labels,updated_by) VALUES($1,$2::jsonb,$3)
+          ON CONFLICT(report_id) DO UPDATE SET labels=EXCLUDED.labels,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()
+          RETURNING report_id,labels,updated_at`,[reportId,JSON.stringify(input.labels),user.id])).rows[0];
+      return row;
+    });
+    res.json({digest});
+  }));
+  router.get("/ai-tasks/legal-followup-report/:reportId/notice-labels",handler(async(req,res)=>{
+    const user=await currentActor(pool,actor(req),false);
+    if(!user.owner||user.suspended)throw new HttpError(403,"owner_only","للمالك فقط");
+    const reportId=id(req.params.reportId);
+    const {rows}=await pool.query(
+      `SELECT d.report_id,d.labels,d.updated_at FROM legal_priority_notice_digests d JOIN legal_records r ON r.id=d.report_id
+        WHERE d.report_id=$1 AND r.kind='report' AND r.source_issuer=$2 AND r.status=$3
+          AND NOT EXISTS(SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)`,[reportId,legalPriorityReportSource,legalPriorityReportReady]);
+    res.json({digest:rows[0]??null});
   }));
 
   router.get("/ai-tasks/:id/history", handler(async (req, res) => {

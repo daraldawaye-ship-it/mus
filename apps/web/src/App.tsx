@@ -1186,10 +1186,12 @@ function CompanyContent({
 }
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, pendingLogoutRedirect } = useSession();
+  const location=useLocation();
+  const legalNotice=location.pathname==="/legal-cases"&&new URLSearchParams(location.search).get("from")==="legal-notice";
   return user ? (
     children
   ) : (
-    <Navigate to={pendingLogoutRedirect ? "/" : "/login"} replace />
+    <Navigate to={pendingLogoutRedirect ? "/" : legalNotice ? "/login?next=legal-tasks" : "/login"} replace />
   );
 }
 function Workspace() {

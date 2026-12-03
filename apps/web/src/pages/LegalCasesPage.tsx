@@ -145,6 +145,8 @@ export function LegalCasesPage() {
  const updateCaseFilter=(key:keyof typeof caseFilters,value:string)=>{setCaseFilters(filters=>({...filters,[key]:value}));setPage(1);};
  const sortCases=(key:string)=>{setCaseSort(current=>({key,direction:current.key===key&&current.direction==="asc"?"desc":"asc"}));setPage(1);};
  const [activePanel,setActivePanel]=useState<"cases"|"tasks">(caseId>0?"cases":"tasks");
+ const noticeTasks=params.get("from")==="legal-notice"&&!caseId&&!globalKind;
+ useEffect(()=>{if(noticeTasks)setActivePanel("tasks");},[noticeTasks]);
  const [unlinkedPage,setUnlinkedPage]=useState(1),[unlinkedSearch,setUnlinkedSearch]=useState("");
  const [caseEdit,setCaseEdit]=useState(false),[caseNew,setCaseNew]=useState(false),[caseDraft,setCaseDraft]=useState<CaseForm>(emptyCase);
  const [entryEdit,setEntryEdit]=useState<number|"new"|null>(null),[entryDraft,setEntryDraft]=useState<RecordForm>(entryForm("fact",0));

@@ -30,18 +30,31 @@ self.addEventListener("push", event => {
 });
 self.addEventListener("notificationclick",event=>{
   event.notification.close();
-  const path=event.notification.data?.url??"/notifications";
-  const target=new URL(path,self.location.origin);
-  if(target.origin!==self.location.origin)return;
   event.waitUntil((async()=>{
-    const clients=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-    for(const client of clients){
-      if(new URL(client.url).origin===self.location.origin){
-        await client.navigate(target.href);
-        return client.focus();
-      }
+    const path=event.notification.data?.url??"/notifications";
+    let target;
+    try { target=new URL(path,self.location.origin); } catch { return; }
+    if(target.origin!==self.location.origin)return;
+    // Normalize previously delivered legal alerts too. A legal push opens the
+    // installed app directly when Android can handle the destination.
+    const legal=target.pathname==="/legal-cases"&&!target.searchParams.has("case")&&!target.searchParams.has("list");
+    if(legal)target.searchParams.set("from","legal-notice");
+    let windows=[];
+    try { windows=await self.clients.matchAll({type:"window",includeUncontrolled:true}); } catch { /* try opening directly */ }
+    const same=windows.filter(c=>{try{return new URL(c.url).origin===target.origin;}catch{return false;}});
+    for(const client of same.filter(c=>c.url===target.href)){
+      try { await client.focus();return; } catch { /* continue to OS/openWindow */ }
     }
-    return self.clients.openWindow(target.href);
+    if(legal){
+      try { const opened=await self.clients.openWindow(target.href);if(opened)return; } catch { /* try an existing app window */ }
+    }
+    for(const client of same){
+      try{
+        const arrived=await client.navigate(target.href);
+        if(arrived){try{await arrived.focus();}catch{/* route still changed */}return;}
+      }catch{/* an obsolete tab must not consume the click */}
+    }
+    if(!legal)try { await self.clients.openWindow(target.href); } catch { /* unavailable */ }
   })());
 });
 

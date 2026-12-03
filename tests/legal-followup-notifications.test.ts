@@ -13,7 +13,7 @@ test("legal follow-up notifies eligible users with accessible overdue tasks, res
    CREATE TABLE users(id int PRIMARY KEY,owner bool,archived bool DEFAULT false,suspended bool DEFAULT false);
    CREATE TABLE user_site_traits(user_id int,traits text[],CONSTRAINT user_site_traits_traits_check CHECK(cardinality(traits)<=12));
    CREATE TABLE page_settings(company_id int,page_key text,enabled bool);
-   CREATE TABLE legal_records(id int,kind text,status text,due_at timestamptz);
+   CREATE TABLE legal_records(id int PRIMARY KEY,kind text,status text,due_at timestamptz,source_issuer text,body text,created_at timestamptz DEFAULT now());
    CREATE TABLE legal_cases(id int,next_hearing date);
    CREATE TABLE legal_record_cases(record_id int,case_id int);
    CREATE TABLE legal_case_access(case_id int,user_id int);
@@ -33,19 +33,26 @@ test("legal follow-up notifies eligible users with accessible overdue tasks, res
    INSERT INTO users(id,owner) VALUES(1,true),(2,false),(3,false),(4,false),(5,false);
    UPDATE users SET suspended=true WHERE id=5;
    INSERT INTO legal_cases VALUES(9,NULL);
-   INSERT INTO legal_records VALUES(8,'task','pending',clock_timestamp()-interval '1 day');
+   INSERT INTO legal_records(id,kind,status,due_at) VALUES(8,'task','pending',clock_timestamp()-interval '1 day');
    INSERT INTO legal_record_cases VALUES(8,9);
    INSERT INTO legal_case_access VALUES(9,2),(9,3),(9,5);
   `);
   await db.exec(await readFile("apps/api/migrations/20261203_zzz_legal_followup_notices.sql","utf8"));
+  await db.exec(await readFile("apps/api/migrations/20261203_zzzz_legal_notice_digest.sql","utf8"));
+  await db.exec(`INSERT INTO legal_records(id,kind,source_issuer,status,body) VALUES
+    (20,'report','تقرير أولويات متابعة القضايا #1525','جاهز للعرض','تقرير مفصل');
+    INSERT INTO legal_priority_notice_digests(report_id,labels) VALUES
+    (20,'[{"label":"خاص بالمالك","caseIds":[]},{"label":"فهد","caseIds":[9]},{"label":"لا صلاحية","caseIds":[10]}]'::jsonb)`);
   await db.exec("INSERT INTO user_site_traits VALUES(2,ARRAY['legalCasesFollowup']),(3,ARRAY['legalCasesAllowed']),(4,ARRAY['legalCasesFollowup']),(5,ARRAY['legalCasesFollowup'])");
   const client={query:async(sql:string,args:unknown[]=[])=>{const r=await db.query(sql,args);return {...r,rowCount:r.rows.length||r.affectedRows||0};}} as unknown as PoolClient;
   const kind=await effectiveTemplate(client,null,"LEGAL_TASK_FOLLOWUP");
   assert.equal(kind?.minIntervalHours,4);assert.equal(kind.latestOnly,true);
   assert.equal(await scanLegalFollowupNotifications(client),2);
   assert.equal(await scanLegalFollowupNotifications(client),0);
-  const list=()=>db.query<{recipient_user_id:number;href:string;completed_at:Date|null}>("SELECT recipient_user_id,href,completed_at FROM notifications ORDER BY id");
-  assert.deepEqual((await list()).rows.map(r=>[r.recipient_user_id,r.href]),[[1,"/legal-cases"],[2,"/legal-cases"]]);
+  const list=()=>db.query<{recipient_user_id:number;href:string;message:string;completed_at:Date|null}>("SELECT recipient_user_id,href,message,completed_at FROM notifications ORDER BY id");
+  assert.deepEqual((await list()).rows.map(r=>[r.recipient_user_id,r.href,r.message]),[
+    [1,"/legal-cases?from=legal-notice","خاص بالمالك، فهد، لا صلاحية"],[2,"/legal-cases?from=legal-notice","فهد"],
+  ]);
   await db.exec("UPDATE notifications SET created_at=clock_timestamp()-interval '5 hours'; DELETE FROM user_site_traits WHERE user_id=2;");
   assert.equal(await scanLegalFollowupNotifications(client),1);
   assert.equal((await list()).rows.filter(r=>r.recipient_user_id===1&&!r.completed_at).length,1);

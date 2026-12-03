@@ -1,4 +1,4 @@
-import {legalFollowupNotificationCode,legalFollowupRecipient} from "./legal-followup-notification-scope.ts";
+import {legalFollowupNotificationCode,legalFollowupRecipient,legalFollowupTaskHref} from "./legal-followup-notification-scope.ts";
 import type { PoolClient, QueryResultRow } from "pg";
 import type {
   NotificationRecord,
@@ -219,7 +219,7 @@ export const notificationDTO = (
   canRepeat:
     r.code !== legalFollowupNotificationCode && !r.completed_at && r.allow_repeat && r.template_enabled && r.implemented,
   canAssign: r.code !== companyExternalDesktopActivityCode && !r.completed_at && general && r.company_id !== null && !memoNotificationCodes.includes(r.code) && !pendingCashboxCodes.includes(r.code),
-  href: stoppedPurchaseHref(r) ?? salesReturnInvoiceHref(r) ?? expiryFollowUpHref(r) ?? orderLevelReportHref(r) ?? r.href ?? null,
+  href: r.code === legalFollowupNotificationCode ? legalFollowupTaskHref : stoppedPurchaseHref(r) ?? salesReturnInvoiceHref(r) ?? expiryFollowUpHref(r) ?? orderLevelReportHref(r) ?? r.href ?? null,
 });
 export async function nextReminder(
   client: PoolClient,

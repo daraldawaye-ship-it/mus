@@ -160,6 +160,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   const marketField = searchParams.get("marketField");
   const marketReturn = /^[1-9][0-9]{0,9}$/.test(marketCard) && Number(marketCard)<=2147483647 && isMarketMissingField(marketField)
     ? marketMissingFieldPath(Number(marketCard),marketField,true) : null;
+  const legalReturn = searchParams.get("next")==="legal-tasks"?"/legal-cases?from=legal-notice":null;
   const oauthReturn = searchParams.get("returnTo");
   const safeReturn = oauthReturn?.startsWith("/oauth/authorize?") &&
     !oauthReturn.includes("\\") && !oauthReturn.includes("//") ? oauthReturn : null;
@@ -207,7 +208,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
     return () => window.removeEventListener("pageshow",resetRestoredPassword);
   }, [allowPasswordAutofill]);
 
-  if (user && !requiresOnlineLogin) return <Navigate to={marketReturn ?? "/"} replace />;
+  if (user && !requiresOnlineLogin) return <Navigate to={marketReturn ?? legalReturn ?? "/"} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -232,7 +233,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         window.location.assign(safeReturn);
         return;
       }
-      navigate(marketReturn ?? "/", { replace: true });
+      navigate(marketReturn ?? legalReturn ?? "/", { replace: true });
     } catch (cause) {
       if (guard.isCurrent()) setError(messageOf(cause));
     } finally {
@@ -286,7 +287,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         window.location.assign(safeReturn);
         return;
       }
-      navigate(marketReturn ?? "/", { replace: true });
+      navigate(marketReturn ?? legalReturn ?? "/", { replace: true });
     } catch (cause) {
       if (!guard.isCurrent()) return;
       // When online discovery is impossible, the same password step may unlock

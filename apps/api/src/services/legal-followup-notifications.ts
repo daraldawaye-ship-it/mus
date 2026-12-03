@@ -1,10 +1,9 @@
 import type {Pool,PoolClient} from "pg";
 import {transaction} from "../db.ts";
 import {effectiveTemplate,emitNotification} from "./notifications.ts";
-import {legalFollowupNotificationCode,legalFollowupRecipient} from "./legal-followup-notification-scope.ts";
+import {legalFollowupNotificationCode,legalFollowupRecipient,legalFollowupTaskHref,legalPriorityReportSource,legalPriorityReportReady} from "./legal-followup-notification-scope.ts";
 
-const href="/legal-cases";
-const message="توجد مهام في القضايا تحتاج إلى متابعة.";
+const fallback="توجد مهام في القضايا تحتاج إلى متابعة.";
 const defaultHours=4;
 
 export async function scanLegalFollowupNotifications(client:PoolClient) {
@@ -16,8 +15,8 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
   const template=await effectiveTemplate(client,null,legalFollowupNotificationCode);
   if(!template?.enabled||!template.implemented)return 0;
   const hours=template.minIntervalHours??defaultHours;
-  const {rows}=await client.query<{id:number}>(`
-    SELECT u.id FROM users u WHERE ${legalFollowupRecipient("u")}
+  const {rows}=await client.query<{id:number;owner:boolean}>(`
+    SELECT u.id,u.owner FROM users u WHERE ${legalFollowupRecipient("u")}
     AND NOT EXISTS(SELECT 1 FROM notifications n
       WHERE n.company_id IS NULL AND n.recipient_user_id=u.id AND n.code=$1
       AND ((NOT n.silent_update AND n.created_at>clock_timestamp()-$2::int*interval '1 hour')
@@ -34,11 +33,37 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
           SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=u.id
         ))))
     ) ORDER BY u.id LIMIT 100`,[legalFollowupNotificationCode,hours]);
-  for(const {id} of rows){
+  if(!rows.length)return 0;
+  const latest=(await client.query<{labels:{label:string;caseIds:number[]}[]|null}>(
+    `SELECT d.labels FROM (
+       SELECT r.id FROM legal_records r
+       WHERE r.kind='report' AND r.source_issuer=$1 AND r.status=$2 AND length(btrim(r.body))>0
+         AND NOT EXISTS(SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)
+       ORDER BY r.created_at DESC,r.id DESC LIMIT 1
+      ) latest LEFT JOIN legal_priority_notice_digests d ON d.report_id=latest.id`,
+    [legalPriorityReportSource,legalPriorityReportReady])).rows[0]?.labels??[];
+  const caseIds=[...new Set(latest.flatMap(l=>l.caseIds))];
+  const grants=caseIds.length?(await client.query<{user_id:number;case_id:number}>(
+    "SELECT user_id,case_id FROM legal_case_access WHERE user_id=ANY($1::int[]) AND case_id=ANY($2::int[])",
+    [rows.filter(u=>!u.owner).map(u=>u.id),caseIds])).rows:[];
+  const byUser=new Map<number,Set<number>>();
+  for(const row of grants){
+    if(!byUser.has(row.user_id))byUser.set(row.user_id,new Set());
+    byUser.get(row.user_id)!.add(row.case_id);
+  }
+  for(const {id,owner} of rows){
+    const allowed=byUser.get(id);
+    const labels=latest.filter(l=>owner||(l.caseIds.length>0&&l.caseIds.every(key=>allowed?.has(key)))).map(l=>l.label);
+    let message="";
+    for(const label of labels){
+      const next=message?message+"، "+label:label;
+      if(next.length>170)break;
+      message=next;
+    }
     const eventKey="legal:follow-up:"+new Date().toISOString()+":"+id;
     await emitNotification(client,{
       code:legalFollowupNotificationCode,companyId:null,subjectUserId:id,explicitSubjectOnly:true,
-      subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message,href,
+      subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message:message||fallback,href:legalFollowupTaskHref,
     });
   }
   return rows.length;
