@@ -63,7 +63,13 @@ test("explanation edits reject stale tokens, preserve metadata, and advance mill
   const nodeId = inserted.rows[0].id;
   const router = explanationRoutes(poolAdapter(db));
   const invoke = (method: "get" | "patch" | "post", path: string, body: unknown = {}, user = owner, id = nodeId) => {
-    const route = router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]);
+    const route = router.stack.find(layer => {
+      const route = layer.route;
+      if (!route || route.path !== path || !("methods" in route)) return false;
+      const methods = route.methods;
+      return typeof methods === "object" && methods !== null &&
+        method in methods && Reflect.get(methods, method) === true;
+    });
     assert(route?.route, `${method} ${path}`);
     const handler = route.route.stack[0].handle as RequestHandler;
     return new Promise<ApiResult>((resolve, reject) => {

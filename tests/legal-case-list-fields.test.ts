@@ -34,7 +34,8 @@ test("case list fields persist, preserve omitted values for older clients and en
  const server=app.listen(0,"127.0.0.1");await new Promise<void>(resolve=>server.once("listening",resolve));
  t.after(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve()));await db.close();});
  const addr=server.address();assert(addr&&typeof addr!=="string");
- async function call(method:string,path:string,body?:unknown){const r=await fetch(`http://127.0.0.1:${addr.port}${path}`,{method,headers:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
+ const port=addr.port;
+ async function call(method:string,path:string,body?:unknown){const r=await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
  const created=await call("POST","/legal/cases",{title:"Test case",caseType:"تجارية",lastHearing:"2026-11-07"});
  assert.equal(created.status,201,JSON.stringify(created.data));
  const id=created.data.record.id;
@@ -71,5 +72,5 @@ test("case list fields persist, preserve omitted values for older clients and en
   assert.equal((await call("GET","/legal/cases?sortBy="+sortBy)).status,200);
  assert.equal((await call("GET","/legal/cases?sortBy=__proto__")).status,400);
  assert.equal((await call("GET","/legal/cases?sortDir=invalid")).status,400);
- assert.equal((await db.query("SELECT count(*)::int n FROM audit_events")).rows[0]!.n,3);
+ assert.equal((await db.query<{n:number}>("SELECT count(*)::int n FROM audit_events")).rows[0]!.n,3);
 });
