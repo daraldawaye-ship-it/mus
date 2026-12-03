@@ -26,10 +26,15 @@ import { transaction } from "./db.ts";
 export function stagingUrl(value: string): boolean {
   try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.hash && /^sdmntpr[a-z0-9]+\.oaiusercontent\.com$/.test(u.hostname) && /^\/files\/[a-zA-Z0-9-]+\/raw$/.test(u.pathname); } catch { return false; }
 }
+const inlineStagingBase64Limit = 60 * 1024;
+const inlineStagingExpandedLimit = 2 * 1024 * 1024;
 export const stagingImportSchema = z.object({
   idempotencyKey: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  url: z.string().max(5000).refine(stagingUrl),
-}).strict();
+  url: z.string().max(5000).refine(stagingUrl).optional(),
+  gzipBase64: z.string().min(4).max(inlineStagingBase64Limit)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/)
+    .refine(s=>Buffer.from(s,"base64").toString("base64")===s).optional(),
+}).strict().refine(v=>!!v.url!==!!v.gzipBase64,"Provide exactly one import transport");
 const imageFilenameSection = "أسماء الصور";
 export const imageFilenameColumns = ["اسم الملف","الاسم عربي من الملف","الاسم عربي من الموقع","معرف الصنف من الموقع","حالة السجل","اسم الملف المضغوط"] as const;
 const cleanFilename = z.string().min(1).max(600).refine(s => Array.from(s).every(c => c.charCodeAt(0)>=32 && c.charCodeAt(0)!==127));
@@ -169,12 +174,19 @@ async function receiveBundle(db:PoolClient, input:z.infer<typeof stagingImportSc
   const dir=await mkdtemp(join(tmpdir(),"market-staging-")), path=join(dir,"bundle.ndjson");
   let inTransaction=false;
   try {
-    const response=await fetch(input.url,{redirect:"error",signal:AbortSignal.timeout(180000)});
-    if(!response.ok || !response.body)throw new Error("download_failed");
+    let stream:Readable;
+    if (input.gzipBase64) {
+      stream=Readable.from([Buffer.from(input.gzipBase64,"base64")]);
+    } else {
+      const response=await fetch(input.url!,{redirect:"error",signal:AbortSignal.timeout(180000)});
+      if(!response.ok || !response.body)throw new Error("download_failed");
+      stream=Readable.fromWeb(response.body as never);
+    }
+    const expandedLimit=input.gzipBase64?inlineStagingExpandedLimit:300000000;
     const hash=createHash("sha256");let bytes=0,compressed=0;
     const boundCompressed=new Transform({transform(chunk,_encoding,callback){compressed+=chunk.length;callback(compressed>100000000?new Error("compressed_limit"):null,chunk);}});
-    const bound=new Transform({transform(chunk,_encoding,callback){bytes+=chunk.length;hash.update(chunk);callback(bytes>300000000?new Error("expanded_limit"):null,chunk);}});
-    await pipeline(Readable.fromWeb(response.body as never),boundCompressed,createGunzip(),bound,createWriteStream(path));
+    const bound=new Transform({transform(chunk,_encoding,callback){bytes+=chunk.length;hash.update(chunk);callback(bytes>expandedLimit?new Error("expanded_limit"):null,chunk);}});
+    await pipeline(stream,boundCompressed,createGunzip(),bound,createWriteStream(path));
     if(hash.digest("hex")!==input.sha256)throw new Error("bundle_hash");
     await db.query("BEGIN");inTransaction=true;
     await db.query("SET LOCAL statement_timeout='30s'");

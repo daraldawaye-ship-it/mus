@@ -5,11 +5,21 @@ import { Pool } from 'pg';
 import { createMarketApp } from '../apps/api/src/market/app.ts';
 import { signMarketRequest } from '../apps/api/src/market/transport.ts';
 import type { User } from '../packages/contracts/src/index.ts';
-import { loadStagingLines, stagingUrl } from '../apps/api/src/routes-market-staging.ts';
+import { loadStagingLines, stagingImportSchema, stagingUrl } from '../apps/api/src/routes-market-staging.ts';
 import { createMarketDatabase } from '../apps/api/src/market/database.ts';
 test('staging downloads only exact transfer hosts without redirects or credentials',()=>{
  assert.equal(stagingUrl('https://sdmntprwest.oaiusercontent.com/files/abc-123/raw?sig=x'),true);
  for(const s of ['http://sdmntprwest.oaiusercontent.com/files/a/raw','https://127.0.0.1/files/a/raw','https://sdmntprwest.oaiusercontent.com.evil.com/files/a/raw','https://user:pass@sdmntprwest.oaiusercontent.com/files/a/raw','https://sdmntprwest.oaiusercontent.com:444/files/a/raw']) assert.equal(stagingUrl(s),false);
+});
+test('small inline staging bundle requires exactly one bounded transport',()=>{
+ const base={idempotencyKey:randomUUID(),sha256:'a'.repeat(64)};
+ const url='https://sdmntprwest.oaiusercontent.com/files/abc-123/raw?sig=x';
+ const gzipBase64='H4sI';
+ assert.equal(stagingImportSchema.safeParse({...base,url}).success,true);
+ assert.equal(stagingImportSchema.safeParse({...base,gzipBase64}).success,true);
+ for(const body of [base,{...base,url,gzipBase64},{...base,gzipBase64:'AB=='},
+    {...base,gzipBase64:'AAAA'.repeat(15361)},{...base,url:'https://example.org/files/a/raw'}])
+  assert.equal(stagingImportSchema.safeParse(body).success,false);
 });
 test('raw source integrity, exact decimals, rollback and duplicate protection',{skip:!process.env.MARKET_TEST_DATABASE_URL},async()=>{
  const schema='staging_test_'+randomUUID().replaceAll('-','');

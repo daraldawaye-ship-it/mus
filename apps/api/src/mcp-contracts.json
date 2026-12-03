@@ -8904,14 +8904,32 @@
           "type": "string",
           "maxLength": 5000,
           "description": "HTTPS signed transfer URL at sdmntpr*.oaiusercontent.com /files/<id>/raw. Gzip NDJSON only; no redirects."
+        },
+        "gzipBase64": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 61440,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "description": "Optional bounded inline gzip NDJSON for small owner-authorized staging imports. Exactly one of url or gzipBase64."
         }
       },
       "required": [
         "idempotencyKey",
-        "sha256",
-        "url"
+        "sha256"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "gzipBase64"
+          ]
+        }
+      ]
     }
   },
   "GET /medicine-market/staging": {
