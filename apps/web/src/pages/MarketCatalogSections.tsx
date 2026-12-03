@@ -1,8 +1,9 @@
 import type { MarketCardSort } from "../../../../packages/contracts/src/medicine-market";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useSession } from "../api";
-import { useMarketQuery } from "../market-query";
+import { useMarketOffline, useMarketQuery } from "../market-query";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { Button, Notice } from "../ui";
 import { errorMessage } from "../phase2";
@@ -14,6 +15,7 @@ import "./MarketCatalogSections.css";
 import { MarketCardCounts } from "./MarketCardStatistics";
 import { MarketCardIcon, hasMarketCardImage } from "../MarketCardIcon";
 import type { MarketNavigationSource } from "./market-navigation";
+import { marketMissingFieldLabel, marketMissingFieldPath, type MarketMissingField } from "./market-missing-field";
 
 type MarketType = MarketMeta["types"][number];
 type CardPage = { items: MarketCard[]; total: number; page: number; pageSize: number };
@@ -50,16 +52,73 @@ function CompactRelation({ id }: { id: number }) {
   return <>{result.data?.card.name ?? `كرت #${id}`}</>;
 }
 
+function MedicineListCard({item, type, onOpen}: {
+  item: MarketCard; type?: MarketType; onOpen: (id: number)=>void;
+}) {
+  const {user, employeePreview}=useSession();
+  const facts=item.medicineListFacts;
+  const online=!useMarketOffline();
+  const browseable=item.status==="published"&&!item.archived;
+  const canSuggest=browseable&&online&&!user?.suspended&&!user?.archived&&!employeePreview;
+  const english=typeof item.data.englishName==="string" ? item.data.englishName.trim() : "";
+  const status=item.archived?"مؤرشف":item.status==="pending"?"بانتظار المصادقة":"";
+  const prices=(["defaultSalePrice","purchasePrice"] as const).filter(key =>
+    type?.fields.some(field => field.key===key&&field.visibility==="public")&&hasValue(item.data[key]));
+  const missing=(field:MarketMissingField)=>canSuggest
+    ? <Link className="market-medicine-tile-suggest" lang="ar" title={marketMissingFieldLabel[field]}
+        to={marketMissingFieldPath(item.id,field,!!user)}>{marketMissingFieldLabel[field]}</Link>
+    : null;
+  const compositionId=typeof item.data.compositionId==="number"?item.data.compositionId:0;
+  const agentId=typeof item.data.agentId==="number"?item.data.agentId:0;
+  // Pages cached before the new compact projection still open normally.
+  const relation=(key:"compositionId"|"agentId",id:number,label:string|null|undefined)=>
+    id ? (label ?? (facts ? null : <CompactRelation id={id}/>)) : missing(key);
+  return <article className="market-compact-card market-medicine-tile"
+    data-market-card-id={item.id} data-market-medicine-tile="" dir="rtl">
+    <div className="market-medicine-tile-title">
+      <a className="market-medicine-tile-open" href={`${ROOT}?card=${item.id}`}
+        role="button" aria-label={`فتح الكرت: ${item.name}${status ? " — "+status : ""}`}
+        onClick={event=>{
+          if(browseable&&(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey))return;
+          event.preventDefault();onOpen(item.id);
+        }}
+        onKeyDown={event=>{if(event.key===" "){event.preventDefault();onOpen(item.id);}}}>
+        <bdi title={item.name}>{item.name}</bdi>
+      </a>
+      <span className="market-medicine-tile-english" dir="ltr" lang="en">
+        {english ? <bdi title={english}>{english}</bdi> : missing("englishName")}
+      </span>
+    </div>
+    <span className="market-medicine-tile-photo"><MarketCardIcon card={item}/></span>
+    <div className="market-medicine-tile-line market-medicine-tile-line-two">
+      <span title={facts?.dosageForm ?? ""}>{facts?.dosageForm}</span>
+      <span title={facts?.composition ?? ""}>{relation("compositionId",compositionId,facts?.composition)}</span>
+    </div>
+    <div className="market-medicine-tile-line market-medicine-tile-line-three">
+      <span title={facts?.classification ?? ""}>{facts?.classification}</span>
+      <span title={facts?.agent ?? ""}>{relation("agentId",agentId,facts?.agent)}</span>
+    </div>
+    <span className="market-medicine-tile-reserved" aria-hidden="true" />
+    <div className="market-medicine-tile-footer">
+      <span className="market-medicine-tile-prices">{prices.map(key=>
+        <span key={key} title={key==="defaultSalePrice"?"سعر البيع الافتراضي":"سعر الشراء من الوكيل"}>
+          <small>{key==="defaultSalePrice"?"بيع":"شراء"}</small> <bdi>{String(item.data[key])}</bdi>
+        </span>
+      )}</span>
+      <MarketCardCounts card={item} compact medicineTile/>
+    </div>
+  </article>;
+}
+
 export function MarketCompactCard({ item, type, references, onOpen }: {
   item: MarketCard;
   type?: MarketType;
   references: MarketReferenceEntry[];
   onOpen: (id: number) => void;
 }) {
+  if (item.kind === "medicine") return <MedicineListCard item={item} type={type} onOpen={onOpen} />;
   const publicFields = type?.fields.filter(field => field.visibility === "public") ?? [];
-  const priorities = item.kind === "medicine"
-    ? ["compositionId", "agentId", "englishName"]
-    : item.kind === "composition" ? ["dosageFormId", "ingredients"]
+  const priorities = item.kind === "composition" ? ["dosageFormId", "ingredients"]
     : item.kind === "scientific-name" ? ["englishName", "details"]
     : item.kind === "drug-classification" ? ["englishName"]
     : item.kind === "prescription" ? ["prescriptionLines"]
@@ -67,12 +126,6 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
   const preview = priorities.map(key => publicFields.find(field => field.key === key))
     .filter((field): field is MarketType["fields"][number] => !!field && hasValue(item.data[field.key]))
     .slice(0, 2);
-  const priceField = item.kind === "medicine"
-    ? ["defaultSalePrice", "purchasePrice"].find(key =>
-        publicFields.some(field => field.key === key) && hasValue(item.data[key]))
-    : undefined;
-  const currency = publicFields.some(field => field.key === "currency") &&
-    typeof item.data.currency === "string" ? item.data.currency : "";
   const status = item.archived ? "مؤرشف" : item.status === "pending" ? "بانتظار المصادقة" : "";
   const browseable = item.status === "published" && !item.archived && item.kind !== "prescription";
   const Tag = browseable ? "a" : "button";
@@ -90,11 +143,7 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
     <span className="market-compact-card-main">
       <strong className="market-compact-card-name" dir="auto" title={item.name}>{item.name}</strong>
       {status && <small className="market-compact-card-status">{status}</small>}
-      {priceField ? <span className="market-compact-card-price"
-        title={priceField === "defaultSalePrice" ? "سعر البيع الافتراضي" : "سعر الشراء من الوكيل"}>
-        <small>{priceField === "defaultSalePrice" ? "بيع" : "شراء"}</small>{" "}
-        <bdi>{String(item.data[priceField])}{currency ? ` ${currency}` : ""}</bdi>
-      </span> : <small className="market-compact-card-id">#{item.id}</small>}
+      <small className="market-compact-card-id">#{item.id}</small>
     </span>
     <span className="market-compact-card-secondary">
       <span className="market-compact-card-summary">

@@ -258,6 +258,12 @@ export interface MarketCardStatistics {
   ratingCount: number;
   relations: Partial<Record<MarketRelationCount, number>>;
 }
+export interface MarketMedicineListFacts {
+  composition: string | null;
+  dosageForm: string | null;
+  classification: string | null;
+  agent: string | null;
+}
 export interface MarketCard {
   id: number;
   kind: MarketKind;
@@ -270,6 +276,7 @@ export interface MarketCard {
   updatedAt: string;
   likes: number;
   statistics?: MarketCardStatistics;
+  medicineListFacts?: MarketMedicineListFacts;
   ratingAverage: number | null;
   ratingCount: number;
   myLiked: boolean;

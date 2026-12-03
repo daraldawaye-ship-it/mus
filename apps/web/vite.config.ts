@@ -17,8 +17,7 @@ export default defineConfig({
           const assets = Object.keys(bundle)
             // Owner reference galleries are fetched and cached when opened.
             // Keep operational pages in the offline bundle without preloading every demo.
-            .filter(name => /^assets\/.*\.(js|css|woff2?)$/.test(name) &&
-              !/^assets\/DesignLibrary[^/]*\.(?:js|css)$/.test(name))
+            .filter(name => /^assets\/.*\.(js|css|woff2?)$/.test(name))
             .map(name => "/" + name);
           const required = new Set<string>();
           const visited = new Set<string>();
@@ -51,9 +50,13 @@ export default defineConfig({
             }
           }
           if (!entries || named.size) throw new Error("Missing offline app entry or route: " + [...named].join(", "));
-          const manifest = { required: [...required], optional: assets.filter(path => !required.has(path)) };
+          // A market dependency can have a DesignLibrary filename after bundling.
+          // Cache those shared dependencies, without preloading the standalone library.
+          const optional = assets.filter(path => !required.has(path) &&
+            !/^\/assets\/DesignLibrary[^/]*\.(?:js|css)$/.test(path));
+          const manifest = { required: [...required], optional };
           // Keep the old manifest for installed workers until they update.
-          this.emitFile({ type: "asset", fileName: "offline-assets.json", source: JSON.stringify(assets) });
+          this.emitFile({ type: "asset", fileName: "offline-assets.json", source: JSON.stringify([...required, ...optional]) });
           this.emitFile({ type: "asset", fileName: "offline-core-assets.json", source: JSON.stringify(manifest) });
         },
       },

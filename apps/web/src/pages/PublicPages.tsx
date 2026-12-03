@@ -1,4 +1,5 @@
 import { UserMarketLinksEditor } from "./UserMarketLinksEditor";
+import { isMarketMissingField, marketMissingFieldPath } from "./market-missing-field";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -155,6 +156,10 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   const { user, loginWithPassword, acceptRegistration, requiresOnlineLogin } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const marketCard = searchParams.get("marketCard") ?? "";
+  const marketField = searchParams.get("marketField");
+  const marketReturn = /^[1-9][0-9]{0,9}$/.test(marketCard) && Number(marketCard)<=2147483647 && isMarketMissingField(marketField)
+    ? marketMissingFieldPath(Number(marketCard),marketField,true) : null;
   const oauthReturn = searchParams.get("returnTo");
   const safeReturn = oauthReturn?.startsWith("/oauth/authorize?") &&
     !oauthReturn.includes("\\") && !oauthReturn.includes("//") ? oauthReturn : null;
@@ -202,7 +207,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
     return () => window.removeEventListener("pageshow",resetRestoredPassword);
   }, [allowPasswordAutofill]);
 
-  if (user && !requiresOnlineLogin) return <Navigate to="/" replace />;
+  if (user && !requiresOnlineLogin) return <Navigate to={marketReturn ?? "/"} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,7 +232,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         window.location.assign(safeReturn);
         return;
       }
-      navigate("/", { replace: true });
+      navigate(marketReturn ?? "/", { replace: true });
     } catch (cause) {
       if (guard.isCurrent()) setError(messageOf(cause));
     } finally {
@@ -281,7 +286,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
         window.location.assign(safeReturn);
         return;
       }
-      navigate("/", { replace: true });
+      navigate(marketReturn ?? "/", { replace: true });
     } catch (cause) {
       if (!guard.isCurrent()) return;
       // When online discovery is impossible, the same password step may unlock
@@ -298,7 +303,7 @@ export function AuthPage({ mode = "login" }: { mode?: "login" | "register" }) {
   if (visitorMode) return (
     <div className="auth-page">
       <PageHeader title="الدخول إلى السوق الرئيسي"
-        description="أدخل رقم الهاتف للمتابعة." />
+        description={marketReturn ? "أدخل رقم الهاتف للمتابعة وإرسال اقتراحك للمراجعة." : "أدخل رقم الهاتف للمتابعة."} />
       <Card>
         <form className="form-grid" onSubmit={(event) => void enterVisitor(event)} aria-busy={busy}>
           <Field className="form-full" label="رقم الهاتف" name="phone" type="tel" dir="ltr"

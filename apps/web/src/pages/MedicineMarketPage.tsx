@@ -44,6 +44,7 @@ import { PageActionsDropdown, type PageAction } from "../SalesHeaderActionsDropd
 import { MarketCardCounts, RecordMarketCardOpen } from "./MarketCardStatistics";
 import { MarketCatalogSections, MarketCompactCard, orderPublicMarketTypes } from "./MarketCatalogSections";
 import { MarketRelatedMedicines } from "./MarketRelatedMedicines";
+import { isMarketMissingField, marketMissingFieldPath, marketMissingFieldLabel, type MarketMissingField } from "./market-missing-field";
 import { useMarketCardNavigation, type MarketNavigationSource } from "./market-navigation";
 import { errorMessage } from "../phase2";
 import { Button, Card, Dialog, Field, Notice, Select } from "../ui";
@@ -346,6 +347,10 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
   ] as const;
   function missing(key:MedicineMissingField){
     const classification=key==="drugClassificationId";
+    if(!user&&isMarketMissingField(key)&&card.status==="published"&&!card.archived)
+      return <Link className="market-medicine-tile-suggest" to={marketMissingFieldPath(card.id,key,false)}>
+        {marketMissingFieldLabel[key]}
+      </Link>;
     if(!canAdd(key)||(classification&&!classificationTarget))
       return <span className="medicine-market-unset">—</span>;
     return <button type="button" className="medicine-market-link medicine-market-add-field"
@@ -1822,7 +1827,7 @@ export function MedicineMarketPage({
   const selectedRef = useRef(selected);
   const detailTop = useRef<HTMLDivElement>(null);
   const [catalogOptionsOpen,setCatalogOptionsOpen]=useState(false);
-  const [quickEdit,setQuickEdit]=useState<{cardId:number;field:OverviewField;request:number}|null>(null);
+  const [quickEdit,setQuickEdit]=useState<{cardId:number;field:OverviewField|MarketMissingField;request:number}|null>(null);
   const quickEditSequence=useRef(0);
   const catalogOptionsId=useId(), catalogSearchId=useId();
   selectedRef.current = selected;
@@ -2270,6 +2275,19 @@ export function MedicineMarketPage({
     if(id!==card.id)openCard(id);
     setQuickEdit({cardId:id,field,request:++quickEditSequence.current});
   }
+  const requestedContributionField=params.get("contribute");
+  const canResumeContribution=isMarketMissingField(requestedContributionField)&&!!card&&card.id===selected&&
+    card.kind==="medicine"&&card.status==="published"&&!present(card.data[requestedContributionField])&&
+    canEditField(card,requestedContributionField)&&
+    detailFields.some(field=>field.key===requestedContributionField&&field.visibility==="public");
+  useEffect(()=>{
+    if(!canResumeContribution||!selected||!isMarketMissingField(requestedContributionField)) return;
+    setQuickEdit({cardId:selected,field:requestedContributionField,request:++quickEditSequence.current});
+    setParams(previous=>{
+      const next=new URLSearchParams(previous);
+      next.delete("contribute"); return next;
+    },{replace:true});
+  },[canResumeContribution,requestedContributionField,selected,setParams]);
   return (
     <div className={`medicine-market${tab === "catalog" && !selected ? " medicine-market-directory" : ""}`} dir="rtl">
       <header className="medicine-market-heading">

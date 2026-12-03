@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Eye, Heart, MessageCircle, Star } from "lucide-react";
+import { ClipboardList, Eye, FlaskConical, Heart, MessageCircle, Star } from "lucide-react";
 import { marketRelationKeys, marketRelationLabels, type MarketCard, type MarketDetail } from "../../../../packages/contracts/src/medicine-market";
 import { api } from "../api";
 import { interestCollectionEnabled } from "../InterestTracker";
 import { useMarketCacheScope, useMarketOffline } from "../market-query";
 
-export function MarketCardCounts({card, compact = false}: {card: MarketCard; compact?: boolean}) {
+export function MarketCardCounts({card, compact = false, medicineTile = false}: {card: MarketCard; compact?: boolean; medicineTile?: boolean}) {
   const stats = card.statistics;
   if (!stats) return null;
   const relationTitle = (key: string) => {
@@ -19,7 +19,7 @@ export function MarketCardCounts({card, compact = false}: {card: MarketCard; com
   return <span className={compact ? "market-counts compact" : "market-counts"}>
     <span title="مرات الفتح"><Eye size={14}/>{stats.opens}<span className={compact ? "sr-only" : ""}> فتحات</span></span>
     <span title="التعليقات المعتمدة"><MessageCircle size={14}/>{stats.comments}<span className={compact ? "sr-only" : ""}> تعليقات معتمدة</span></span>
-    <span title="الإعجابات"><Heart size={14}/>{card.likes}<span className={compact ? "sr-only" : ""}> إعجابات</span></span>
+    {!medicineTile&&<span title="الإعجابات"><Heart size={14}/>{card.likes}<span className={compact ? "sr-only" : ""}> إعجابات</span></span>}
     <span title={stats.ratingCount
       ? `متوسط التقييم ${stats.ratingAverage?.toFixed(1) ?? "—"} من 5، من ${stats.ratingCount} تقييم`
       : "لا توجد تقييمات بعد"}>
@@ -28,7 +28,12 @@ export function MarketCardCounts({card, compact = false}: {card: MarketCard; com
       <span>{compact ? ` (${stats.ratingCount})` : ` · ${stats.ratingCount} تقييم`}</span>
     </span>
     {marketRelationKeys[card.kind]?.filter(key => (!["alternatives", "prescriptions", "questions"].includes(key) && (key !== "manufacturers" || card.kind !== "agent")) || stats.relations[key] != null).map(key =>
-      <span key={key} title={relationTitle(key)}>{key === "alternatives" ? "التركيب\u00a0" : marketRelationLabels[key] + " "}{stats.relations[key] ?? 0}</span>)}
+      <span key={key} title={relationTitle(key)}>
+        {medicineTile && (key==="alternatives" || key==="prescriptions")
+          ? <>{key==="alternatives"?<FlaskConical size={14}/>:<ClipboardList size={14}/>}<span className="sr-only">{key==="alternatives"?"التركيب":"الوصفات"} </span></>
+          : key === "alternatives" ? "التركيب\u00a0" : marketRelationLabels[key] + " "}
+        {stats.relations[key] ?? 0}
+      </span>)}
   </span>;
 }
 

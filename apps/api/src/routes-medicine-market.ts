@@ -454,6 +454,33 @@ function cardOutput(row: QueryResultRow, p: MarketPermissions): MarketCard {
     myRating: row.my_rating ?? null,
   };
 }
+/** Hydrate only the displayed page. Four indexed public lookups per item in
+ * one read, with no change to catalog count, sorting or pagination. */
+async function medicineListFacts(db: Database, cards: MarketCard[]): Promise<MarketCard[]> {
+  const medicines = cards.filter(card => card.kind === "medicine" && !card.archived && card.status === "published");
+  if (!medicines.length) return cards;
+  const ref = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 2147483647 ? v : null;
+  const {rows} = await db.query<{
+    id: number; composition: string | null; "dosageForm": string | null;
+    classification: string | null; agent: string | null;
+  }>(`
+    SELECT i.id, comp.name composition, form.name "dosageForm", cls.name classification, agent.name agent
+    FROM unnest($1::int[], $2::int[], $3::int[]) i(id, composition_id, agent_id)
+    LEFT JOIN medicine_market_cards comp ON comp.id=i.composition_id AND comp.kind='composition'
+      AND comp.status='published' AND NOT comp.archived
+    LEFT JOIN medicine_market_cards form ON form.id=(CASE WHEN comp.data->>'dosageFormId' ~ '^[0-9]{1,10}$' THEN (comp.data->>'dosageFormId')::bigint END)
+      AND form.kind='dosage-form' AND form.status='published' AND NOT form.archived
+    LEFT JOIN medicine_market_cards cls ON cls.id=(CASE WHEN comp.data->>'drugClassificationId' ~ '^[0-9]{1,10}$' THEN (comp.data->>'drugClassificationId')::bigint END)
+      AND cls.kind='drug-classification' AND cls.status='published' AND NOT cls.archived
+    LEFT JOIN medicine_market_cards agent ON agent.id=i.agent_id AND agent.kind='agent'
+      AND agent.status='published' AND NOT agent.archived
+  `, [medicines.map(c => c.id), medicines.map(c => ref(c.data.compositionId)), medicines.map(c => ref(c.data.agentId))]);
+  const byId = new Map(rows.map(({id, ...facts}) => [id, facts]));
+  return cards.map(card => {
+    const facts=byId.get(card.id);
+    return facts ? {...card, medicineListFacts: facts} : card;
+  });
+}
 const marketRelationsSql = "COALESCE(s.relations,market_relation_counts(c.id))";
 function marketAlternativesSql() {
   const ref = "market_ref(c.data->>'compositionId')";
@@ -1507,7 +1534,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         [...args],
       );
       sendMarketRead(req, res, {
-        items: rows.rows.map((r) => cardOutput(r, p)),
+        items: await medicineListFacts(pool, rows.rows.map((r) => cardOutput(r, p))),
         total: count.rows[0].total,
         page: v.page,
         pageSize: v.pageSize,
@@ -1644,12 +1671,13 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         [user?.id ?? null, relationId, source.id, cursor, pageSize + 1],
       );
       const manufacturers = new Map<number, string>();
-      const items = rows.slice(0, pageSize).map(row => {
+      const cards = await medicineListFacts(pool, rows.slice(0, pageSize).map(row => {
         if (row.manufacturer_id != null) manufacturers.set(row.manufacturer_id, row.manufacturer_name);
-        const card = cardOutput(row, permissions);
-        const { englishName } = card.data;
-        return { ...card, englishName: typeof englishName === "string" ? englishName : null };
-      });
+        return cardOutput(row, permissions);
+      }));
+      const items = cards.map(card => ({
+        ...card, englishName: typeof card.data.englishName === "string" ? card.data.englishName : null,
+      }));
       sendMarketRead(req, res, {
         items,
         nextCursor: rows.length > pageSize ? items[pageSize - 1]!.id : null,
