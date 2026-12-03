@@ -123,7 +123,7 @@ export function legalIntakeRoutes(pool:Pool) {
       const saved=(await db.query(`UPDATE legal_intake_uploads SET status=$2,detail=$3,record_ids=$4,
         content_bytes=CASE WHEN $2='complete' THEN NULL ELSE content_bytes END,revision=revision+1,updated_at=clock_timestamp()
         WHERE id=$1 RETURNING ${fields}`,[key,input.status,input.detail,recordIds])).rows[0];
-      await audit(db,user,"legal.intake.finish","legalIntake",key,{status:old.status},{status:saved.status,recordIds});
+      await audit(db,user,"legal.update","legalIntake",key,{status:old.status},{status:saved.status,recordIds});
       return saved;
     });
     res.set("Cache-Control","no-store").json({item});
