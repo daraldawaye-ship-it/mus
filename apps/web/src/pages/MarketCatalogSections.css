@@ -547,14 +547,22 @@
 }
 .market-medicine-tile-english .market-medicine-tile-suggest { direction:rtl; unicode-bidi:isolate; }
 
-/* The agent uses its natural width first. Wrap the maker and its separator
-   together, then clip that extra row instead of truncating the agent for it. */
+/* Give the agent first claim on the row. If at least a few characters fit,
+   keep the separator and ellipsized maker together on the visible line. */
 .market-medicine-tile-line > .market-medicine-tile-agent-cell {
   display:flex; flex-wrap:wrap; justify-content:flex-end; align-content:flex-start;
   height:18px; line-height:18px; column-gap:4px; overflow:hidden;
 }
 .market-medicine-tile-agent-cell > span {
-  display:block; flex:0 0 auto; max-width:100%; min-width:0;
+  max-width:100%; min-width:0;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
-.market-medicine-tile-divider { color:var(--muted); margin-inline-end:2px; }
+.market-medicine-tile-agent { flex:0 0 auto; }
+.market-medicine-tile-agent-cell > .market-medicine-tile-maker {
+  display:flex; flex:1 1 5ch; align-items:baseline;
+}
+.market-medicine-tile-agent-cell > .market-medicine-tile-maker:only-child { justify-content:flex-end; }
+.market-medicine-tile-maker > bdi {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.market-medicine-tile-divider { color:var(--muted); margin-inline-end:2px; flex:none; }
