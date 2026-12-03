@@ -23,7 +23,7 @@ test("case editor uploads privately; only owner can remove a verified staging or
  INSERT INTO legal_case_access VALUES(20,15,'editor'),(21,15,'viewer'),(20,16,'viewer');
  `);
  await db.exec(await readFile("apps/api/migrations/20261203_legal_intake_uploads.sql","utf8"));
- await db.exec(await readFile("apps/api/migrations/20261203_z_legal_intake_20mb.sql","utf8"));
+ await db.exec(await readFile("apps/api/migrations/20261203_z_legal_intake_size.sql","utf8"));
  const query=async(sql:string,args:unknown[]=[])=>{
    const r=await db.query<Record<string,unknown>>(sql,args);
    return {...r,rows:r.rows.map(x=>({...x,...(x.data instanceof Uint8Array?{data:Buffer.from(x.data)}:{})})),rowCount:r.rows.length||r.affectedRows||0};
