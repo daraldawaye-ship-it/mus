@@ -71,6 +71,9 @@ test("only a published, noncommercial, bidirectional generic target is eligible"
  const target={id:14,kind:"medicine",name:"Generic",status:"published",archived:false,data:{compositionId:15}};
  const comp={id:15,kind:"composition",name:"Generic",status:"published",archived:false,data:{genericMedicineId:14}};
  assert.equal(verifiedGenericTarget(target,comp,14,15),true);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:63344}},comp,14,15),true);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:"63344"}},comp,14,15),true);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:63345}},comp,14,15),false);
  assert.equal(verifiedGenericTarget(target,{...comp,data:{genericMedicineId:31}},14,15),false);
  assert.equal(verifiedGenericTarget({...target,data:{compositionId:11}},comp,14,15),false);
  assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:27}},comp,14,15),false);

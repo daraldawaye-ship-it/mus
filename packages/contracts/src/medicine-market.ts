@@ -16,6 +16,11 @@ export const marketKinds = [
   "college",
 ] as const;
 export type MarketKind = (typeof marketKinds)[number];
+/** The owner-designated catalog grouping for generic cards; not a commercial agent. */
+export const marketGenericCollectionAgentId = 63344;
+export const acceptsGenericMarketAgent = (id: unknown) =>
+  id == null || id === "" || id === marketGenericCollectionAgentId || id === String(marketGenericCollectionAgentId);
+
 /** Geographic values are managed as admin-owned reference rows, NOT as
  * individual card records for every city or governorate. */
 export const marketAdministrativeKinds = ["dosage-form"] as const satisfies readonly MarketKind[];
