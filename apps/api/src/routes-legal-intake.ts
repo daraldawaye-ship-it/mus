@@ -8,7 +8,7 @@ import { transaction, type Database } from "./db.ts";
 import { audit } from "./services/audit.ts";
 import { ownerOnly } from "./policies/access.ts";
 
-const limit = 8*1024*1024;
+const limit = 20*1024*1024;
 const chunkLength = 48*1024;
 const positive = z.number().int().min(1).max(2147483647);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -68,7 +68,7 @@ export function legalIntakeRoutes(pool:Pool) {
   },raw({type:"application/octet-stream",limit,inflate:false}),handler(async(req,res)=>{
     const user=current(req),caseId=id(req.params.caseId),name=fileName(req),bytes:unknown=req.body;
     if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>limit)
-      throw new HttpError(400,"invalid_intake_file","اختر ملفًا حتى 8 ميجابايت");
+      throw new HttpError(400,"invalid_intake_file","اختر ملفًا حتى 20 ميجابايت");
     const mime=legalIntakeMime(bytes);
     if(!mime)throw new HttpError(400,"invalid_intake_type","يُقبل PDF أو صورة JPG أو PNG أو WebP فقط");
     const sha=createHash("sha256").update(bytes).digest("hex");

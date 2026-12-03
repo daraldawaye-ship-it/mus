@@ -10,7 +10,7 @@ type Job = { key: number; userId: number; caseId: number; filename: string; perc
 type InboxItem = {id:number;case_id:number;case_title:string;filename:string;
   status:"pending"|"review"|"complete"|"retained";detail:string;record_ids:number[];};
 type Inbox = {cases:{id:number;title:string}[];items:InboxItem[]};
-const limit=8*1024*1024;
+const limit=20*1024*1024;
 let serial=0, jobs:readonly Job[]=[];
 const waiting:{key:number;caseId:number;file:File;csrf:string}[]=[];
 const watchers=new Set<()=>void>();
@@ -62,7 +62,7 @@ function enqueue(files:File[],caseId:number,userId:number,csrf:string) {
     const key=++serial;
     const bad=file.size===0||file.size>limit||!(/\.(pdf|jpe?g|png|webp)$/i.test(file.name)||/^(application\/pdf|image\/(jpeg|png|webp))$/.test(file.type));
     additions.push({key,userId,caseId,filename:file.name,percent:0,state:bad?"failed":"queued",
-      ...(bad?{message:"اختر PDF أو صورة JPG أو PNG أو WebP حتى 8 ميجابايت."}:{})});
+      ...(bad?{message:"اختر PDF أو صورة JPG أو PNG أو WebP حتى 20 ميجابايت."}:{})});
     if(!bad)waiting.push({key,caseId,file,csrf});
   }
   persist([...jobs.filter(j=>j.state==="queued"||j.state==="uploading"||j.key>serial-45),...additions]);
@@ -81,7 +81,7 @@ export function LegalIntakePanel({initialCaseId,onClose}:{initialCaseId:number;o
   const canUpload=!!user&&!!csrf&&!offlineMode&&!!selected;
   return <section className="legal-entry-edit" aria-label="رفع مرفقات القضية">
     <div className="legal-actions"><strong>رفع مرفقات</strong><Button variant="secondary" onClick={onClose}>إغلاق</Button></div>
-    <p>اختر القضية أولًا. الصور أو PDF حتى 8 ميجابايت للملف. يستمر الرفع عند التنقل داخل التطبيق، وتُحفظ المرفقات في قائمة المعالجة.</p>
+    <p>اختر القضية أولًا. الصور أو PDF حتى 20 ميجابايت للملف. يستمر الرفع عند التنقل داخل التطبيق، وتُحفظ المرفقات في قائمة المعالجة.</p>
     {offlineMode&&<Notice tone="warning">رفع المرفقات يحتاج اتصالًا بالإنترنت.</Notice>}
     {query.error&&<Notice tone="error">تعذر تحميل قائمة المرفقات.</Notice>}
     <label><span>القضية</span> <select value={selected} onChange={e=>setCase(Number(e.target.value))}>

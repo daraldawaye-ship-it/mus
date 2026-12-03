@@ -23,6 +23,7 @@ test("case editor uploads privately; only owner can remove a verified staging or
  INSERT INTO legal_case_access VALUES(20,15,'editor'),(21,15,'viewer'),(20,16,'viewer');
  `);
  await db.exec(await readFile("apps/api/migrations/20261203_legal_intake_uploads.sql","utf8"));
+ await db.exec(await readFile("apps/api/migrations/20261203_z_legal_intake_20mb.sql","utf8"));
  const query=async(sql:string,args:unknown[]=[])=>{
    const r=await db.query<Record<string,unknown>>(sql,args);
    return {...r,rows:r.rows.map(x=>({...x,...(x.data instanceof Uint8Array?{data:Buffer.from(x.data)}:{})})),rowCount:r.rows.length||r.affectedRows||0};
@@ -61,5 +62,10 @@ test("case editor uploads privately; only owner can remove a verified staging or
   assert.equal(archived.data.item.status,"complete");
   assert.equal((await call("/legal/intake/"+id+"/chunk",1)).status,404);
   assert.deepEqual((await db.query("SELECT record_id FROM legal_document_images")).rows,[{record_id:51}]);
+  const big=new Uint8Array(20*1024*1024);big.set(Buffer.from("%PDF-1.4"));
+  const max=await call("/legal/cases/20/intake-upload",15,{method:"POST",headers:{"content-type":"application/octet-stream","x-legal-filename":"maximum.pdf"},body:big});
+  assert.equal(max.status,201,JSON.stringify(max));
+  assert.equal(max.data.item.byte_size,20*1024*1024);
+
  }finally{await new Promise<void>((r,e)=>s.close(err=>err?e(err):r()));await db.close();}
 });
