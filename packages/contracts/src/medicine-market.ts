@@ -141,6 +141,7 @@ export const marketTypes: MarketType[] = [
     label: "التركيبات",
     fields: [
       f("name", "اسم التركيب"),
+      f("compositionDescription", "وصف التركيب", "textarea"),
       f("dosageFormId", "الشكل الصيدلاني", "relation", {
         relationKind: "dosage-form",
       }),

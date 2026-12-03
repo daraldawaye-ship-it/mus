@@ -109,3 +109,24 @@ test("medicine details survive save and search without extending the title", asy
     assert.deepEqual(offline.items.map(row=>row.id),[card.id]);
   }
 });
+
+test("composition description is optional, public, searchable and separate from its identity", async t => {
+  const invoke=await marketFixture(t);
+  const {data:meta}=await invoke<MarketMeta>("get","/meta");
+  assert.equal(meta.types.find(type=>type.key==="composition")?.fields.find(field=>field.key==="compositionDescription")?.label,"وصف التركيب");
+  const name="Paracetamol 500 mg Tablets";
+  const {data:{card}}=await invoke<{card:MarketCard}>("post","/cards",undefined,{kind:"composition",name,idempotencyKey:randomUUID()});
+  assert.equal(card.data.compositionDescription,undefined);
+  const value="Oral tablet presentation; packaging varies by product.";
+  const request={fieldKey:"compositionDescription",value,expectedValue:null,idempotencyKey:randomUUID()};
+  assert.equal((await invoke("post","/cards/:cardId/contributions",card.id,request)).status,201);
+  assert.equal((await invoke("post","/cards/:cardId/contributions",card.id,{...request,value:"stale",idempotencyKey:randomUUID()})).status,409);
+  const {data:detail}=await invoke<MarketDetail>("get","/cards/:cardId",card.id,undefined,true);
+  assert.equal(detail.card.name,name);
+  assert.deepEqual(detail.card.data,{...card.data,compositionDescription:value});
+  const q="paracetamol oral packaging";
+  const {data:search}=await invoke<{items:MarketCard[]}>("get","/cards",undefined,undefined,true,{kind:"composition",q,sort:"created"});
+  assert.deepEqual(search.items.map(row=>row.id),[card.id]);
+  const offline=searchSavedMarketCards([detail.card],"/cards?"+new URLSearchParams({kind:"composition",q}));
+  assert.deepEqual(offline.items.map(row=>row.id),[card.id]);
+});

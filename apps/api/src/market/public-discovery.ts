@@ -98,6 +98,7 @@ export async function readPublicDiscovery(
   } else if(kind==="composition") {
     add(classification?.name,"التصنيف");
     add(ingredients.join(" + "),"المكونات"); add(rel("dosageFormId")?.name,"الشكل");
+    add(d.compositionDescription,"وصف التركيب");
     add(sectionTitle(counts.medicines,"صنفًا مرتبطًا"));
   } else if(kind==="agent"||kind==="manufacturer") {
     add(labels[kind]); add(kind==="manufacturer"?d.country:city,kind==="manufacturer"?"بلد التصنيع":"المدينة");

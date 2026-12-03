@@ -261,6 +261,14 @@ function DirectoryPhone({value}:{value:string}){
   </div>;
 }
 
+function MarketPresentationDetails({label,value}:{label:string;value:unknown}){
+  const details=typeof value==="string"?value.trim():"";
+  return details?<div className="medicine-market-product-details">
+    <strong>{label}</strong>
+    <p dir="auto">{details}</p>
+  </div>:null;
+}
+
 function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd,addPhoto}:{
   card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
   onOpen:(id:number,source?:MarketNavigationSource)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;addPhoto?:ReactNode;
@@ -302,6 +310,7 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
         </div>:<span className="medicine-market-unset">لا توجد شركات مصنّعة مرتبطة</span>}</dd>
       </div>}
     </dl>}
+    {card.kind==="composition"&&<MarketPresentationDetails label="وصف التركيب" value={card.data.compositionDescription}/>}
   </div>;
 }
 
@@ -313,7 +322,6 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
 }){
   const {user}=useSession();
   const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
-  const details=typeof card.data.productDetails==="string"?card.data.productDetails.trim():"";
   const compositionId=marketRelationId(card.data.compositionId);
   const composition=useMarketQuery<Detail>({
     queryKey:["medicine-market",user?.id,"relation",compositionId],
@@ -368,10 +376,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
         <dd>{id ? <RelationName id={id} onOpen={onOpen}/> : missing(key)}</dd>
       </div>)}
     </dl>
-    {details&&<div className="medicine-market-product-details">
-      <strong>تفاصيل الصنف</strong>
-      <p dir="auto">{details}</p>
-    </div>}
+    <MarketPresentationDetails label="تفاصيل الصنف" value={card.data.productDetails}/>
   </div>;
 }
 

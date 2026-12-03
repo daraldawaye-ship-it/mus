@@ -400,7 +400,7 @@ export function searchSavedMarketCards(cards: readonly MarketCard[], path: strin
   const matchesQuery = (item: MarketCard) => {
     if (!words.length || String(item.id) === query) return true;
     const fields = [item.name, item.data.arabicSearchKey, item.data.englishName, item.data.keywords,
-      item.kind === "medicine" ? item.data.productDetails : null].map(normalizedText);
+      item.kind === "medicine" ? item.data.productDetails : item.kind === "composition" ? item.data.compositionDescription : null].map(normalizedText);
     return words.every(word => fields.some(value => value.includes(word)));
   };
   const filtered = cards.filter(item => item.status === "published" && item.archived === archived &&

@@ -1477,7 +1477,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         : "";
       const wordMatches = patterns.map((_, index) => {
         const parameter = `$${index + 5}`;
-        return `(c.normalized_name LIKE ${parameter} ESCAPE '\\' OR COALESCE(c.data->>'arabicSearchKey','') LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'englishName','')) LIKE ${parameter} ESCAPE '\\' OR (c.kind='medicine' AND lower(COALESCE(c.data->>'productDetails','')) LIKE ${parameter} ESCAPE '\\') OR lower(COALESCE(c.data->>'keywords','')) LIKE ${parameter} ESCAPE '\\')`;
+        return `(c.normalized_name LIKE ${parameter} ESCAPE '\\' OR COALESCE(c.data->>'arabicSearchKey','') LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'englishName','')) LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(CASE c.kind WHEN 'medicine' THEN c.data->>'productDetails' WHEN 'composition' THEN c.data->>'compositionDescription' END,'')) LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'keywords','')) LIKE ${parameter} ESCAPE '\\')`;
       });
       const searchFilter = wordMatches.length ? ` AND (c.id::text=$4 OR (${wordMatches.join(" AND ")}))` : "";
       const condition =
