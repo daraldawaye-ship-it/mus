@@ -223,6 +223,25 @@ export function aiTaskRoutes(pool: Pool) {
     });
   }));
 
+  router.get("/ai-tasks/legal-followup-report", handler(async (_req, res) => {
+    // The parent middleware makes this cross-case report owner-only and no-store.
+    // Read only closed receipts for legal follow-up #1525, not the full journal.
+    const { rows } = await pool.query(
+      `SELECT general_table_id,general_table_title,LEFT(general_table_description,1600) AS general_table_description,
+         general_table_category,created_at,general_table_text1,general_table_text2,general_table_text8,general_table_text9
+        FROM general_table WHERE general_table_table_name=$1 AND general_table_category=$2 AND general_table_date2 IS NOT NULL
+        ORDER BY general_table_date2 DESC,general_table_id DESC LIMIT 30`,
+      [journalTable, "تشغيل مهمة 1525"],
+    );
+    const report = (auditRuns(rows, [{task_id:1525}]).get(1525) ?? [])
+      .filter(run => run.startedAt && run.finishedAt && (run.durationSeconds ?? -1) >= 0
+        && !run.archiveReceipt && !run.historicalReceipt && run.detail?.trim())
+      .sort((a,b) => b.finishedAt!.localeCompare(a.finishedAt!) || b.id-a.id)[0];
+    const detail = report?.detail.trim().replace(/^\|dar\|\s*/u, "") ?? "";
+    const summary = detail.length > 1200 ? detail.slice(0,1199).replace(/\s+\S*$/u,"")+"…" : detail;
+    res.json({report: report ? {id:report.id,finishedAt:report.finishedAt,summary} : null});
+  }));
+
   router.get("/ai-tasks/:id/history", handler(async (req, res) => {
     const taskId = id(req.params.id);
     const task = await pool.query(taskQuery + " AND t.task_id=$2", [tasksTable, taskId]);

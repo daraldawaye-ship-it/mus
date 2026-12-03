@@ -1,4 +1,5 @@
 import { LegalIntakePanel } from "./LegalIntakePanel";
+import { LegalFollowupReport } from "./LegalFollowupReport";
 import { transcriptionStates, transcriptionLabels, type TranscriptionState, type TranscriptionSummary } from "../../../../packages/contracts/src/legal-transcription";
 import { documentImageTransferStates, documentImageTransferLabels, documentImageStates, documentImportanceScores, documentImageLabels, documentAutomationWorkLabels, documentManualWorkLabels, type LegalDocumentReview } from "../../../../packages/contracts/src/legal-document-review";
 import { DocumentReviewCard, DocumentReviewFields, groupDocumentRows, type ReviewEntry } from "./LegalDocumentReview";
@@ -251,6 +252,7 @@ export function LegalCasesPage() {
    </div>
   </details>
  </nav>
+ {owner&&!globalKind&&activePanel==="tasks"&&<LegalFollowupReport/>}
  {showIntake&&<LegalIntakePanel onClose={()=>setShowIntake(false)}/>}
  {globalKind?<Card title={manual?"يحتاج تفريغًا يدويًا"+(manualCase?" · القضية #"+manualCase:" — جميع القضايا"):globalLists.find(item=>item.id===globalKind)?.label+" — جميع القضايا"}>
  <div className="legal-directory-head">
