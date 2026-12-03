@@ -263,6 +263,7 @@ export interface MarketMedicineListFacts {
   dosageForm: string | null;
   classification: string | null;
   agent: string | null;
+  manufacturer?: string | null;
 }
 export interface MarketCard {
   id: number;

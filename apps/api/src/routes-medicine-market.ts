@@ -454,7 +454,7 @@ function cardOutput(row: QueryResultRow, p: MarketPermissions): MarketCard {
     myRating: row.my_rating ?? null,
   };
 }
-/** Hydrate only the displayed page. Four indexed public lookups per item in
+/** Hydrate only the displayed page. Indexed public lookups per item in
  * one read, with no change to catalog count, sorting or pagination. */
 async function medicineListFacts(db: Database, cards: MarketCard[]): Promise<MarketCard[]> {
   const medicines = cards.filter(card => card.kind === "medicine" && !card.archived && card.status === "published");
@@ -462,10 +462,10 @@ async function medicineListFacts(db: Database, cards: MarketCard[]): Promise<Mar
   const ref = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 2147483647 ? v : null;
   const {rows} = await db.query<{
     id: number; composition: string | null; "dosageForm": string | null;
-    classification: string | null; agent: string | null;
+    classification: string | null; agent: string | null; manufacturer: string | null;
   }>(`
-    SELECT i.id, comp.name composition, form.name "dosageForm", cls.name classification, agent.name agent
-    FROM unnest($1::int[], $2::int[], $3::int[]) i(id, composition_id, agent_id)
+    SELECT i.id, comp.name composition, form.name "dosageForm", cls.name classification, agent.name agent, maker.name manufacturer
+    FROM unnest($1::int[], $2::int[], $3::int[], $4::int[]) i(id, composition_id, agent_id, manufacturer_id)
     LEFT JOIN medicine_market_cards comp ON comp.id=i.composition_id AND comp.kind='composition'
       AND comp.status='published' AND NOT comp.archived
     LEFT JOIN medicine_market_cards form ON form.id=(CASE WHEN comp.data->>'dosageFormId' ~ '^[0-9]{1,10}$' THEN (comp.data->>'dosageFormId')::bigint END)
@@ -474,7 +474,10 @@ async function medicineListFacts(db: Database, cards: MarketCard[]): Promise<Mar
       AND cls.kind='drug-classification' AND cls.status='published' AND NOT cls.archived
     LEFT JOIN medicine_market_cards agent ON agent.id=i.agent_id AND agent.kind='agent'
       AND agent.status='published' AND NOT agent.archived
-  `, [medicines.map(c => c.id), medicines.map(c => ref(c.data.compositionId)), medicines.map(c => ref(c.data.agentId))]);
+    LEFT JOIN medicine_market_cards maker ON maker.id=i.manufacturer_id AND maker.kind='manufacturer'
+      AND maker.status='published' AND NOT maker.archived
+  `, [medicines.map(c => c.id), medicines.map(c => ref(c.data.compositionId)),
+    medicines.map(c => ref(c.data.agentId)), medicines.map(c => ref(c.data.manufacturerId))]);
   const byId = new Map(rows.map(({id, ...facts}) => [id, facts]));
   return cards.map(card => {
     const facts=byId.get(card.id);

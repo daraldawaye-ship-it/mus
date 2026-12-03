@@ -73,6 +73,8 @@ function MedicineListCard({item, type, onOpen}: {
   // Pages cached before the new compact projection still open normally.
   const relation=(key:"compositionId"|"agentId",id:number,label:string|null|undefined)=>
     id ? (label ?? (facts ? null : <CompactRelation id={id}/>)) : missing(key);
+  const agent=relation("agentId",agentId,facts?.agent);
+  const maker=facts?.manufacturer;
   return <article className="market-compact-card market-medicine-tile"
     data-market-card-id={item.id} data-market-medicine-tile="" dir="rtl">
     <div className="market-medicine-tile-title">
@@ -96,7 +98,12 @@ function MedicineListCard({item, type, onOpen}: {
     </div>
     <div className="market-medicine-tile-line market-medicine-tile-line-three">
       <span title={facts?.classification ?? ""}>{facts?.classification}</span>
-      <span title={facts?.agent ?? ""}>{relation("agentId",agentId,facts?.agent)}</span>
+      <span className="market-medicine-tile-agent-cell" title={[facts?.agent,maker].filter(Boolean).join(" | ")}>
+        {agent&&<span className="market-medicine-tile-agent">{agent}</span>}
+        {maker&&<span className="market-medicine-tile-maker">
+          {agent&&<span aria-hidden="true" className="market-medicine-tile-divider"> | </span>}<bdi>{maker}</bdi>
+        </span>}
+      </span>
     </div>
     <span className="market-medicine-tile-reserved" aria-hidden="true" />
     <div className="market-medicine-tile-footer">

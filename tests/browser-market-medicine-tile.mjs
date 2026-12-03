@@ -10,9 +10,17 @@ const make=(id,name,data,facts)=>({id,kind:"medicine",name,data,medicineListFact
 const complete=make(7237,"فابي ديكلوفاست دي تي 50 ملغ أقراص اسم طويل جدًا لاختبار نهاية السطر",
   {englishName:"Vapi Diclofast DT 50 mg Tablets Long English Title",compositionId:40,agentId:50,defaultSalePrice:"1500",purchasePrice:"1200",
   image:"/api/medicine-market/images/40a3c831-cfc1-4d03-994f-db74675bb717"},
-  {composition:"Diclofenac 50 mg Tablets",dosageForm:"أقراص",classification:"مضادات الالتهاب",agent:"وكيل الاختبار"});
+  {composition:"Diclofenac 50 mg Tablets",dosageForm:"أقراص",classification:"مضادات الالتهاب",agent:"وكيل",manufacturer:"مصنع"});
 const blank=make(7252,"فابي جرام دي إس 100 ملغ/5 مل معلق",{},
   {composition:null,dosageForm:null,classification:null,agent:null});
+const crowded=make(7253,"بطاقة اختبار المساحة",{agentId:50},{
+  composition:null,dosageForm:null,classification:null,agent:"وكيل توريد المستحضرات والأدوية الطبية طويل الاسم جدًا لاختبار المساحة الضيقة",
+  manufacturer:"المصنع المخفي عند ضيق المساحة"
+});
+const inFirstLine=cell=>{
+  const y=cell.getBoundingClientRect();
+  return [...cell.children].map(n=>n.getBoundingClientRect().top<y.bottom-.5);
+};
 const field=(key,label,type="text",relationKind)=>({key,label,type,visibility:"public",relationKind,points:{add:1,edit:0},policyRevision:0});
 const types=[{key:"medicine",label:"الأصناف",fields:[
   field("name","اسم الصنف بالعربي"),field("englishName","اسم الصنف بالإنجليزي"),field("compositionId","التركيب","relation","composition"),
@@ -32,7 +40,7 @@ app.use("/api",(req,res)=>{
  }
  if(p==="/health")return json({ok:true});
  if(p==="/medicine-market/meta")return json({types,permissions:{canContribute:!!signed},references:[],userPoints:"0"});
- if(p==="/medicine-market/cards")return json({items:[complete,blank],total:2,page:1,pageSize:10});
+ if(p==="/medicine-market/cards")return json({items:[complete,blank,crowded],total:3,page:1,pageSize:10});
  if(p===`/medicine-market/cards/${blank.id}/contributions`&&req.method==="POST"){
   assert.ok(signed); assert.equal(req.headers["x-csrf-token"],"fixture");pending.push(req.body);
   return json({card:blank,contribution:{status:"pending",published:false}},201);
@@ -76,6 +84,9 @@ try{
   });
   assert.deepEqual(dims.slice(0,9),new Array(9).fill(true),`At ${width}: ${JSON.stringify(dims)}`);
   assert.equal(dims[9].split(" ").length,4);
+  assert.deepEqual(await tile.locator(".market-medicine-tile-agent-cell").evaluate(inFirstLine),[true,true]);
+  const longAgent=p.locator('[data-market-card-id="7253"] .market-medicine-tile-agent-cell');
+  assert.deepEqual(await longAgent.evaluate(inFirstLine),[true,false]);
   assert.equal(foreign.filter(u=>/fonts\.googleapis|fonts\.gstatic/.test(u)).length,0);
   if(width===390) {
    const missing=p.locator(`[data-market-medicine-tile][data-market-card-id="${blank.id}"]`);
