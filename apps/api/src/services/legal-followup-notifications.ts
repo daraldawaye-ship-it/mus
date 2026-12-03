@@ -15,9 +15,9 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
   const template=await effectiveTemplate(client,null,legalFollowupNotificationCode);
   if(!template?.enabled||!template.implemented)return 0;
   const hours=template.minIntervalHours??defaultHours;
-  const {rows}=await client.query<{id:number;owner:boolean}>(`
-    SELECT u.id,u.owner FROM users u WHERE ${legalFollowupRecipient("u")}
-    AND NOT EXISTS(SELECT 1 FROM notifications n
+  const {rows}=await client.query<{id:number;owner:boolean;active_notice_id:number|null;active_message:string|null;can_send:boolean}>(`
+    SELECT u.id,u.owner,active_notice.id AS active_notice_id,active_notice.message AS active_message,
+    (NOT EXISTS(SELECT 1 FROM notifications n
       WHERE n.company_id IS NULL AND n.recipient_user_id=u.id AND n.code=$1
       AND ((NOT n.silent_update AND n.created_at>clock_timestamp()-$2::int*interval '1 hour')
         OR n.last_reminded_at>clock_timestamp()-$2::int*interval '1 hour'))
@@ -32,8 +32,17 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
         AND NOT EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=t.id AND NOT EXISTS(
           SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=u.id
         ))))
-    ) ORDER BY u.id LIMIT 100`,[legalFollowupNotificationCode,hours]);
-  if(!rows.length)return 0;
+    )) AS can_send
+    FROM users u
+    LEFT JOIN LATERAL (
+      SELECT n.id,n.message FROM notifications n WHERE n.company_id IS NULL AND n.recipient_user_id=u.id
+        AND n.code=$1 AND n.stream_key='legal:follow-up' AND n.completed_at IS NULL
+      ORDER BY n.id DESC LIMIT 1
+    ) active_notice ON true
+    WHERE ${legalFollowupRecipient("u")}
+    ORDER BY u.id`,[legalFollowupNotificationCode,hours]);
+  const recipients=rows.filter(row=>row.can_send||row.active_notice_id!==null);
+  if(!recipients.length)return 0;
   const latest=(await client.query<{labels:{label:string;caseIds:number[]}[]|null}>(
     `SELECT d.labels FROM (
        SELECT r.id FROM legal_records r
@@ -45,13 +54,14 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
   const caseIds=[...new Set(latest.flatMap(l=>l.caseIds))];
   const grants=caseIds.length?(await client.query<{user_id:number;case_id:number}>(
     "SELECT user_id,case_id FROM legal_case_access WHERE user_id=ANY($1::int[]) AND case_id=ANY($2::int[])",
-    [rows.filter(u=>!u.owner).map(u=>u.id),caseIds])).rows:[];
+    [recipients.filter(u=>!u.owner).map(u=>u.id),caseIds])).rows:[];
   const byUser=new Map<number,Set<number>>();
   for(const row of grants){
     if(!byUser.has(row.user_id))byUser.set(row.user_id,new Set());
     byUser.get(row.user_id)!.add(row.case_id);
   }
-  for(const {id,owner} of rows){
+  let sent=0;
+  for(const {id,owner,active_notice_id,active_message,can_send} of recipients){
     const allowed=byUser.get(id);
     const labels=latest.filter(l=>owner||(l.caseIds.length>0&&l.caseIds.every(key=>allowed?.has(key)))).map(l=>l.label);
     let message="";
@@ -60,13 +70,23 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
       if(next.length>170)break;
       message=next;
     }
+    message=message||fallback;
+    // Refresh the in-app notice without changing its delivery/read state or triggering another push.
+    if(!can_send||sent>=100){
+      if(active_notice_id!==null&&active_message!==message)await client.query(
+        `UPDATE notifications SET message=$1,revision=revision+1,updated_at=clock_timestamp()
+          WHERE id=$2 AND recipient_user_id=$3 AND code=$4 AND completed_at IS NULL AND message IS DISTINCT FROM $1`,
+        [message,active_notice_id,id,legalFollowupNotificationCode]);
+      continue;
+    }
     const eventKey="legal:follow-up:"+new Date().toISOString()+":"+id;
     await emitNotification(client,{
       code:legalFollowupNotificationCode,companyId:null,subjectUserId:id,explicitSubjectOnly:true,
-      subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message:message||fallback,href:legalFollowupTaskHref,
+      subjectKey:eventKey,streamKey:"legal:follow-up",eventKey,message,href:legalFollowupTaskHref,
     });
+    sent++;
   }
-  return rows.length;
+  return sent;
 }
 
 export function startLegalFollowupNotifications(pool:Pool):()=>Promise<void>{
