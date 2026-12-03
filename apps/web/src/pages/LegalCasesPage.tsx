@@ -1,5 +1,6 @@
 import { LegalIntakePanel } from "./LegalIntakePanel";
 import { LegalFollowupReport } from "./LegalFollowupReport";
+import { LegalStatementsPanel } from "./LegalStatementsPanel";
 import { transcriptionStates, transcriptionLabels, type TranscriptionState, type TranscriptionSummary } from "../../../../packages/contracts/src/legal-transcription";
 import { documentImageTransferStates, documentImageTransferLabels, documentImageStates, documentImportanceScores, documentImageLabels, documentAutomationWorkLabels, documentManualWorkLabels, type LegalDocumentReview } from "../../../../packages/contracts/src/legal-document-review";
 import { DocumentReviewCard, DocumentReviewFields, groupDocumentRows, type ReviewEntry } from "./LegalDocumentReview";
@@ -123,9 +124,12 @@ function CaseRelationEditor({caseId,existingIds}:{caseId:number;existingIds:numb
  </details>;
 }
 export function LegalCasesPage() {
- const {user}=useSession(),owner=!!user?.owner,client=useQueryClient(),[params,setParams]=useSearchParams();
+ const {user,offlineMode}=useSession(),owner=!!user?.owner,client=useQueryClient(),[params,setParams]=useSearchParams();
  const caseId=Number(params.get("case"))||0,tab=params.get("tab")||"overview";
  const [showIntake,setShowIntake]=useState(false);
+ const [showStatements,setShowStatements]=useState(false);
+ const statementAccess=useQuery({queryKey:["legal","statement-access",user?.id],queryFn:({signal})=>api<{canWrite:boolean}>("/legal/statements?access=true",{signal}),enabled:!!user&&!owner&&!offlineMode,staleTime:60_000,retry:false});
+ const canWriteStatement=owner||statementAccess.data?.canWrite===true;
  const globalKind=globalLists.find(k=>k.id===params.get("list"))?.id??null;
  const [globalSearch,setGlobalSearch]=useState(""),[globalPage,setGlobalPage]=useState(1);
  const [imageTransfer,setImageTransfer]=useState("");
@@ -251,7 +255,9 @@ export function LegalCasesPage() {
     {globalLists.map(item=><Button key={item.id} variant={globalKind===item.id?"primary":"secondary"} aria-pressed={globalKind===item.id} onClick={()=>openGlobal(item.id)}>{item.label}</Button>)}
    </div>
   </details>
+  {canWriteStatement&&<Button className="legal-statements-trigger" variant={showStatements?"primary":"secondary"} aria-expanded={showStatements} onClick={()=>setShowStatements(x=>!x)}>إضافة بيان</Button>}
  </nav>
+ {canWriteStatement&&showStatements&&<LegalStatementsPanel onClose={()=>setShowStatements(false)}/>}
  {owner&&!globalKind&&activePanel==="tasks"&&<LegalFollowupReport/>}
  {showIntake&&<LegalIntakePanel onClose={()=>setShowIntake(false)}/>}
  {globalKind?<Card title={manual?"يحتاج تفريغًا يدويًا"+(manualCase?" · القضية #"+manualCase:" — جميع القضايا"):globalLists.find(item=>item.id===globalKind)?.label+" — جميع القضايا"}>

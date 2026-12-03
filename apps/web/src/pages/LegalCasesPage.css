@@ -161,3 +161,5 @@
 .legal-priority-report-sections li{padding-inline-start:2px;overflow-wrap:anywhere}
 .legal-priority-report-sections li+li{margin-block-start:4px}
 .legal-priority-report-sections p{padding-block-start:7px;border-top:1px solid var(--border-color,#b8bcc4)}
+
+@media(max-width:700px){.legal-main-navigation>.legal-statements-trigger{grid-column:span 2}}

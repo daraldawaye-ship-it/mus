@@ -300,8 +300,81 @@ const getRecord=async(db:Database,recordId:number)=>{
   if(!row) missing();
   return row;
 };
+const followupStatementSource="بيانات متابعة القضايا";
+export const legalFollowupStatementSchema=z.object({
+  type:z.enum(["update","request"]),body:z.string().trim().min(1).max(4000),
+  requestId:z.string().uuid(),
+}).strict();
+async function statementEditor(db:Database,user:User){
+  return !user.suspended&&!user.archived&&(user.owner||!!(await db.query(
+    "SELECT 1 FROM legal_case_access WHERE user_id=$1 AND role='editor' LIMIT 1",[user.id],
+  )).rowCount);
+}
 export function legalCaseRoutes(pool:Pool):Router {
   const router=Router();
+  router.get("/legal/statements",handler(async(req,res)=>{
+    const user=await currentActor(pool,actor(req),false);await forbidIfDisabled(pool);
+    const canWrite=await statementEditor(pool,user);
+    if(req.query.access==="true"){res.set("Cache-Control","private, no-store").json({canWrite});return;}
+    if(!canWrite)throw new HttpError(403,"legal_forbidden","إضافة البيانات لمحرري القضايا فقط");
+    const result=await pool.query(
+      `SELECT r.id,r.title,r.body,r.created_at,u.display_name AS author_name
+        FROM legal_records r JOIN users u ON u.id=r.created_by
+        WHERE r.kind='report' AND r.source_issuer=$1 AND ($2::boolean OR r.created_by=$3)
+        ORDER BY r.id DESC LIMIT 15`,[followupStatementSource,user.owner,user.id]);
+    res.set("Cache-Control","private, no-store").json({items:result.rows});
+  }));
+  router.post("/legal/statements",handler(async(req,res)=>{
+    const input=parse(legalFollowupStatementSchema,req.body);
+    const item=await transaction(pool,async db=>{
+      const user=await currentActor(db,actor(req));await forbidIfDisabled(db);
+      if(!await statementEditor(db,user))throw new HttpError(403,"legal_forbidden","إضافة البيانات لمحرري القضايا فقط");
+      await db.query("SELECT pg_advisory_xact_lock(1124022,$1)",[user.id]);
+      const prior=(await db.query(
+        `SELECT id,title,body,created_at FROM legal_records WHERE kind='report' AND source_issuer=$1 AND created_by=$2 AND document_number=$3`,
+        [followupStatementSource,user.id,input.requestId])).rows[0];
+      const title=input.type==="request"?"طلب متابعة":"بيان مستجد";
+      if(prior){
+        if(prior.title!==title||prior.body!==input.body) throw new HttpError(409,"statement_changed","هذا البيان محفوظ بنص مختلف");
+        return {...prior,author_name:user.displayName};
+      }
+      const cols=[...recordColumns,"created_by","updated_by"];
+      const values=[...recordValues({
+        kind:"report",title,body:input.body,contentText:"",imageUrls:[],pdfUrl:"",driveFileId:"",driveFolderId:"",driveFolderUrl:"",
+        sourceIssuer:followupStatementSource,documentNumber:input.requestId,recordDate:new Date(Date.now()+3*60*60*1000).toISOString().slice(0,10),dueAt:null,sortOrder:0,status:"وارد للمتابعة",assignedTo:null,caseIds:[],
+      }),user.id,user.id];
+      const next=(await db.query("INSERT INTO legal_records("+cols.join(",")+") VALUES("+values.map((_,i)=>"$"+(i+1)).join(",")+") RETURNING id,title,body,created_at",values)).rows[0];
+      await audit(db,user,"legal.create","legalRecord",next.id,null,{kind:"report",sourceIssuer:followupStatementSource,title});
+      return {...next,author_name:user.displayName};
+    });
+    res.set("Cache-Control","private, no-store").status(201).json({item});
+  }));
+  router.get("/legal/followup-inputs",handler(async(req,res)=>{
+    const user=await currentActor(pool,actor(req),false);ownerOnly(user);await forbidIfDisabled(pool);
+    const q=parse(z.object({
+      since:z.string().datetime({offset:true}),until:z.string().datetime({offset:true}),
+      page:z.coerce.number().int().min(1).max(1000).default(1),
+    }).strict(),req.query);
+    if(Date.parse(q.since)>=Date.parse(q.until))throw new HttpError(400,"invalid_dates","فترة المتابعة غير صالحة");
+    const {rows}=await pool.query(
+      `WITH changes AS (
+        SELECT CASE WHEN r.kind='fact' THEN 'fact' ELSE 'statement' END AS kind,r.id::text AS id,
+          r.id AS record_id,r.title,r.body,r.updated_at AS occurred_at,r.updated_by AS user_id
+          FROM legal_records r WHERE (r.kind='fact' OR (r.kind='report' AND r.source_issuer=$1))
+           AND r.updated_at>$2::timestamptz AND r.updated_at<=$3::timestamptz
+        UNION ALL
+        SELECT 'taskComment',c.id::text,t.id,t.title,c.body,c.created_at,c.user_id
+          FROM legal_task_comments c JOIN legal_records t ON t.id=c.task_id AND t.kind='task'
+         WHERE c.created_at>$2::timestamptz AND c.created_at<=$3::timestamptz
+      )
+      SELECT x.*,u.display_name AS author_name,
+        ARRAY(SELECT c.case_id FROM legal_record_cases c WHERE c.record_id=x.record_id ORDER BY c.case_id) AS case_ids
+        FROM changes x JOIN users u ON u.id=x.user_id
+        ORDER BY x.occurred_at,x.kind,x.id LIMIT 51 OFFSET $4`,
+      [followupStatementSource,q.since,q.until,(q.page-1)*50],
+    );
+    res.set("Cache-Control","private, no-store").json({items:rows.slice(0,50),nextPage:rows.length>50?q.page+1:null});
+  }));
   router.get("/legal/overview",handler(async(req,res)=>{
     const user=actor(req);
     const [cases,records]=await Promise.all([
