@@ -223,23 +223,19 @@ export function aiTaskRoutes(pool: Pool) {
     });
   }));
 
-  router.get("/ai-tasks/legal-followup-report", handler(async (_req, res) => {
+  router.get("/ai-tasks/legal-followup-report", handler(async (_req,res)=>{
     // The parent middleware makes this cross-case report owner-only and no-store.
-    // Read only closed receipts for legal follow-up #1525, not the full journal.
-    const { rows } = await pool.query(
-      `SELECT general_table_id,general_table_title,LEFT(general_table_description,1600) AS general_table_description,
-         general_table_category,created_at,general_table_text1,general_table_text2,general_table_text8,general_table_text9
-        FROM general_table WHERE general_table_table_name=$1 AND general_table_category=$2 AND general_table_date2 IS NOT NULL
-        ORDER BY general_table_date2 DESC,general_table_id DESC LIMIT 30`,
-      [journalTable, "تشغيل مهمة 1525"],
+    // Editorial priorities are independent from the AI task execution journal.
+    const {rows} = await pool.query<{id:number;body:string;created_at:Date|string}>(
+      `SELECT r.id, LEFT(r.body,4000) AS body,r.created_at
+         FROM legal_records r
+        WHERE r.kind='report' AND r.source_issuer=$1 AND r.status=$2 AND length(btrim(r.body))>0
+          AND NOT EXISTS (SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)
+        ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
+      ["تقرير أولويات متابعة القضايا #1525","جاهز للعرض"],
     );
-    const report = (auditRuns(rows, [{task_id:1525}]).get(1525) ?? [])
-      .filter(run => run.startedAt && run.finishedAt && (run.durationSeconds ?? -1) >= 0
-        && !run.archiveReceipt && !run.historicalReceipt && run.detail?.trim())
-      .sort((a,b) => b.finishedAt!.localeCompare(a.finishedAt!) || b.id-a.id)[0];
-    const detail = report?.detail.trim().replace(/^\|dar\|\s*/u, "") ?? "";
-    const summary = detail.length > 1200 ? detail.slice(0,1199).replace(/\s+\S*$/u,"")+"…" : detail;
-    res.json({report: report ? {id:report.id,finishedAt:report.finishedAt,summary} : null});
+    const report=rows[0];
+    res.json({report:report ? {id:report.id,publishedAt:new Date(report.created_at).toISOString(),summary:report.body} : null});
   }));
 
   router.get("/ai-tasks/:id/history", handler(async (req, res) => {

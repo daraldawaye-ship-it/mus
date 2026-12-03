@@ -154,3 +154,10 @@
 .legal-followup-report header{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
 .legal-followup-report time{font-size:.82em;opacity:.8}
 .legal-followup-report p{margin:0;white-space:pre-line;overflow-wrap:anywhere;font-size:.93em;line-height:1.6}
+
+.legal-followup-report h2{margin:0;font-size:1.12em;font-weight:750}
+.legal-priority-report-sections{display:grid;gap:8px}
+.legal-priority-report-sections ol{margin:0;padding-inline-start:1.55em;line-height:1.62;font-size:.94em}
+.legal-priority-report-sections li{padding-inline-start:2px;overflow-wrap:anywhere}
+.legal-priority-report-sections li+li{margin-block-start:4px}
+.legal-priority-report-sections p{padding-block-start:7px;border-top:1px solid var(--border-color,#b8bcc4)}

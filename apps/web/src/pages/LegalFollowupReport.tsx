@@ -1,8 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, useSession } from "../api";
 
-type Report = { id:number; finishedAt:string; summary:string };
+type Report = { id:number; publishedAt:string; summary:string };
+const heading="أهم المهام المستعجلة الآن";
 const aden = new Intl.DateTimeFormat("ar-YE", {timeZone:"Asia/Aden",dateStyle:"medium",timeStyle:"short"});
+const listLine=/^\s*\d+[.)]\s+/u;
+
+function formatted(line:string) {
+  // React escapes all report text, including any pasted HTML.
+  return line.split(/\*\*([^*]+)\*\*/gu).map((text,i)=>i%2?<strong key={i}>{text}</strong>:text);
+}
+
+export function LegalPrioritySections({summary}:{summary:string}) {
+  const lines=summary.split(/\r?\n/u).map(line=>line.trim()).filter(Boolean);
+  if(lines[0]?.replace(/\*\*/gu,"")===heading)lines.shift();
+  const blocks:{kind:"list"|"paragraph";lines:string[]}[]=[];
+  for(const line of lines){
+    if(listLine.test(line)){
+      const text=line.replace(listLine,"");
+      if(blocks.at(-1)?.kind==="list")blocks.at(-1)!.lines.push(text);
+      else blocks.push({kind:"list",lines:[text]});
+    }else blocks.push({kind:"paragraph",lines:[line]});
+  }
+  return <div className="legal-priority-report-sections">
+    {blocks.map((b,i)=>b.kind==="list"?<ol key={i}>{b.lines.map((line,j)=><li key={j}>{formatted(line)}</li>)}</ol>:<p key={i}>{formatted(b.lines[0]!)}</p>)}
+  </div>;
+}
 
 export function LegalFollowupReport() {
   const { user, offlineMode } = useSession();
@@ -14,12 +37,12 @@ export function LegalFollowupReport() {
   });
   const report = query.data?.report;
   if (!canRead) return null;
-  return <section className="legal-followup-report" aria-label="آخر تقرير للمتابعة">
+  return <section className="legal-followup-report" aria-label={heading}>
     <header>
-      <strong>آخر تقرير للمتابعة</strong>
-      {report&&<time dateTime={report.finishedAt}>{aden.format(new Date(report.finishedAt))} · عدن</time>}
+      <h2>{heading}</h2>
+      {report&&<time dateTime={report.publishedAt}>{aden.format(new Date(report.publishedAt))} · عدن</time>}
     </header>
-    {report ? <p>{report.summary}</p> : query.isError ? <p>تعذر تحميل تقرير المتابعة.</p>
-      : query.isPending ? <p>جارٍ تحميل التقرير…</p> : <p>يظهر التقرير هنا بعد إقفال جولة المتابعة.</p>}
+    {report ? <LegalPrioritySections summary={report.summary}/> : query.isError ? <p>تعذر تحميل تقرير الأولويات.</p>
+      : query.isPending ? <p>جارٍ تحميل التقرير…</p> : <p>يظهر التقرير هنا بعد إعداد تقرير الأولويات.</p>}
   </section>;
 }
