@@ -529,7 +529,7 @@
 .market-medicine-tile-line > span:last-child { text-align:left; }
 .market-medicine-tile-line-two { grid-area:two; grid-template-columns:minmax(0,1fr) minmax(0,3fr); }
 .market-medicine-tile-line-three { grid-area:three; grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
-.market-medicine-tile-line-three > span:first-child { color:var(--success,var(--text)); }
+.market-medicine-tile-line-three > span:first-child { color:var(--primary,var(--text)); }
 .market-medicine-tile-reserved { grid-area:reserve; }
 .market-medicine-tile-footer {
   grid-area:footer; min-width:0; display:flex; justify-content:space-between;
