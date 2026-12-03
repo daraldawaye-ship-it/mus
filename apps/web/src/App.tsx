@@ -1468,10 +1468,10 @@ function Workspace() {
                   context={company.data}
                 />
               )}
-              {user && !employeePreview && !visitorOnly && (
+              {user && !user.suspended && !employeePreview && (
                 <NotificationBell
-                  key={`${user.id}:${navigationContext?.company.id ?? "public"}`}
-                  company={navigationContext?.company}
+                  key={`${user.id}:${visitorOnly?"market":navigationContext?.company.id ?? "public"}`}
+                  company={visitorOnly ? undefined : navigationContext?.company}
                 />
               )}
               {user ? (

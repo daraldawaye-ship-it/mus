@@ -55,7 +55,7 @@ function ScopeIcon({ company, companyName }: { company: boolean; companyName?: s
 const baseFor = (id?: number | null) => id ? `/companies/${id}` : "";
 
 export function NotificationBell({ company }: { company?: { id: number; name: string } }) {
-  const { user } = useSession();
+  const { user, visitorOnly } = useSession();
   const client = useQueryClient();
   const clickAction = useNotificationClickAction();
   const location = useLocation();
@@ -89,7 +89,7 @@ export function NotificationBell({ company }: { company?: { id: number; name: st
   const seenNotifications = useRef(new Set<number>());
   const open = position !== null;
   const query = useQuery({
-    queryKey: ["notifications", user?.id, companyId ? `company:${companyId}` : "public", "bell", companyOnly],
+    queryKey: ["notifications", user?.id, companyId ? `company:${companyId}` : "public", "bell", companyOnly, !!visitorOnly],
     queryFn: ({ signal }) =>
       api<NotificationDirectory>(
         `${base}/notifications?state=active&grouped=1&page=1&pageSize=5&sort=createdAt:desc,id:desc${companyOnly ? "&inboxScope=company" : ""}`,

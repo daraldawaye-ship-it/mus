@@ -1,3 +1,5 @@
+import { PublicNoticePublisher } from "../PublicNoticePublisher";
+import { DeviceNotificationSettings } from "../DeviceNotificationSettings";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -109,9 +111,10 @@ export function NotificationsPage({ context }: { context?: CompanyContext }) {
   const companyId = context?.company.id;
   const scope = companyId ? `company:${companyId}` : "public";
   const base = companyId ? `/companies/${companyId}` : "";
-  const { user } = useSession(),
+  const { user, visitorOnly, employeePreview } = useSession(),
     client = useQueryClient(),
     guard = useScopeGuard(`${scope}:notifications`);
+  const listScope=visitorOnly ? "market-public:notifications" : `${scope}:notifications`;
   const [params, setParams] = useSearchParams();
   const clickAction = useNotificationClickAction();
   const updateDock = useDockTableUpdate();
@@ -124,7 +127,7 @@ export function NotificationsPage({ context }: { context?: CompanyContext }) {
   const notificationCode=params.get("code");
   const list = usePagedQuery<NotificationRecord, NotificationDirectory>(
     `${base}/notifications?state=${state}&grouped=${grouped?"1":"0"}${notificationCode?`&code=${encodeURIComponent(notificationCode)}`:""}`,
-    `${scope}:notifications`,
+    listScope,
     "createdAt:desc,id:desc",
   );
   useEffect(() => {
@@ -137,13 +140,14 @@ export function NotificationsPage({ context }: { context?: CompanyContext }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [draft, setDraft] = useState<ActionDraft | null>(null);
+  const [showDevice, setShowDevice] = useState(false);
   const canManage = context ? context.general : user?.owner;
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / list.pageSize));
   async function refresh() {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["notifications", user?.id] }),
       client.invalidateQueries({
-        queryKey: ["list", user?.id, `${scope}:notifications`],
+        queryKey: ["list", user?.id, listScope],
       }),
       ...(companyId
         ? [
@@ -285,6 +289,13 @@ export function NotificationsPage({ context }: { context?: CompanyContext }) {
           </>
         }
       />
+      {!companyId && <div className="form-actions">
+        <Button variant="secondary" aria-expanded={showDevice} onClick={() => setShowDevice(v => !v)}>
+          <Bell size={15} /> إشعارات الجوال
+        </Button>
+        {user?.owner && !visitorOnly && !employeePreview && <PublicNoticePublisher onPublished={refresh} />}
+      </div>}
+      {!companyId && showDevice && <DeviceNotificationSettings />}
       {error && !draft && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
       {list.error && (

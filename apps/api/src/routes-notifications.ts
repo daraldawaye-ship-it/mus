@@ -1,3 +1,5 @@
+import { z } from "zod";
+import {publicNoticeCodes,publicNoticeCondition} from "./services/public-notice-scope.ts";
 import {currentLegalNoticeDisplay} from "./services/legal-followup-notifications.ts";
 import {legalFollowupNotificationCode} from "./services/legal-followup-notification-scope.ts";
 import { Router, type Request } from "express";
@@ -49,8 +51,48 @@ async function scope(client: PoolClient, req: Request, write = false) {
     ownId: context?.employee?.id ?? null,
   };
 }
+export const publishPublicNoticeSchema=z.object({
+  code:z.enum(publicNoticeCodes),title:z.string().trim().min(1).max(100),
+  message:z.string().trim().min(1).max(300),requestId:z.string().uuid(),
+  confirmPublish:z.literal(true),
+}).strict();
+
 export function notificationRoutes(pool: Pool) {
   const router = Router();
+  router.post("/notifications/public-announcements",handler(async(req,res)=>{
+    const input=parse(publishPublicNoticeSchema,req.body);
+    const result=await transaction(pool,async client=>{
+      const user=await currentActor(client,actor(req));
+      ownerOnly(user);
+      if(user.suspended||req.auth?.visitorOnly||req.get("X-Alraesy-Employee-Preview")!==undefined)deny();
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('public-app-notice-publish'))");
+      const previous=(await client.query(
+        "SELECT code,title,message,recipient_count FROM public_app_notice_publications WHERE request_id=$1",[input.requestId]
+      )).rows[0];
+      if(previous){
+        if(previous.code!==input.code||previous.title!==input.title||previous.message!==input.message)
+          throw new HttpError(409,"idempotency_conflict","تغير بيان التنبيه؛ ابدأ نشرًا جديدًا.");
+        return {recipients:previous.recipient_count,reused:true};
+      }
+      const disabled=await client.query("SELECT 1 FROM page_settings WHERE company_id IS NULL AND page_key='public.notifications' AND enabled=false");
+      const template=await effectiveTemplate(client,null,input.code);
+      if(disabled.rowCount||!template?.implemented||!template.enabled)
+        throw new HttpError(409,"notifications_disabled","لم يُنشر التنبيه لأن نوعه أو صفحته معطلة.");
+      const event="public-app:"+input.requestId;
+      const inserted=await client.query(
+        `INSERT INTO notifications(company_id,code,recipient_user_id,subject_key,event_key,title,message,importance,href,assigned,stream_key)
+         SELECT NULL,$1,u.id,$2,$2,$3,$4,$5,$6,true,$2 FROM users u WHERE NOT u.archived AND NOT u.suspended
+         ORDER BY u.id ON CONFLICT DO NOTHING`,
+        [input.code,event,input.title,input.message,template.importance,"/medicine-market"]);
+      const recipients=inserted.rowCount??0;
+      await client.query(
+        "INSERT INTO public_app_notice_publications(request_id,code,title,message,published_by,recipient_count) VALUES($1,$2,$3,$4,$5,$6)",
+        [input.requestId,input.code,input.title,input.message,user.id,recipients]);
+      await audit(client,user,"notification.create","public_app_notice",null,null,{code:input.code,recipients,requestId:input.requestId},null);
+      return {recipients,reused:false};
+    });
+    res.status(result.reused?200:201).json(result);
+  }));
   for (const base of ["", "/companies/:companyId"]) {
     router.get(
       base + "/notification-templates",
@@ -206,7 +248,8 @@ export function notificationRoutes(pool: Pool) {
           if (inboxScope !== undefined && (inboxScope !== "company" || companyId === null))
             throw new HttpError(400, "invalid_notification_scope", "نطاق التنبيهات غير صالح");
           const visibleInbox = inboxScope === "company" ? companyOnlyInboxFilter : inboxFilter;
-          const currentInbox = visibleInbox + ` AND ${stoppedPurchaseNotificationIsEligible}`;
+          const currentInbox = visibleInbox + ` AND ${stoppedPurchaseNotificationIsEligible}` +
+            (req.auth?.visitorOnly ? ` AND ${publicNoticeCondition("n")}` : "");
           const code=req.query.code;
           if(code!==undefined && (typeof code!=="string" || !/^[A-Z0-9_]{1,100}$/.test(code)))
             throw new HttpError(400,"invalid_notification_type","نوع التنبيه غير صالح");
@@ -341,7 +384,7 @@ export function notificationRoutes(pool: Pool) {
           const row = (
             await client.query(
               notificationSelect +
-                ` WHERE ${inboxFilter} AND n.id=$5 FOR UPDATE OF n`,
+                ` WHERE ${inboxFilter} AND n.id=$5 ${req.auth?.visitorOnly ? "AND "+publicNoticeCondition("n") : ""} FOR UPDATE OF n`,
               [user.id, companyId, ownId, general, notificationId],
             )
           ).rows[0];

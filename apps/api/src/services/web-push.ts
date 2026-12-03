@@ -1,3 +1,4 @@
+import {publicNoticeCondition} from "./public-notice-scope.ts";
 import { createCipheriv, createECDH, createHash, createPrivateKey, hkdfSync, randomBytes, sign } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { companyExternalDesktopActivityCode, inboxFilter } from "./notifications.ts";
@@ -92,12 +93,12 @@ async function send(input:NotificationMessage,origin:string):Promise<number>{
 }
 interface Queued extends NotificationMessage{
   id:string;current_id:number;subscription_id:string;user_id:number;employee_id:number|null;
-  general:boolean;attempts:number;
+  general:boolean;attempts:number;visitor_only:boolean;
 }
 async function deliver(client:PoolClient,origin:string):Promise<boolean>{
   const pending=await client.query<Queued>(
     "SELECT d.id,d.subscription_id,d.attempts,d.notification_id,n.id AS current_id,"+
-    " p.endpoint,p.p256dh,p.auth,p.user_id,n.title,n.message,n.href,n.company_id,n.importance,"+
+    " p.endpoint,p.p256dh,p.auth,p.user_id,n.title,n.message,n.href,n.company_id,n.importance,ss.visitor_only,"+
     " CASE WHEN COALESCE(s.latest_only,t.default_latest_only) THEN concat_ws(':',p.user_id,COALESCE(n.company_id,0),n.code,n.stream_key) END AS tag,"+
     " e.id AS employee_id,(u.owner OR COALESCE(e.is_general_manager,false)) AS general"+
     " FROM web_push_deliveries d"+
@@ -122,7 +123,8 @@ async function deliver(client:PoolClient,origin:string):Promise<boolean>{
     " AND COALESCE(s.enabled,t.implemented)"+
     " AND n.code<>'" + companyExternalDesktopActivityCode + "'"+
     " AND (n.company_id IS NULL OR $4::boolean OR $3::integer IS NOT NULL)"+
-    " AND "+inboxFilter+" AND "+stoppedPurchaseNotificationIsEligible,
+    " AND "+inboxFilter+" AND "+stoppedPurchaseNotificationIsEligible+
+    (row.visitor_only ? " AND "+publicNoticeCondition("n") : ""),
     [row.user_id,row.company_id,row.employee_id,row.general,row.current_id]);
   const setting=await client.query<{disabled:boolean}>(
     "SELECT EXISTS(SELECT 1 FROM page_settings pg WHERE pg.page_key=$1"+
@@ -172,6 +174,7 @@ async function scan(pool:Pool,origin:string):Promise<void>{
       " JOIN sessions ss ON ss.token_hash=p.session_hash AND ss.user_id=p.user_id"+
       " AND ss.expires_at>clock_timestamp()"+
       " WHERE origin.created_at>=p.created_at AND n.read_at IS NULL AND n.completed_at IS NULL"+
+      " AND (NOT ss.visitor_only OR "+publicNoticeCondition("n")+")"+
       " AND "+stoppedPurchaseNotificationIsEligible+
       " AND n.code<>'" + companyExternalDesktopActivityCode + "'"+
       " AND NOT EXISTS(SELECT 1 FROM web_push_deliveries d WHERE d.notification_id=origin.id AND d.subscription_id=p.id)"+

@@ -1,3 +1,4 @@
+import {publishPublicNoticeSchema} from "../routes-notifications.ts";
 import {legalNoticeDigestSchema,legalOwnerTestSchema} from "../routes-ai-tasks.ts";
 import { legalFollowupStatementSchema } from "../routes-legal-cases.ts";
 import { legalIntakeFinishSchema } from "../routes-legal-intake.ts";
@@ -174,6 +175,7 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
   "GET /ai-tasks": { source: "routes-ai-tasks.ts", queryFields: [] },
   "GET /ai-tasks/legal-followup-report": { source: "routes-ai-tasks.ts", queryFields: [] },
   "GET /ai-tasks/legal-followup-report/:reportId/notice-labels": {source:"routes-ai-tasks.ts",queryFields:[],pathParams:["reportId"]},
+  "POST /notifications/public-announcements": {source:"routes-notifications.ts",queryFields:[],bodyContract:"publishPublicNoticeSchema",bodySchema:z.toJSONSchema(publishPublicNoticeSchema,{io:"input"})},
   "POST /ai-tasks/legal-followup-report/:reportId/send-owner-test": {source:"routes-ai-tasks.ts",queryFields:[],pathParams:["reportId"],bodyContract:"legalOwnerTestSchema",bodySchema:z.toJSONSchema(legalOwnerTestSchema,{io:"input"})},
   "PUT /ai-tasks/legal-followup-report/:reportId/notice-labels": {source:"routes-ai-tasks.ts",queryFields:[],pathParams:["reportId"],bodyContract:"legalNoticeDigestSchema",bodySchema:z.toJSONSchema(legalNoticeDigestSchema,{io:"input"})},
   "GET /ai-tasks/:id/history": { source: "routes-ai-tasks.ts", queryFields: ["view","page"], pathParams: ["id"] },

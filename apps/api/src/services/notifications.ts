@@ -1,3 +1,4 @@
+import {isPublicNoticeCode} from "./public-notice-scope.ts";
 import {legalFollowupNotificationCode,legalFollowupRecipient,legalFollowupTaskHref} from "./legal-followup-notification-scope.ts";
 import type { PoolClient, QueryResultRow } from "pg";
 import type {
@@ -215,9 +216,9 @@ export const notificationDTO = (
   groupCount: Number(r.group_count ?? 1),
   groupUnread: Number(r.group_unread ?? (r.read_at ? 0 : 1)),
   completeOnClick: r.complete_on_click,
-  canSnooze: r.code !== legalFollowupNotificationCode && !r.completed_at && r.can_snooze,
+  canSnooze: r.code !== legalFollowupNotificationCode && !isPublicNoticeCode(r.code) && !r.completed_at && r.can_snooze,
   canRepeat:
-    r.code !== legalFollowupNotificationCode && !r.completed_at && r.allow_repeat && r.template_enabled && r.implemented,
+    r.code !== legalFollowupNotificationCode && !isPublicNoticeCode(r.code) && !r.completed_at && r.allow_repeat && r.template_enabled && r.implemented,
   canAssign: r.code !== companyExternalDesktopActivityCode && !r.completed_at && general && r.company_id !== null && !memoNotificationCodes.includes(r.code) && !pendingCashboxCodes.includes(r.code),
   href: r.code === legalFollowupNotificationCode ? legalFollowupTaskHref : stoppedPurchaseHref(r) ?? salesReturnInvoiceHref(r) ?? expiryFollowUpHref(r) ?? orderLevelReportHref(r) ?? r.href ?? null,
 });

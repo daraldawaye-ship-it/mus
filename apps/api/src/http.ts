@@ -1,3 +1,4 @@
+import {marketNoticeRequest} from "./services/public-notice-scope.ts";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import type { Pool } from "pg";
 import type { z } from "zod";
@@ -74,7 +75,7 @@ export function loadSession(pool: Pool): RequestHandler {
   };
 }
 /** Phone-first visitors are authenticated only to contribute to the public
- * medicine market, even if their account acquires company permissions later.
+ * medicine market and non-sensitive public notices, even if their account acquires company permissions later.
  * They must complete an independently authenticated login to leave this scope. */
 export const visitorOnlyGuard: RequestHandler = (req, res, next) => {
   if (!req.auth?.visitorOnly) return next();
@@ -88,7 +89,7 @@ export const visitorOnlyGuard: RequestHandler = (req, res, next) => {
     "/auth/session", "/auth/logout", "/auth/login",
     "/auth/register", "/auth/login-link/redeem", "/auth/visitor/enter",
   ]);
-  if (authRoutes.has(path) || /^\/medicine-market(?:\/|$)/.test(path) ||
+  if (marketNoticeRequest(req.method,path) || authRoutes.has(path) || /^\/medicine-market(?:\/|$)/.test(path) ||
       path === "/page-catalog/visit" ||
       (req.method === "POST" && path === "/interest-events") ||
       (req.method === "GET" && path === "/page-catalog" && !req.query.companyId) ||
