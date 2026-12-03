@@ -251,7 +251,7 @@ export function LegalCasesPage() {
    </div>
   </details>
  </nav>
- {showIntake&&<LegalIntakePanel initialCaseId={caseId} onClose={()=>setShowIntake(false)}/>}
+ {showIntake&&<LegalIntakePanel onClose={()=>setShowIntake(false)}/>}
  {globalKind?<Card title={manual?"يحتاج تفريغًا يدويًا"+(manualCase?" · القضية #"+manualCase:" — جميع القضايا"):globalLists.find(item=>item.id===globalKind)?.label+" — جميع القضايا"}>
  <div className="legal-directory-head">
  <Field label="بحث في القائمة" type="search" value={globalSearch} onChange={e=>{setGlobalSearch(e.target.value);setGlobalPage(1);setExpandedId(null);}} placeholder="#رقم السجل أو العنوان أو التفاصيل"/>

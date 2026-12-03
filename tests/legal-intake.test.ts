@@ -24,6 +24,7 @@ test("case editor uploads privately; only owner can remove a verified staging or
  `);
  await db.exec(await readFile("apps/api/migrations/20261203_legal_intake_uploads.sql","utf8"));
  await db.exec(await readFile("apps/api/migrations/20261203_z_legal_intake_size.sql","utf8"));
+ await db.exec(await readFile("apps/api/migrations/20261203_zz_legal_intake_triage.sql","utf8"));
  const query=async(sql:string,args:unknown[]=[])=>{
    const r=await db.query<Record<string,unknown>>(sql,args);
    return {...r,rows:r.rows.map(x=>({...x,...(x.data instanceof Uint8Array?{data:Buffer.from(x.data)}:{})})),rowCount:r.rows.length||r.affectedRows||0};
@@ -66,6 +67,50 @@ test("case editor uploads privately; only owner can remove a verified staging or
   const max=await call("/legal/cases/20/intake-upload",15,{method:"POST",headers:{"content-type":"application/octet-stream","x-legal-filename":"maximum.pdf"},body:big});
   assert.equal(max.status,201,JSON.stringify(max));
   assert.equal(max.data.item.byte_size,20*1024*1024);
+
+  const unsorted=(user:number,notes="هذه ملاحظة اختيارية")=>call("/legal/intake",user,{method:"POST",headers:{
+    "content-type":"application/octet-stream","x-legal-filename":"triage.pdf","x-legal-notes":encodeURIComponent(notes)},body:new Uint8Array(pdf)});
+  assert.equal((await call("/legal/intake",16)).data.canUpload,false);
+  assert.equal((await unsorted(16)).status,403);
+  assert.equal((await call("/legal/intake",15)).data.canUpload,true);
+  assert.equal((await unsorted(15,"x".repeat(501))).status,400);
+  const other=await unsorted(1,"");
+  assert.equal(other.status,201);
+  assert.equal(other.data.item.notes,"");
+  const fresh=await unsorted(15);
+  assert.equal(fresh.status,201,JSON.stringify(fresh));
+  const freshId=fresh.data.item.id;
+  assert.equal(fresh.data.item.case_id,null);
+  assert.equal(fresh.data.item.notes,"هذه ملاحظة اختيارية");
+  assert.equal((await unsorted(15)).data.item.id,freshId);
+  assert.equal((await call("/legal/intake",15)).data.items.some((x:{id:number})=>x.id===other.data.item.id),false);
+  assert.equal((await call("/legal/intake/"+freshId+"/chunk",15)).status,403);
+  const finishTriage=(caseId?:number)=>call("/legal/intake/"+freshId+"/finish",1,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+    status:"complete",revision:1,caseId,sourceSha256:fresh.data.item.sha256,pageCount:1,recordIds:[52],detail:"نتيجة داخلية"
+  })});
+  assert.equal((await finishTriage()).status,400);
+  await db.query("INSERT INTO legal_records VALUES(52,'document','تحليل','تفريغ',$1,$2::jsonb)",["رفع مرفقات القضايا #"+freshId,JSON.stringify({sourcePage:1,manualWorkStatus:"none",automationWorkStatus:"completed"})]);
+  await db.exec("INSERT INTO legal_record_cases VALUES(52,21);");
+  assert.equal((await finishTriage(20)).status,409);
+  assert.equal((await finishTriage(21)).status,409);
+  assert.equal((await call("/legal/intake/"+freshId+"/chunk",1)).status,200);
+  await db.exec("INSERT INTO legal_document_images VALUES(52);");
+  const sorted=await finishTriage(21);
+  assert.equal(sorted.status,200,JSON.stringify(sorted));
+  assert.equal(sorted.data.item.assigned_case_id,21);
+  assert.equal((await call("/legal/intake/"+freshId+"/chunk",1)).status,404);
+  const uploader=(await call("/legal/intake",15)).data.items.find((x:{id:number})=>x.id===freshId);
+  assert.equal(uploader.case_id,null);
+  assert.equal(uploader.case_title,null);
+  assert.equal(uploader.detail,"");
+  assert.deepEqual(uploader.record_ids,[]);
+  const retry=(await unsorted(15)).data.item;
+  assert.equal(retry.id,freshId);
+  assert.equal(retry.assigned_case_id,undefined);
+  assert.equal(retry.detail,undefined);
+  const owner=(await call("/legal/intake",1)).data.items.find((x:{id:number})=>x.id===freshId);
+  assert.equal(owner.case_id,21);
+  assert.deepEqual(owner.record_ids,[52]);
 
  }finally{await new Promise<void>((r,e)=>s.close(err=>err?e(err):r()));await db.close();}
 });
