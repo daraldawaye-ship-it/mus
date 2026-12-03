@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {PGlite} from "@electric-sql/pglite";
 import type {PoolClient} from "pg";
-import {scanLegalFollowupNotifications} from "../apps/api/src/services/legal-followup-notifications.ts";
+import {scanLegalFollowupNotifications,currentLegalNoticeDisplay} from "../apps/api/src/services/legal-followup-notifications.ts";
 import {effectiveTemplate} from "../apps/api/src/services/notifications.ts";
 
 test("legal follow-up notifies eligible users with accessible overdue tasks, respecting cooldown and latest-only",async()=>{
@@ -53,16 +53,14 @@ test("legal follow-up notifies eligible users with accessible overdue tasks, res
   assert.deepEqual((await list()).rows.map(r=>[r.recipient_user_id,r.href,r.message]),[
     [1,"/legal-cases?from=legal-notice","خاص بالمالك، فهد، لا صلاحية"],[2,"/legal-cases?from=legal-notice","فهد"],
   ]);
-  const state=()=>db.query<{id:number;recipient_user_id:number;created_at:Date;read_at:Date|null;silent_update:boolean;delivery_id:number|null}>(
-    "SELECT id,recipient_user_id,created_at,read_at,silent_update,delivery_id FROM notifications ORDER BY id");
-  const beforeRefresh=(await state()).rows;
+  const before=(await list()).rows;
   await db.exec(`UPDATE legal_priority_notice_digests SET labels='[{"label":"الحمزي","caseIds":[9]},{"label":"خاص بالمالك","caseIds":[]}]'::jsonb`);
-  assert.equal(await scanLegalFollowupNotifications(client),0);
-  assert.deepEqual((await state()).rows,beforeRefresh);
-  assert.deepEqual((await list()).rows.map(r=>r.message),["الحمزي، خاص بالمالك","الحمزي"]);
+  assert.equal((await currentLegalNoticeDisplay(client,{id:1,owner:true}))?.message,"الحمزي، خاص بالمالك");
+  assert.equal((await currentLegalNoticeDisplay(client,{id:2,owner:false}))?.message,"الحمزي");
+  assert.equal(await currentLegalNoticeDisplay(client,{id:3,owner:false}),null);
   await db.exec("DELETE FROM legal_case_access WHERE user_id=2 AND case_id=9;");
-  assert.equal(await scanLegalFollowupNotifications(client),0);
-  assert.equal((await list()).rows[1]?.message,"توجد مهام في القضايا تحتاج إلى متابعة.");
+  assert.equal((await currentLegalNoticeDisplay(client,{id:2,owner:false}))?.message,"توجد مهام في القضايا تحتاج إلى متابعة.");
+  assert.deepEqual((await list()).rows,before,"viewing the refreshed body must not write or send");
   await db.exec("UPDATE notifications SET created_at=clock_timestamp()-interval '5 hours'; DELETE FROM user_site_traits WHERE user_id=2;");
   assert.equal(await scanLegalFollowupNotifications(client),1);
   assert.equal((await list()).rows.filter(r=>r.recipient_user_id===1&&!r.completed_at).length,1);

@@ -1,3 +1,5 @@
+import {currentLegalNoticeDisplay} from "./services/legal-followup-notifications.ts";
+import {legalFollowupNotificationCode} from "./services/legal-followup-notification-scope.ts";
 import { Router, type Request } from "express";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -307,8 +309,13 @@ export function notificationRoutes(pool: Pool) {
                   )
                 ).rows
               : [];
+          const display=rows.some(row=>row.code===legalFollowupNotificationCode&&row.completed_at==null)
+            ? await currentLegalNoticeDisplay(client,user):null;
           return {
-            items: rows.map((r) => notificationDTO(r, general)),
+            items: rows.map((r) => notificationDTO(
+              display&&display.id===r.id ? {...r,message:display.message} :
+                !user.owner&&r.code===legalFollowupNotificationCode ? {...r,message:"توجد مهام في القضايا تحتاج إلى متابعة."} : r,
+              general)),
             total,
             unread,
             unreadGroups,
@@ -505,6 +512,11 @@ export function notificationRoutes(pool: Pool) {
             after,
             row.company_id,
           );
+          if(row.code===legalFollowupNotificationCode){
+            const display=await currentLegalNoticeDisplay(client,user);
+            if(display&&display.id===row.id)return {...after,message:display.message};
+            if(!user.owner)return {...after,message:"توجد مهام في القضايا تحتاج إلى متابعة."};
+          }
           return after;
         });
         res.json({ notification: result });
