@@ -84,8 +84,8 @@ databases:
     postgresMajorVersion: "17"
     databaseName: tijara_preview
     user: tijara_preview
-    diskSizeGB: 5
-    storageAutoscalingEnabled: false
+    # Preserve the live disk size after automatic expansion; never request a shrink.
+    storageAutoscalingEnabled: true
     ipAllowList: []
 
   # Created separately on 2026-11-01. Reference the existing dedicated database;
