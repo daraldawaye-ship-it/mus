@@ -729,6 +729,7 @@ const contributionSchema = z
     expectedValue: z.unknown(),
     source: z.string().trim().max(1000).default(""),
     idempotencyKey: z.string().uuid(),
+    publishPrescriptionImage: z.literal(true).optional(),
   })
   .strict();
 
@@ -738,7 +739,7 @@ const ownerContributionFields = [
   "ingredients", "englishName", "keywords", "country", "countryCode",
 ] as const;
 const ownerContributionsBatchSchema = z.object({
-  items: z.array(contributionSchema.extend({
+  items: z.array(contributionSchema.omit({ publishPrescriptionImage: true }).extend({
     cardId: z.number().int().positive().max(2147483647),
     fieldKey: z.enum(ownerContributionFields),
   }).strict()).min(1).max(50),
@@ -2157,6 +2158,20 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         { ...field, key: field.key === "name" ? "oldName" : field.key },
         input.expectedValue,
       );
+    const publishOwnerPhoto=input.publishPrescriptionImage===true;
+    if(publishOwnerPhoto){
+      if(!u.owner||u.suspended||u.archived||req.auth?.visitorOnly)deny();
+      if(card.kind!=="prescription"||field.key!=="image"||card.status!=="published"||card.archived)
+        throw new HttpError(400,"prescription_image_not_publishable","النشر المباشر متاح للصورة البديلة لوصفة منشورة فقط");
+      if(typeof value!=="string"||!/^\/api\/medicine-market\/images\/[a-f\d-]{36}$/.test(value))
+        throw new HttpError(400,"prescription_image_missing","اختر صورة محفوظة لهذا الكرت أولًا");
+      const stored=await db.query(
+        "SELECT 1 FROM market_image_uploads WHERE id=$1 AND card_id=$2 AND uploaded_by=$3",
+        [value.split("/").at(-1),card.id,u.id],
+      );
+      if(!stored.rowCount)
+        throw new HttpError(400,"prescription_image_missing","لم توجد صورة رفعتها لهذا الكرت");
+    }
     const old = (
       await db.query(
         "SELECT id,card_id,field_key,proposed_value,previous_value,source FROM medicine_market_contributions WHERE author_id=$1 AND idempotency_key=$2",
@@ -2198,13 +2213,13 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       card.kind === "prescription" && card.status === "pending" &&
       (field.key === "image" || field.key === "prescriptionLines") &&
       (card.created_by === u.id || p.canModerate);
-    const published = pendingPrescriptionDraft ||
+    const published = publishOwnerPhoto || pendingPrescriptionDraft ||
       ((trusted(u) || field.visibility === "admin1") && (u.owner || !field.price) && card.status === "published" &&
        !(card.kind==="prescription" && field.key==="image"));
     // Owner's published contributions are final immediately, not queued for review.
     // Prescription images and pending prescription publication retain photo checks.
-    const ownerApproved = (u.owner || field.visibility === "admin1") && published &&
-      !(card.kind==="prescription" && field.key==="image");
+    const ownerApproved = publishOwnerPhoto || ((u.owner || field.visibility === "admin1") && published &&
+      !(card.kind==="prescription" && field.key==="image"));
     const contribution = (
       await db.query(
         "INSERT INTO medicine_market_contributions(card_id,field_key,previous_value,proposed_value,source,author_id,idempotency_key,published,status,reviewer_id,reviewed_at,reason)"+
@@ -2220,7 +2235,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           published,
           ownerApproved ? "approved" : "pending",
           ownerApproved ? u.id : null,
-          ownerApproved ? (field.visibility === "admin1" ? "ترتيب إداري معتمد" : "مساهمة المالك معتمدة تلقائيًا") : "",
+          publishOwnerPhoto ? "نشر المالك الصورة البديلة مباشرة بعد معاينتها" :
+            ownerApproved ? (field.visibility === "admin1" ? "ترتيب إداري معتمد" : "مساهمة المالك معتمدة تلقائيًا") : "",
         ],
       )
     ).rows[0];

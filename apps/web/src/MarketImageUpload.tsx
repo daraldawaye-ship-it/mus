@@ -47,7 +47,7 @@ export async function prepareMarketImage(file:File,profile:PictureProfile="medic
 }
 
 export function MarketImageUpload({
-  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,modern=false,trigger,
+  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,publishPrescriptionImage=false,modern=false,trigger,
 }:{
   cardId:number;
   value:unknown;
@@ -55,6 +55,7 @@ export function MarketImageUpload({
   disabled?:boolean;
   onBusyChange?:(busy:boolean)=>void;
   prescription?:boolean;
+  publishPrescriptionImage?:boolean;
   modern?:boolean;
   trigger?:(choose:()=>void,disabled:boolean)=>ReactNode;
 }){
@@ -105,7 +106,9 @@ export function MarketImageUpload({
   return <div className="field image-upload">
     <label>{prescription?"صورة الوصفة الطبية — قابلة للاستبدال":"صورة الكرت — رفع من الجهاز"}</label>
     {prescription&&<small className="muted">
-      الصورة المرفوعة تظل خاصة قيد مراجعة الإدارة. يمكنك حفظها وتعديلها ثم رفع صورة بديلة قبل اعتماد النشر.
+      {publishPrescriptionImage
+        ?"ستظهر الصورة البديلة للعامة فور الحفظ. تأكد أن المعاينة لا تُظهر اسم المريض أو بياناته الشخصية."
+        :"الصورة المرفوعة تظل خاصة قيد مراجعة الإدارة. يمكنك حفظها وتعديلها ثم رفع صورة بديلة قبل اعتماد النشر."}
     </small>}
     <div className="image-upload-controls">
       {preview&&<MarketProductImage className="image-upload-preview" src={preview}
@@ -116,7 +119,8 @@ export function MarketImageUpload({
       {preview&&!prescription&&<button type="button" disabled={disabled||busy}
         onClick={()=>{onChange(null);setSize(null);setError("");}}>إزالة الصورة</button>}
     </div>
-    {modern&&<MarketImagePicker disabled={disabled} busy={busy} onSave={saveImage}/>}
+    {modern&&<MarketImagePicker disabled={disabled} busy={busy} onSave={saveImage}
+      saveLabel={publishPrescriptionImage?"حفظ ونشر الصورة":undefined}/>}
     <small className="muted">
       WebP حتى 200 كيلوبايت و1200 بكسل + أيقونة حتى 16 كيلوبايت و64 بكسل فقط.
       GIF مسموحة وتُحفظ صورة ثابتة؛ لا يُحفظ الملف الأصلي أو نسخة معاينة ثالثة.
