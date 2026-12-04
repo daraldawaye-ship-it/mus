@@ -67,7 +67,7 @@ export function buildThemeTokens(
   mode: "light" | "dark",
   inputColor: string,
 ): ThemeTokens {
-  const color = /^#[0-9a-fA-F]{6}$/.test(inputColor) ? inputColor : "#176b61";
+  const color = /^#[0-9a-fA-F]{6}$/.test(inputColor) ? inputColor : DEFAULT_APPEARANCE.color;
   const dark = mode === "dark";
   const bg = dark ? "#111a22" : "#f2f5f7";
   const surface = dark ? "#1a2631" : "#ffffff";
