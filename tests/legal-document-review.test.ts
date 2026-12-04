@@ -32,6 +32,7 @@ test("legal document reviews stay revision-safe and manual queue excludes resolv
     owner boolean DEFAULT false,archived boolean DEFAULT false,suspended boolean DEFAULT false,editor boolean DEFAULT false,monitor boolean DEFAULT false,created_at timestamptz DEFAULT now());
   INSERT INTO users(id,name,display_name,kind,owner) VALUES (1,'Owner','Owner','admin',true),(2,'Viewer','Viewer','member',false);
   CREATE TABLE general_table(general_table_id integer PRIMARY KEY);
+  CREATE TABLE user_site_traits(user_id int,traits text[]);
   CREATE TABLE legal_case_access(case_id integer,user_id integer,role text);
   INSERT INTO legal_case_access VALUES(1,2,'viewer');
   CREATE TABLE legal_record_cases(record_id integer,case_id integer);
