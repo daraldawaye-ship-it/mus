@@ -566,3 +566,49 @@
   min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 .market-medicine-tile-divider { color:var(--muted); margin-inline-end:2px; flex:none; }
+
+.market-guest-phone {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.market-guest-phone-row {
+  display: grid;
+  grid-template-columns: auto minmax(62px, 125px) 34px;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+.market-guest-phone-row label {
+  font-size: clamp(10px, 3.2vw, 13px);
+  color: var(--text);
+  white-space: nowrap;
+}
+.market-guest-phone-row input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 4px;
+  border: 1px solid var(--field-border, var(--border));
+  border-radius: 5px;
+  background: var(--field-bg, var(--surface));
+  color: var(--text);
+  font-size: 16px;
+}
+.market-guest-phone-row input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.market-guest-phone-row button {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  border: 1px solid var(--field-border, var(--border));
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+}
+.market-guest-phone p { margin: 0; font-size: 12px; }
+.market-guest-phone-change { font-size: 12px; text-decoration: underline; }
