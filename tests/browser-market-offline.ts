@@ -256,7 +256,7 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(`${origin}/?kind=medicine`);
   await page.getByRole("button", { name: "فتح الكرت: دواء الأوفلاين 45", exact: true }).waitFor();
-  const listPath = "/medicine-market/cards?kind=medicine&q=&page=1&pageSize=18&archived=false&sort=updated";
+  const listPath = "/medicine-market/cards?kind=medicine&q=&page=1&pageSize=18&archived=false&sort=recommended";
   await cacheReady(page, listPath);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
