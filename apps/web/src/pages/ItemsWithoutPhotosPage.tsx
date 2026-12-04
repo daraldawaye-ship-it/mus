@@ -12,7 +12,7 @@ import "./items-without-photos.css";
 type Item={id:number;name:string;englishName:string;shelf:string};
 type Result={items:Item[];total:number;pageSize:number;page:number};
 
-function AddItemPhoto({item,endpoint,onSaved}:{item:Item;endpoint:string;onSaved:(alreadySaved:boolean)=>void}) {
+function AddItemPhoto({item,endpoint,onSaved}:{item:Item;endpoint:string;onSaved:(alreadySaved:boolean,points:string)=>void}) {
   const camera=useRef<HTMLInputElement>(null), source=useRef<HTMLInputElement>(null);
   const locked=useRef(false);
   const [options,setOptions]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState("");
@@ -22,10 +22,10 @@ function AddItemPhoto({item,endpoint,onSaved}:{item:Item;endpoint:string;onSaved
     locked.current=true;setBusy(true);setOptions(false);setError("");
     try {
       const {dataUrl}=await prepareMarketImage(file,"medicine");
-      const result=await api<{alreadySaved:boolean}>(`${endpoint}/${item.id}/image`,{
+      const result=await api<{alreadySaved:boolean;pointsAwarded:string}>(`${endpoint}/${item.id}/image`,{
         method:"PATCH",body:{image:dataUrl},
       });
-      onSaved(result.alreadySaved);
+      onSaved(result.alreadySaved,result.pointsAwarded);
     } catch(reason) {setError(errorMessage(reason));}
     finally {locked.current=false;setBusy(false);}
   }
@@ -58,8 +58,8 @@ export function ItemsWithoutPhotosPage({context}:{context:CompanyContext}) {
   const data=report.data;
   const items=data?.items??[];
   const pages=data?Math.max(1,Math.ceil(data.total/data.pageSize)):1;
-  function saved(item:Item,alreadySaved:boolean) {
-    setNotice(alreadySaved?`للصنف «${item.name}» صورة محفوظة بالفعل.`:`حُفظت صورة «${item.name}».`);
+  function saved(item:Item,alreadySaved:boolean,points:string) {
+    setNotice(alreadySaved?`للصنف «${item.name}» صورة محفوظة بالفعل.`:`حُفظت صورة «${item.name}».${points!=="0"?` أضيفت ${points} نقطة للمحفظة.`:""}`);
     client.setQueryData<Result>(current,old=>old?{...old,total:Math.max(0,old.total-1),items:old.items.filter(row=>row.id!==item.id)}:old);
     if(items.length===1&&page>1)setPage(page-1);
     void client.invalidateQueries({queryKey:prefix});
@@ -80,7 +80,7 @@ export function ItemsWithoutPhotosPage({context}:{context:CompanyContext}) {
         <table><thead><tr><th scope="col">اسم الصنف عربي</th><th scope="col">اسم الصنف إنجليزي</th>
           <th scope="col">الرف</th><th scope="col">إضافة الصورة</th></tr></thead>
           <tbody>{items.map(item=><tr key={item.id}><td>{item.name}</td><td><bdi>{item.englishName||"—"}</bdi></td>
-            <td>{item.shelf||"بلا رف"}</td><td><AddItemPhoto item={item} endpoint={endpoint} onSaved={already=>saved(item,already)}/></td></tr>)}</tbody>
+            <td>{item.shelf||"بلا رف"}</td><td><AddItemPhoto item={item} endpoint={endpoint} onSaved={(already,points)=>saved(item,already,points)}/></td></tr>)}</tbody>
         </table>
       </div>:<Notice>لا توجد أصناف مطابقة في هذه الصفحة.</Notice>}
       {pages>1&&<div className="missing-item-photo-groups">

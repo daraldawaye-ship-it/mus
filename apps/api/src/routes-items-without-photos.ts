@@ -12,6 +12,7 @@ import { assertDirectoryAccess, directoryEntries } from "./services/pages.ts";
 import { audit } from "./services/audit.ts";
 import { buildMarketImageVariants } from "./market/image-variants.ts";
 import { readRaster } from "./routes-media.ts";
+import { awardFirstItemPhoto } from "./services/item-photo-reward.ts";
 
 const shelfQuery = z.object({
   group: z.enum(["first", "middle", "last"]),
@@ -46,7 +47,7 @@ async function access(db:PoolClient, req:Request, companyId:number, edit:boolean
   return user;
 }
 
-const recordAvailable=`SELECT i.id,i.image_id ${itemWithPhotoStock}
+const recordAvailable=`SELECT i.id,i.name,i.image_id ${itemWithPhotoStock}
  WHERE i.company_id=$1 AND i.id=$2 AND i.active AND ${missingPhotoAvailableStock}`;
 
 export function itemsWithoutPhotosRoutes(pool:Pool) {
@@ -69,13 +70,15 @@ export function itemsWithoutPhotosRoutes(pool:Pool) {
   }));
   router.patch(path+"/:itemId/image",handler(async(req,res)=>{
     const companyId=id(req.params.companyId), itemId=id(req.params.itemId);
+    if(req.header("X-Alraesy-Employee-Preview"))
+      throw new HttpError(403,"forbidden","لا يمكن حفظ الصور أو احتساب النقاط في وضع معاينة الموظف");
     const input=parse(missingItemPhotoUploadSchema,req.body);
     const initial=await transaction(pool,async(db)=>{
       await access(db,req,companyId,true);
       return (await db.query(recordAvailable,[companyId,itemId])).rows[0];
     });
     if(!initial) throw new HttpError(409,"photo_item_unavailable","الصنف ليس متوفرًا الآن؛ حدّث القائمة");
-    if(initial.image_id){res.json({itemId,alreadySaved:true});return;}
+    if(initial.image_id){res.json({itemId,alreadySaved:true,pointsAwarded:"0"});return;}
     const { bytes }=readRaster(input.image,medicineImageMaxBytes);
     const variants=await buildMarketImageVariants(bytes,{medicine:true,cropWhitespace:false});
     const result=await transaction(pool,async(db)=>{
@@ -83,7 +86,7 @@ export function itemsWithoutPhotosRoutes(pool:Pool) {
       // Row lock and second stock check prevent overwriting a photo another employee just saved.
       const item=(await db.query(recordAvailable+" FOR UPDATE OF i",[companyId,itemId])).rows[0];
       if(!item) throw new HttpError(409,"photo_item_unavailable","الصنف ليس متوفرًا الآن؛ حدّث القائمة");
-      if(item.image_id) return {itemId,alreadySaved:true};
+      if(item.image_id) return {itemId,alreadySaved:true,pointsAwarded:"0"};
       const imageId=randomUUID();
       await db.query(`INSERT INTO media_assets(id,purpose,company_id,uploaded_by,original_mime,thumbnail_mime,original_bytes,thumbnail_bytes)
         VALUES($1,'item',$2,$3,'image/webp','image/webp',$4,$5)`,
@@ -93,7 +96,8 @@ export function itemsWithoutPhotosRoutes(pool:Pool) {
       await audit(db,user,"media.upload","media",null,null,{id:imageId,purpose:"item",bytes:variants.preview.length},companyId);
       await audit(db,user,"item.field.update","item",itemId,{field:"imageId",label:"الصورة",value:null},
         {field:"imageId",label:"الصورة",value:imageId},companyId);
-      return {itemId,alreadySaved:false};
+      const pointsAwarded=await awardFirstItemPhoto(db,user,companyId,itemId,item.name,imageId);
+      return {itemId,alreadySaved:false,pointsAwarded};
     });
     res.json(result);
   }));

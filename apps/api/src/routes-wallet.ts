@@ -751,7 +751,7 @@ export function walletRoutes(pool: Pool) {
         const { companyId, user, context } = await scope(client, req);
         manageEmployees(user, context);
         const tasks = (
-          await client.query(rewardTaskQuery + " WHERE d.code <> 'PLEDGE_CREATED' ORDER BY d.code", [companyId])
+          await client.query(rewardTaskQuery + " WHERE d.code <> 'PLEDGE_CREATED' AND ($1=2 OR d.code<>'FIRST_ITEM_PHOTO') ORDER BY d.code", [companyId])
         ).rows.map(rewardTaskDTO);
         const roles = (
           await client.query(
@@ -776,7 +776,7 @@ export function walletRoutes(pool: Pool) {
         const { companyId, user, context } = await scope(client, req, true);
         manageEmployees(user, context);
         const before = await rewardTask(client, companyId, code);
-        if (!before) missing();
+        if (!before || (code==="FIRST_ITEM_PHOTO" && companyId!==2)) missing();
         if (input.enabled && !before.implemented)
           throw new HttpError(
             400,
@@ -797,6 +797,7 @@ export function walletRoutes(pool: Pool) {
             "DOCTOR_REFERRED",
             "STOCK_COUNT_REQUIRED",
             "PUBLIC_REQUEST",
+            "FIRST_ITEM_PHOTO",
           ].includes(code) &&
           input.repeatRule !== "per-document"
         )
