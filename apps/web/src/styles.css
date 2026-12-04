@@ -6868,6 +6868,9 @@ a.notification-quick-title:hover { text-decoration: underline; }
   background:var(--surface); border:1px solid var(--border);
   border-radius:10px; box-shadow:var(--card-shadow); padding:4px;
 }
+@media (max-width:680px) and (pointer:coarse) {
+  .medicine-market-prescription-search-input {scroll-margin-top:96px;}
+}
 .medicine-market-lookup-results.medicine-market-lookup-floating {
   position:fixed;z-index:8000;display:block;overflow:auto;direction:rtl;
   background:var(--surface);max-width:calc(100vw - 16px);

@@ -449,10 +449,54 @@ export function RelationPicker({
     document.addEventListener("pointerdown",dismiss);
     return ()=>document.removeEventListener("pointerdown",dismiss);
   },[]);
+  const isMobilePrescription=()=>prescriptionMedicine&&window.matchMedia("(max-width: 680px) and (pointer: coarse)").matches;
+  useLayoutEffect(()=>{
+    if(!open||disabled||!isMobilePrescription())return;
+    const viewport=window.visualViewport;
+    let frame=0;
+    const reveal=()=>{
+      if(frame)window.cancelAnimationFrame(frame);
+      frame=window.requestAnimationFrame(()=>{
+        frame=0;
+        const input=document.getElementById(inputId);
+        if(!input||document.activeElement!==input||(viewport&&viewport.scale>1.05))return;
+        const visibleTop=viewport?.offsetTop??0;
+        const visibleHeight=viewport?.height??window.innerHeight;
+        if(input.getBoundingClientRect().bottom>visibleTop+visibleHeight-Math.min(250,visibleHeight*0.6)){
+          input.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
+        }
+      });
+    };
+    reveal();
+    viewport?.addEventListener("resize",reveal);
+    window.addEventListener("resize",reveal);
+    return ()=>{
+      if(frame)window.cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize",reveal);
+      window.removeEventListener("resize",reveal);
+    };
+  },[open,disabled,inputId,prescriptionMedicine]);
   useLayoutEffect(()=>{
     if(!expanded)return;
+    const viewport=isMobilePrescription()?window.visualViewport:null;
     const position=()=>{
-      const box=anchor.current?.getBoundingClientRect();
+      const box=(viewport?document.getElementById(inputId):anchor.current)?.getBoundingClientRect();
+      if(viewport&&box){
+        const {offsetLeft,offsetTop,width:visibleWidth,height:visibleHeight}=viewport;
+        const leftEdge=offsetLeft+8,topEdge=offsetTop+8;
+        const rightEdge=offsetLeft+visibleWidth-8,bottomEdge=offsetTop+visibleHeight-8;
+        const bottom=Math.min(bottomEdge,Math.max(topEdge,box.bottom));
+        const top=Math.min(bottomEdge,Math.max(topEdge,box.top));
+        const below=bottomEdge-bottom,above=top-topEdge;
+        const down=below>=Math.min(160,above);
+        const maxHeight=Math.max(0,Math.min(320,down?below:above));
+        const width=Math.max(0,Math.min(Math.max(box.width,520),rightEdge-leftEdge));
+        const height=Math.min(popup.current?.scrollHeight??260,maxHeight);
+        setPlacement({left:Math.max(leftEdge,Math.min(box.right-width,rightEdge-width)),
+          top:down?bottom:top-height,width,maxHeight});
+        return;
+      }
+
       if(!box)return;
       const viewportWidth=Math.max(320,window.innerWidth-16);
       const width=Math.min(Math.max(box.width,520),viewportWidth);
@@ -470,11 +514,15 @@ export function RelationPicker({
     position();
     window.addEventListener("resize",position);
     window.addEventListener("scroll",position,true);
+    viewport?.addEventListener("resize",position);
+    viewport?.addEventListener("scroll",position);
     return ()=>{
       window.removeEventListener("resize",position);
       window.removeEventListener("scroll",position,true);
+      viewport?.removeEventListener("resize",position);
+      viewport?.removeEventListener("scroll",position);
     };
-  },[expanded,search,page]);
+  },[expanded,search,page,inputId,prescriptionMedicine]);
   const data=useMarketQuery<Page<MarketCard>>({
     queryKey:["medicine-market",user?.id,"lookup",kind,search,page],
     path: `${ROOT}/cards?${new URLSearchParams({
@@ -498,6 +546,7 @@ export function RelationPicker({
     <div className="field">
       <label htmlFor={inputId}>بحث {label}</label>
       <input id={inputId} type="search" autoComplete="off"
+        className={prescriptionMedicine?"medicine-market-prescription-search-input":undefined}
         role="combobox" aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={expanded?inputId+"-results":undefined}
