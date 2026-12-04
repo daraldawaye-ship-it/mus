@@ -274,11 +274,11 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   const first = page.getByRole("button", { name: "فتح الكرت: دواء الأوفلاين 45", exact: true });
   await first.waitFor();
-  assert.match(await first.locator(".market-compact-card-price").innerText(), /150/,
+  assert.match(await first.locator("xpath=ancestor::article[1]").getByTitle("سعر البيع الافتراضي",{exact:true}).innerText(), /150/,
     "Saved catalogue must appear while its new response is still held by the server");
   heldCardResponse = null;
   releaseCardResponse();
-  await page.waitForFunction(() => document.querySelector(".market-compact-card-price")?.textContent?.includes("275"));
+  await page.waitForFunction(() => document.querySelector('[title="سعر البيع الافتراضي"]')?.textContent?.includes("275"));
   await api(page, listPath, true);
   assert(responses.some(r => r.path.startsWith("/cards?") && r.status === 304 && r.conditional), "Unchanged JSON must use conditional 304 validation");
   console.log("PASS immediate cached display, background refresh and conditional 304");

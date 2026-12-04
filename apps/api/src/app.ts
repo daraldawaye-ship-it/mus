@@ -9,7 +9,8 @@ import express, { type ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
-import { createDatabase } from "./db.ts";
+import { createDatabase, transaction } from "./db.ts";
+import { notifyOwnerMarketReferral } from "./services/owner-notices.ts";
 import { configuration, type AppOptions } from "./config.ts";
 import { HttpError } from "./errors.ts";
 import { actor, handler, loadSession, mutationSecurity, visitorOnlyGuard } from "./http.ts";
@@ -99,7 +100,9 @@ export async function createApp(options: AppOptions = {}) {
     options: `-c search_path=${config.schema} -c default_transaction_read_only=on`,
     max: 2, connectionTimeoutMillis: 750, statement_timeout: 1000, idleTimeoutMillis: 10000 }) : undefined;
   marketAuthPool?.on("error", () => console.error("MARKET_AUTH_CONNECTION_ERROR"));
-  const market = marketOptions ? createMarketGateway(marketAuthPool!, marketOptions) : undefined;
+  const market = marketOptions ? createMarketGateway(marketAuthPool!, marketOptions,
+    // Keep market authentication read-only; only this validated post-commit event writes to the core inbox.
+    (referralId, actorName) => transaction(pool, db => notifyOwnerMarketReferral(db, referralId, actorName))) : undefined;
   // Reject saturated market traffic before session queries or JSON parsing can consume core resources.
   if (market) {
     const smallMarketBody=express.json({limit:"64kb"});

@@ -1,5 +1,3 @@
-import { transaction } from "../db.ts";
-import { notifyOwnerMarketReferral } from "../services/owner-notices.ts";
 import { Router, type RequestHandler, type Request } from "express";
 import type { Pool } from "pg";
 import { currentActor } from "../policies/access.ts";
@@ -26,7 +24,8 @@ export function marketGatewayOptions(): MarketGatewayOptions | undefined {
 }
 const unavailable = () => new HttpError(503, "market_unavailable", "سوق الأدوية غير متاح مؤقتًا؛ حاول لاحقًا");
 /** This gate is shared by browser (before session lookup) and MCP dispatch. No request queue. */
-export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
+export function createMarketGateway(pool: Pool, options: MarketGatewayOptions,
+  friendReferralNotice?: (referralId: number, actorName: string) => Promise<unknown>) {
   requireMarketSecret(options.secret);
   const endpoint = new URL(options.url);
   if (!/^https?:$/.test(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== "/") throw new Error("MARKET_SERVICE_URL must be a service origin");
@@ -117,7 +116,8 @@ export function createMarketGateway(pool: Pool, options: MarketGatewayOptions) {
           // The remote write has committed. A retry returns the same referral ID;
           // the core notification's unique event key makes that safe.
           try {
-            await transaction(pool, client => notifyOwnerMarketReferral(client, referralId, marketUser.displayName));
+            if (!friendReferralNotice) throw new Error("Owner referral notification handler unavailable");
+            await friendReferralNotice(referralId, marketUser.displayName);
           } catch {
             // A core inbox failure must not open the market's circuit breaker.
             console.error("MARKET_REFERRAL_NOTICE_PENDING", referralId);
