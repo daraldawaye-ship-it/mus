@@ -5,16 +5,17 @@ import { WorkPanelUserSearch } from "./WorkPanelUserSearch";
 import { WorkPanelPageSearch } from "./WorkPanelPageSearch";
 import { InvoiceSideOverview } from "./InvoiceSideOverview";
 import type { PageEntry } from "../../../packages/contracts/src/index";
-import { lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, lazy, Suspense, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import type { CompanyContext, User } from "../../../packages/contracts/src/index";
+import type { CompanyContext, Item, User } from "../../../packages/contracts/src/index";
 import { EntityMenuSearch } from "./EntityMenuSearch";
 import { WorkPanelCompactCard } from "./WorkPanelCompactCard";
 import { ItemMenuHistory } from "./ItemMenuHistory";
-import { WorkPanelItemViewsDropdown, type InvoiceItemAction } from "./InvoiceItemActionsDropdown";
-import { InvoiceItemCompositionActions,InvoiceItemCompositionEditor } from "./InvoiceItemCompositionActions";
-import { canEditInvoiceItemComposition } from "./invoice-item-composition-access";
+import { invoiceItemActionLabels,type InvoiceItemAction } from "./InvoiceItemActionsDropdown";
+import { WorkPanelItemRail } from "./WorkPanelItemRails";
+import { InvoiceItemCompositionEditor } from "./InvoiceItemCompositionActions";
+import { canEditInvoiceItemComposition,exactInvoiceItemCompositionId } from "./invoice-item-composition-access";
 import { openItemCardSheet } from "./ItemCardBottomSheetHost";
 import { api, sessionRequiresLogin, useScopeGuard } from "./api";
 import { connectionSnapshot, isOfflineNow, subscribeConnection } from "./connection-mode";
@@ -42,6 +43,9 @@ export function WorkPanelTools({user,context,showItemTools,showAccountSearch,sho
   const [active, setActive] = useState<{ action: "adjust" | "transfer" | "report"; id: number; name: string } | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; message: string; memoId?: number } | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const [checkingComposition,setCheckingComposition]=useState<number|null>(null);
+  const selectedItemId=useRef<number|null>(null);
+  const pendingComposition=useRef<{id:number}|null>(null);
   const initiatingRequest = useRef(false);
   const guard = useScopeGuard(`work-panel-actions:${user.id}:${companyId ?? "none"}`);
   const online = useSyncExternalStore(subscribeConnection, connectionSnapshot) === "online" &&
@@ -111,29 +115,57 @@ export function WorkPanelTools({user,context,showItemTools,showAccountSearch,sho
     else setActive({ action, id: item.id, name: item.name });
   }
 
+  async function openCompositionForItem(scopedCompanyId:number,itemId:number){
+    if(!canEditComposition||!guard.isCurrent()||isOfflineNow()||sessionRequiresLogin()||pendingComposition.current?.id===itemId)return;
+    const operation={id:itemId};
+    pendingComposition.current=operation;
+    setCheckingComposition(itemId);
+    setNotice(null);
+    const isCurrent=()=>guard.isCurrent()&&selectedItemId.current===itemId&&pendingComposition.current===operation;
+    try{
+      const result=await api<{item:Item}>(`/companies/${scopedCompanyId}/items/${itemId}`,{signal:guard.signal});
+      if(!isCurrent()||isOfflineNow()||sessionRequiresLogin())return;
+      const id=exactInvoiceItemCompositionId(result.item,scopedCompanyId,itemId);
+      if(id!==null)setEditingComposition(id);
+      else setNotice({tone:"error",message:"لا يوجد تركيب مرتبط بالصنف."});
+    }catch(cause){
+      if(isCurrent())setNotice({tone:"error",message:errorMessage(cause)});
+    }finally{
+      if(pendingComposition.current===operation){
+        pendingComposition.current=null;
+        if(guard.isCurrent())setCheckingComposition(null);
+      }
+    }
+  }
+
   return (
     <div className="work-panel-tools">
       {showItemTools&&<><section className="work-panel-tool-card work-panel-item-container" aria-label="حاوية الصنف">
         <div className="work-panel-item-body">
           {reads.item||staffItemDock ? <EntityMenuSearch user={user} companyId={companyId} kind="item" staffDockLookup={staffItemDock?(reads.item?"fallback":"limited"):undefined} floatingResults fieldLabel="بحث عن صنف" dockSelection={dockSelection.item}
-            renderAdjacent={selected => (<>
-                  <InvoiceItemCompositionActions triggerLabel="الخيارات" userId={user.id} companyId={companyId??undefined}
-                    itemId={selected?.id??0} allowCompositionEdit={canEditComposition} showUnavailableComposition
-                    openComposition={setEditingComposition}
-                    itemName={selected?.name ?? "الصنف"} disabled={!selected || !companyId || !online}
-                    canPublicRequest={publicRequestAvailable && !requesting}
-                    canEdit={access.edit} canAdjust={access.adjust}
-                    canTransfer={access.transfer} canReport={access.report}
-                    onAction={action => { if (selected) openAction(action, selected); }} />
-                  <WorkPanelItemViewsDropdown itemName={selected?.name??"الصنف"} disabled={!selected}
-                    views={itemViews.map(view=>({
-                      ...view,checked:views.includes(view.key),
-                      toggle:()=>setViews(previous=>previous.includes(view.key)
-                        ?previous.filter(value=>value!==view.key):[...previous,view.key]),
-                    }))}/>
-                </>)}
-            renderSelection={selected => (
-              <>
+            renderSelection={selected => {
+              selectedItemId.current=selected?.id??null;
+              const disabled=!selected||!companyId||!online;
+              return <>
+                <div className="work-panel-item-rails">
+                  <WorkPanelItemRail label="خيارات الصنف" variant="glossy">
+                    {(["public-request","edit","adjust","transfer","report"] as const).map(action=><Fragment key={action}>
+                      <button type="button"
+                        disabled={disabled||!(action==="public-request"?publicRequestAvailable&&!requesting:access[action])}
+                        onClick={()=>{if(selected)openAction(action,selected);}}>{invoiceItemActionLabels[action]}</button>
+                      {action==="edit"&&<button type="button" disabled={disabled||!canEditComposition||checkingComposition===selected?.id}
+                        onClick={()=>{if(selected&&companyId)void openCompositionForItem(companyId,selected.id);}}>
+                        {checkingComposition===selected?.id?"جارٍ التحقق…":"تعديل كرت التركيب"}
+                      </button>}
+                    </Fragment>)}
+                  </WorkPanelItemRail>
+                  <WorkPanelItemRail label="إجراءات عرض الصنف" variant="connected">
+                    {itemViews.map(view=><button type="button" key={view.key} aria-pressed={views.includes(view.key)}
+                      disabled={!selected||!view.available} title={!view.available?"لا يتوفر إذن العرض":undefined}
+                      onClick={()=>setViews(previous=>previous.includes(view.key)
+                        ?previous.filter(value=>value!==view.key):[...previous,view.key])}>{view.label}</button>)}
+                  </WorkPanelItemRail>
+                </div>
                 {!!companyId && !!selected && itemViews.filter(view => views.includes(view.key) && view.available).map(view => (
                   <div className="work-panel-item-report" key={`${companyId}:${selected?.id ?? "none"}:${view.key}`}>
                     {view.key==="card" ? selected && reads.card && (
@@ -151,8 +183,8 @@ export function WorkPanelTools({user,context,showItemTools,showAccountSearch,sho
                       staffDockMovement={staffItemDock&&((view.key==="movement"&&!reads.movement)||(view.key==="purchases"&&!reads.purchases))} />}
                   </div>
                 ))}
-              </>
-            )} /> : <Notice>البحث عن الأصناف يحتاج صلاحية عرض الأصناف أو المخزون أو الفواتير.</Notice>}
+              </>;
+            }} /> : <Notice>البحث عن الأصناف يحتاج صلاحية عرض الأصناف أو المخزون أو الفواتير.</Notice>}
         </div>
       </section>
       {notice && <Notice tone={notice.tone}>{notice.message} {notice.memoId && companyId &&
