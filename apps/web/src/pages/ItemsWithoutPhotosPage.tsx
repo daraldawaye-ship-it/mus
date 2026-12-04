@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, ImagePlus } from "lucide-react";
+import { Camera } from "lucide-react";
 import type { CompanyContext } from "../../../../packages/contracts/src/index.ts";
 import { missingItemPhotoShelves, type MissingItemPhotoShelf } from "../../../../packages/contracts/src/missing-item-photo-shelves";
 import { api, useSession } from "../api";
@@ -15,11 +15,11 @@ type Result={items:Item[];total:number;pageSize:number;page:number};
 function AddItemPhoto({item,endpoint,onSaved}:{item:Item;endpoint:string;onSaved:(alreadySaved:boolean,points:string)=>void}) {
   const camera=useRef<HTMLInputElement>(null), source=useRef<HTMLInputElement>(null);
   const locked=useRef(false);
-  const [options,setOptions]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState("");
+  const [busy,setBusy]=useState(false), [error,setError]=useState("");
   async function selected(e:ChangeEvent<HTMLInputElement>) {
     const file=e.currentTarget.files?.[0];e.currentTarget.value="";
     if(!file||locked.current)return;
-    locked.current=true;setBusy(true);setOptions(false);setError("");
+    locked.current=true;setBusy(true);setError("");
     try {
       const {dataUrl}=await prepareMarketImage(file,"medicine");
       const result=await api<{alreadySaved:boolean;pointsAwarded:string}>(`${endpoint}/${item.id}/image`,{
@@ -30,14 +30,15 @@ function AddItemPhoto({item,endpoint,onSaved}:{item:Item;endpoint:string;onSaved
     finally {locked.current=false;setBusy(false);}
   }
   return <div className="missing-item-photo-controls">
-    <Button type="button" size="compact" disabled={busy} aria-expanded={options}
-      aria-label={`إضافة صورة: ${item.name}`} onClick={()=>setOptions(!options)}>
-      <ImagePlus size={16} aria-hidden="true"/>{busy?"جارٍ الحفظ…":"إضافة صورة"}
-    </Button>
-    {options&&<div className="missing-item-photo-options">
-      <Button type="button" size="compact" variant="secondary" onClick={()=>camera.current?.click()}><Camera size={15} aria-hidden="true"/> الكاميرا</Button>
-      <Button type="button" size="compact" variant="secondary" onClick={()=>source.current?.click()}>من الجهاز</Button>
-    </div>}
+    <div className="missing-item-photo-options">
+      <Button type="button" size="compact" variant="secondary" disabled={busy}
+        aria-label={`الكاميرا: ${item.name}`} onClick={()=>camera.current?.click()}>
+        <Camera size={15} aria-hidden="true"/> الكاميرا
+      </Button>
+      <Button type="button" size="compact" variant="secondary" disabled={busy}
+        aria-label={`من الجهاز: ${item.name}`} onClick={()=>source.current?.click()}>من الجهاز</Button>
+    </div>
+    {busy&&<small role="status">جارٍ الحفظ…</small>}
     <input type="file" hidden ref={camera} accept="image/*" capture="environment" onChange={e=>void selected(e)}/>
     <input type="file" hidden ref={source} accept="image/*" onChange={e=>void selected(e)}/>
     {error&&<small role="alert">{error}</small>}
