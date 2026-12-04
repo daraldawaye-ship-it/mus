@@ -113,7 +113,7 @@ export function InstallBanner() {
       <Dialog open={showPhone && !user} onClose={closePhone} title="تثبيت تطبيق الرئيسي">
         <form className="stack" onSubmit={event => { event.preventDefault(); confirmInstall(false); }}>
           <p>أدخل رقم هاتفك لتسجيل الدخول والاستفادة من مزايا الحساب، مثل المشاركة في السوق. الرقم اختياري، ويمكنك التثبيت بدونه.</p>
-          <Field label="رقم الهاتف (اختياري)" name="phone" type="tel" inputMode="tel"
+          <Field label="رقم الهاتف (اختياري)" name="phone" type="tel" inputMode="tel" data-dialog-initial-focus
             autoComplete="tel" maxLength={40} dir="ltr" value={phoneInput}
             onChange={event => { setPhoneInput(event.target.value); setPhoneError(""); }} />
           {phoneError && <Notice tone="error">{phoneError}</Notice>}
