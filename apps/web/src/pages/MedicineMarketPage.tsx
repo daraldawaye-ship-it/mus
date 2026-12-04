@@ -911,7 +911,7 @@ function FieldEditor({
   if(field.key==="image" && cardId)
     return <MarketImageUpload cardId={cardId} value={value} disabled={disabled}
       onChange={onChange} onBusyChange={onImageBusyChange}
-      prescription={cardKind==="prescription"} publishPrescriptionImage={publishPrescriptionImage} modern={!!cardKind&&modernCardPhotoKinds.has(cardKind)}/>;
+      medicine={cardKind==="medicine"} prescription={cardKind==="prescription"} publishPrescriptionImage={publishPrescriptionImage} modern={!!cardKind&&modernCardPhotoKinds.has(cardKind)}/>;
   if(field.type==="prescription-lines")
     return <PrescriptionLinesEditor value={value} onChange={onChange} disabled={disabled}/>;
   if (field.type === "reference")
@@ -1542,7 +1542,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     {message&&<small role="status">{message}</small>}
   </div>;
   if(quickPhoto&&field.key==="image"&&!modernPhoto)return <div className="medicine-market-quick-photo">
-    <MarketImageUpload cardId={card.id} value={draft?.value??value} disabled={!canEdit||disabled||busy||imageBusy}
+    <MarketImageUpload cardId={card.id} medicine={card.kind==="medicine"} value={draft?.value??value} disabled={!canEdit||disabled||busy||imageBusy}
       onChange={change} onBusyChange={loading=>{
         if(loading)start();
         imageBusyChanged(loading);

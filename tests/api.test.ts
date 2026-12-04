@@ -3457,8 +3457,8 @@ test("media images upload thumbnails, protect tenants, and persist profile URLs"
   const {client,user}=await owner(f);
   const other=await register(f,"media-outsider@example.test");
   const c=await company(client,"Image company");
-  // A 1x1 PNG; the browser produces the full-sized and 160px renditions.
-  const data="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9YiR7j8AAAAASUVORK5CYII=";
+  // A complete 1x1 PNG; the item upload decodes and validates its pixels.
+  const data="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWP4////fwAJ+wP9CNHoHgAAAABJRU5ErkJggg==";
   const avatar=await client.ok<{id:string;fullUrl:string;thumbnailUrl:string}>("POST","/media",{
     purpose:"avatar",companyId:null,original:data,thumbnail:data
   },201);
@@ -3475,7 +3475,9 @@ test("media images upload thumbnails, protect tenants, and persist profile URLs"
   const itemImage=await client.ok<{id:string;thumbnailUrl:string}>("POST","/media",{
     purpose:"item",companyId:c.id,original:data,thumbnail:data
   },201);
-  assert.equal((await client.request("GET",itemImage.thumbnailUrl.replace(/^\/api/,""))).status,200);
+  const itemIcon=await client.request("GET",itemImage.thumbnailUrl.replace(/^\/api/,""));
+  assert.equal(itemIcon.status,200);
+  assert.equal(itemIcon.headers.get("content-type"),"image/webp");
   assert.equal((await other.client.request("GET",itemImage.thumbnailUrl.replace(/^\/api/,""))).status,403);
   assert.equal((await client.request("POST","/media",{
     purpose:"item",companyId:c.id,original:"data:image/png;base64,ZmFrZQ==",thumbnail:data

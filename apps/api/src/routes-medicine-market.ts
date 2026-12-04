@@ -1176,7 +1176,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     if(!bytes&&local){
       const original=(await pool.query("SELECT image_bytes FROM market_image_uploads WHERE id=$1 AND card_id=$2",[local[1],card.id])).rows[0]?.image_bytes;
       if(original){
-        const versions=await buildMarketImageVariants(original);
+        const versions=await buildMarketImageVariants(original, { medicine: card.kind === "medicine" });
         await storeMarketImageVariants(pool,source,versions);
         bytes=versions[variant==="icon"?"icon":"preview"];
       }
@@ -1264,11 +1264,12 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
   }));
 
   async function prepareImageUpload(input: z.infer<typeof marketImageUploadSchema>, kind: string) {
-    let image=validateMarketImage(input.dataUrl, kind==='prescription'?'prescription':'medicine');
-    const cropped=input.cropWhitespace?await buildMarketImageVariants(image.bytes,{cropWhitespace:true}):null;
-    if(cropped)image={bytes:cropped.preview,width:cropped.previewWidth,height:cropped.previewHeight};
-    const variants=stagingIsolated?(cropped??await buildMarketImageVariants(image.bytes)):null;
-    return { image, variants };
+    const source = validateMarketImage(input.dataUrl, kind === "prescription" ? "prescription" : "medicine");
+    const medicine = kind === "medicine";
+    if (!stagingIsolated && !medicine && !input.cropWhitespace) return { image: source, variants: null };
+    const variants = await buildMarketImageVariants(source.bytes, { medicine, cropWhitespace: input.cropWhitespace });
+    const image = { bytes: variants.preview, width: variants.previewWidth, height: variants.previewHeight };
+    return { image, variants: stagingIsolated ? variants : null };
   }
   async function saveImageUpload(
     db: Database, user: User, cardId: number,
@@ -1340,7 +1341,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           try { bytes = await downloadPublicImage(item.sourceUrl, validateOwnerProductImageUrl); }
           catch { throw new HttpError(400, "image_source", "تعذر تنزيل صورة المنتج الأصلية من المصدر المعتمد"); }
           const variants = await buildMarketImageVariants(bytes, {
-            cropWhitespace: item.cropWhitespace,
+            medicine: true, cropWhitespace: item.cropWhitespace,
             buttonClickProduct: /^(?:www\.)?button-click\.com$/.test(new URL(item.sourceUrl).hostname),
           });
           prepared = { image: { bytes: variants.preview, width: variants.previewWidth, height: variants.previewHeight },
@@ -1380,7 +1381,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const cached=await readMarketImageVariant(pool,source,variant);
       if(cached)bytes=cached;
       else {
-        const versions=await buildMarketImageVariants(item.image_bytes);
+        const versions=await buildMarketImageVariants(item.image_bytes, { medicine: item.kind === "medicine" });
         await storeMarketImageVariants(pool,source,versions);
         bytes=versions[variant==="icon"?"icon":"preview"];
       }

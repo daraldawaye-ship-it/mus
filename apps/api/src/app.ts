@@ -2,6 +2,7 @@ import { agentCatalogPath } from "./market/agent-catalog-images.ts";
 import { guestMarketCardData } from "./routes-medicine-market.ts";
 import { mountPublicDiscovery, readPublicDiscovery } from "./market/public-discovery.ts";
 import { userMarketLinksRoutes } from "./routes-user-market-links.ts";
+import { pharmacyItemImagesRoutes } from "./routes-pharmacy-item-images.ts";
 import { pharmacyMarketLinkRoutes } from "./routes-pharmacy-market-link.ts";
 import { Pool } from "pg";
 import express, { type ErrorRequestHandler } from "express";
@@ -29,6 +30,7 @@ import { ownerAdministrativeNotesRoutes } from "./routes-owner-administrative-no
 import { tableColumnDefaultsRoutes } from "./routes-table-column-defaults.ts";
 import { callOwnerSqlMcp } from "./services/owner-sql-mcp.ts";
 import { mediaRoutes } from "./routes-media.ts";
+import { registerItemImageCompression } from "./routes-item-image-compress.ts";
 import { chatRoutes } from "./routes-chat.ts";
 import { chatGroupRoutes } from "./routes-chat-groups.ts";
 import { quickMessagesRoutes } from "./routes-quick-messages.ts";
@@ -114,6 +116,7 @@ export async function createApp(options: AppOptions = {}) {
   // Keep runtime and provider diagnostics outside this connector.
   const monitor = systemMonitorRoutes(pool);
   const mcpBusiness = express.Router();
+  registerItemImageCompression(mcpBusiness,pool);
   mcpBusiness.use(interestStorageRoutes(pool, interestStorage));
   mcpBusiness.get(["/system-monitor/main", "/system-monitor/main/count"], monitor);
   if (market) {
@@ -136,6 +139,8 @@ export async function createApp(options: AppOptions = {}) {
     const result=await callOwnerSqlMcp(pool,marketOptions,"execute_bulk_sql",req.body,user,"oauth-dispatch:"+user.id);
     res.json(result);
   }));
+  const pharmacyImages = pharmacyItemImagesRoutes(pool, marketOptions);
+  mcpBusiness.use(pharmacyImages);
   mcpBusiness.use(pharmacyMarketLinkRoutes(pool, marketOptions));
   mcpBusiness.use(ownerAdministrativeNotesRoutes(pool, ["items"]));
   mcpBusiness.use(business);
@@ -168,6 +173,7 @@ export async function createApp(options: AppOptions = {}) {
     quickMessagesRoutes(pool),
     monitor,
     ownerSqlConsoleRoutes(pool,marketOptions),
+    pharmacyImages,
     ownerAdministrativeNotesRoutes(pool),
     tableColumnDefaultsRoutes(pool),
     business,

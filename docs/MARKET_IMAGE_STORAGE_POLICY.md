@@ -1,8 +1,11 @@
 # Market card images: two-copy policy
 
-Owner decision, 12 November 2026: retain only one main static WebP (maximum
-1200px on either side and 204800 bytes) and one WebP icon (maximum 64px and
-16384 bytes). Preserve aspect ratio, never crop or upscale small images.
+The owner's 4 December 2026 decision limits the main medicine product photo in
+the market and pharmacy to 50,000 bytes. Keep a compliant static WebP as supplied.
+The main image fits inside 1200px and the WebP icon inside 64px and 16,384 bytes.
+Other market card covers keep the 204,800-byte ceiling. Agent catalog pages keep
+their separate 460,800-byte main and 65,536-byte thumbnail limits. Document
+attachments follow their own storage policy. Preserve the product's aspect ratio.
 GIF input is explicitly permitted; createImageBitmap selects its default/first
 frame and canvas encodes a still WebP before uploading. Raw uploads are never
 persisted. This applies to market photos, not company/document attachments.
@@ -17,8 +20,9 @@ The owner backfill processes all local assets (including pending/history) and
 referenced external URLs. It preserves compliant existing WebP bytes, compacts
 oversized files, removes redundant local previews after the main is safely
 available, and marks storage_version=2. It does not change card IDs, revisions,
-moderation or ordering. Use image-variants/status to verify policyVersion=2,
-pending=0 and previewBytes=0 for local assets; failed sources require review.
+moderation or ordering. Use image-variants/status to verify policyVersion=3,
+medicineMaxBytes=50000, oversizedMedicine=0, pending=0 and previewBytes=0
+for local assets. Review any failed sources.
 
 All existing visibility checks, private-prescription moderation, source-card
 binding, deletion cascade and external-source SSRF restrictions remain.

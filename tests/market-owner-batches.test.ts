@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
@@ -10,7 +10,7 @@ import { z } from "zod";
 import type { User } from "../packages/contracts/src/index.ts";
 import { medicineMarketRoutes, mcpBodySchemas } from "../apps/api/src/routes-medicine-market.ts";
 import { apiCatalog } from "../apps/api/src/services/mcp-api.ts";
-import { validateModernProductImageUrl, downloadPublicImage } from "../apps/api/src/market/image-variants.ts";
+import { marketImageBackfillStatus, startMarketImageBackfill, validateModernProductImageUrl, downloadPublicImage } from "../apps/api/src/market/image-variants.ts";
 import { HttpError } from "../apps/api/src/errors.ts";
 
 // Real PostgreSQL semantics in an isolated WASM database. Serialize client
@@ -454,6 +454,52 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     assert.equal(memberProposal.data.card.data.image, next);
     assert.equal(await publicAssetStatus(fromMember), 404);
     assert.equal(await publicAssetStatus(otherCard), 404);
+  });
+
+  await t.test("medicine byte cap applies to uploads and the idempotent backfill only for product assets", async () => {
+    const large = await sharp(randomBytes(480 * 360 * 3), { raw: { width: 480, height: 360, channels: 3 } })
+      .webp({ quality: 82 }).toBuffer();
+    assert.ok(large.length > 50_000 && large.length <= 204800);
+    const dataUrl = "data:image/webp;base64," + large.toString("base64");
+    const single = await call(`/cards/${ids.medicine}/images`, { dataUrl });
+    const batch = await call("/owner/images-batch", { items: [{ cardId: ids.second, dataUrl }] });
+    const nonMedicine = await call(`/cards/${ids.agent}/images`, { dataUrl });
+    for (const response of [single, batch, nonMedicine]) assert.equal(response.status, 201, JSON.stringify(response.data));
+    const product = single.data, otherProduct = batch.data.items[0];
+    for (const upload of [product, otherProduct]) {
+      assert.ok(upload.bytes > 0 && upload.bytes <= 50_000);
+      assert.equal(upload.bytes, upload.mainBytes);
+      assert.ok(upload.iconBytes > 0 && upload.iconBytes <= 16384);
+    }
+    assert.equal(nonMedicine.data.bytes, large.length);
+    const uploadId = product.url.split("/").at(-1);
+    const asset = async (url: string) => (await db.query<{ length: number; icon: string; main: string; extra: boolean }>(
+      `SELECT octet_length(i.image_bytes) AS length,md5(v.icon_bytes) AS icon,md5(i.image_bytes) AS main,
+        v.preview_bytes IS NOT NULL AS extra FROM market_image_uploads i JOIN market_image_variants v ON v.image_id=i.id
+        WHERE v.source_url=$1`, [url])).rows[0]!;
+    const standard = await asset(nonMedicine.data.url), unchanged = await asset(otherProduct.url);
+    const historical = await asset(product.url);
+    // A version-two upload that is no longer the card's displayed photo, plus a legacy third copy.
+    await db.query("UPDATE market_image_uploads SET image_bytes=$2, byte_size=1 WHERE id=$1", [uploadId, large]);
+    await db.query("UPDATE market_image_variants SET preview_bytes=$2 WHERE image_id=$1", [uploadId, large]);
+    // A legacy cross-card reference must not turn another card's upload into a medicine photo.
+    await db.query("UPDATE medicine_market_cards SET data=data||jsonb_build_object('image',$2::text) WHERE id=$1",
+      [ids.medicine, nonMedicine.data.url]);
+    const before = await marketImageBackfillStatus(pool);
+    assert.equal(before.oversizedMedicine, 1);
+    assert.equal(before.pending, 1);
+    assert.ok(startMarketImageBackfill(pool));
+    const after = await marketImageBackfillStatus(pool);
+    assert.equal(after.run?.failed, 0); assert.equal(after.run?.processed, 1);
+    assert.equal(after.oversizedMedicine, 0); assert.equal(after.pending, 0);
+    const saved = await asset(product.url);
+    assert.ok(saved.length <= 50_000);
+    assert.equal(saved.icon, historical.icon);
+    assert.equal(saved.extra, false);
+    assert.deepEqual(await asset(nonMedicine.data.url), standard);
+    assert.deepEqual(await asset(otherProduct.url), unchanged);
+    assert.ok(startMarketImageBackfill(pool));
+    assert.equal((await marketImageBackfillStatus(pool)).run?.processed, 0);
   });
 
 });

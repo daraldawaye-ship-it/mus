@@ -4,6 +4,7 @@ import { request } from "node:https";
 import { isIP } from "node:net";
 import type { Pool } from "pg";
 import sharp from "sharp";
+import { medicineImageMaxBytes } from "../../../../packages/contracts/src/medicine-image-limits.ts";
 import type { Database } from "../db.ts";
 import { HttpError } from "../errors.ts";
 
@@ -119,7 +120,11 @@ async function exteriorWhitespaceBounds(bytes: Buffer, buttonClickProduct = fals
 }
 
 /** GIF is decoded as one still frame; metadata and the raw input are not stored. */
-export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhitespace?: boolean; buttonClickProduct?: boolean; agentCatalog?: boolean } = {}): Promise<ImageVariants> {
+export async function buildMarketImageVariants(
+  bytes: Buffer,
+  input: { cropWhitespace?: boolean; buttonClickProduct?: boolean; agentCatalog?: boolean; medicine?: boolean } = {},
+  existingIcon?: { data: Buffer; info: { width: number; height: number } },
+): Promise<ImageVariants> {
   if (!bytes.length || bytes.length > MAX_SOURCE)
     throw new HttpError(400, "image_size", "حجم الصورة غير مدعوم");
   if (transformations >= 2)
@@ -131,9 +136,12 @@ export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhite
     if (!["jpeg", "png", "webp", "gif", "avif", "heif"].includes(meta.format ?? ""))
       throw new HttpError(400, "image_format", "صيغة الصورة غير مدعومة");
     const crop = input.cropWhitespace ? await exteriorWhitespaceBounds(bytes, input.buttonClickProduct) : null;
-    const resize = async (size: number, maximum: number) => {
-      for (const scale of [1, 0.8, 0.6]) {
-        for (const quality of [82, 70, 56, 42, 28]) {
+    const resize = async (size: number, maximum: number, medicine = false) => {
+      // Keep label details legible: reduce dimensions before using very low quality.
+      const scales = medicine ? [1, 0.85, 0.7, 0.55, 0.42, 0.3, 0.2, 0.12, 0.08] : [1, 0.8, 0.6];
+      const qualities = medicine ? [82, 70, 58] : [82, 70, 56, 42, 28];
+      for (const scale of scales) {
+        for (const quality of qualities) {
           const side = Math.max(1, Math.floor(size * scale));
           const pipeline = sharp(bytes, options).rotate();
           if (crop) pipeline.extract(crop);
@@ -146,14 +154,17 @@ export async function buildMarketImageVariants(bytes: Buffer, input: { cropWhite
       }
       throw new HttpError(400, "image_size", "تعذر تجهيز نسخة خفيفة للصورة");
     };
-    const mainSize=input.agentCatalog?2100:1200, mainBytes=(input.agentCatalog?450:200)*1024;
+    const mainSize = input.agentCatalog ? 2100 : 1200;
+    const mainBytes = input.medicine ? medicineImageMaxBytes : (input.agentCatalog ? 450 : 200) * 1024;
     // Do not recompress or enlarge old images that already meet the policy.
     const reusable = !crop && meta.format === "webp" && (meta.pages ?? 1) === 1 &&
       !!meta.width && !!meta.height && meta.width <= mainSize && meta.height <= mainSize &&
       bytes.length <= mainBytes && !meta.exif && !meta.xmp && !meta.icc && !meta.orientation;
+    const longestSide = Math.max(crop?.width ?? meta.width!, crop?.height ?? meta.height!);
+    const initialSide = input.medicine ? Math.min(mainSize, longestSide) : mainSize;
     const main = reusable ? { data: bytes, info: { width: meta.width!, height: meta.height! } }
-      : await resize(mainSize, mainBytes);
-    const icon = await resize(input.agentCatalog?480:64, (input.agentCatalog?64:16)*1024);
+      : await resize(initialSide, mainBytes, input.medicine);
+    const icon = existingIcon ?? await resize(input.agentCatalog?480:64, (input.agentCatalog?64:16)*1024);
     return { icon: icon.data, preview: main.data,
       iconWidth: icon.info.width, iconHeight: icon.info.height,
       previewWidth: main.info.width, previewHeight: main.info.height,
@@ -293,37 +304,46 @@ export async function downloadPublicImage(source: string, validateSource?: (sour
 }
 
 // Include historical and pending local uploads too, not only current card photos.
-const sourcesSql = `SELECT min(card_id)::integer AS card_id,source_url FROM (
-  SELECT c.id AS card_id,
-    COALESCE(NULLIF(c.data->>'image',''),NULLIF(c.data->>'imageUrl','')) AS source_url
-    FROM medicine_market_cards c WHERE c.kind<>'composition'
-  UNION ALL
-  SELECT i.card_id,'/api/medicine-market/images/'||i.id::text
-    FROM market_image_uploads i JOIN medicine_market_cards c ON c.id=i.card_id
-    WHERE c.kind<>'composition'
-) all_sources WHERE source_url IS NOT NULL GROUP BY source_url`;
+const sourcesSql = `SELECT DISTINCT ON (source_url) card_id,source_url,is_medicine,upload_id
+  FROM (
+    SELECT i.card_id,'/api/medicine-market/images/'||i.id::text AS source_url,
+      c.kind='medicine' AS is_medicine,i.id AS upload_id
+      FROM market_image_uploads i JOIN medicine_market_cards c ON c.id=i.card_id
+      WHERE c.kind<>'composition'
+    UNION ALL
+    SELECT c.id AS card_id,COALESCE(NULLIF(c.data->>'image',''),NULLIF(c.data->>'imageUrl','')),
+      c.kind='medicine',NULL::uuid FROM medicine_market_cards c WHERE c.kind<>'composition'
+  ) all_sources WHERE source_url IS NOT NULL
+  ORDER BY source_url,upload_id NULLS LAST,is_medicine DESC,card_id`;
+// Classify a local file by its owning card, including uploads no longer displayed.
+const imageSourceJoins = `FROM sources s LEFT JOIN market_image_variants v ON v.source_url=s.source_url
+  LEFT JOIN market_image_uploads i ON i.id=s.upload_id`;
+const mainLength = "COALESCE(octet_length(i.image_bytes),octet_length(v.preview_bytes),0)";
+const oversizedMedicine = `(s.is_medicine AND ${mainLength}>${medicineImageMaxBytes})`;
+const needsUpdate = `(v.source_key IS NULL OR (v.status='ready' AND
+  (v.storage_version<2 OR ${oversizedMedicine} OR (s.upload_id IS NOT NULL AND v.preview_bytes IS NOT NULL))))`;
 type BackfillState = { running: boolean; processed: number; ready: number; failed: number; lastError: string | null };
 const jobs = new WeakMap<Pool, BackfillState>();
 
 export async function marketImageBackfillStatus(pool: Pool) {
   const counts = (await pool.query(`WITH sources AS (${sourcesSql})
     SELECT count(*)::integer AS total,
-      count(*) FILTER(WHERE v.status='ready' AND v.storage_version=2)::integer AS ready,
+      count(*) FILTER(WHERE v.status='ready' AND NOT ${needsUpdate})::integer AS ready,
       count(*) FILTER(WHERE v.status='error')::integer AS failed,
-      count(*) FILTER(WHERE v.source_key IS NULL OR (v.status='ready' AND v.storage_version<2))::integer AS pending,
+      count(*) FILTER(WHERE ${needsUpdate})::integer AS pending,
+      count(*) FILTER(WHERE ${oversizedMedicine})::integer AS "oversizedMedicine",
       COALESCE(sum(octet_length(v.icon_bytes)),0)::text AS "iconBytes",
       COALESCE(sum(octet_length(v.preview_bytes)) FILTER(WHERE v.image_id IS NOT NULL),0)::text AS "previewBytes",
-      COALESCE(sum(CASE WHEN v.image_id IS NOT NULL THEN octet_length(i.image_bytes) ELSE octet_length(v.preview_bytes) END),0)::text AS "mainBytes",
+      COALESCE(sum(${mainLength}),0)::text AS "mainBytes",
       COALESCE(sum(v.source_bytes),0)::text AS "sourceBytes"
-    FROM sources s LEFT JOIN market_image_variants v ON v.source_url=s.source_url
-      LEFT JOIN market_image_uploads i ON i.id=v.image_id`)).rows[0];
+    ${imageSourceJoins}`)).rows[0];
   const failures = (await pool.query(`WITH sources AS (${sourcesSql})
     SELECT s.card_id AS "cardId",c.name,v.error_code AS "reason"
     FROM sources s JOIN market_image_variants v ON v.source_url=s.source_url AND v.status='error'
     JOIN medicine_market_cards c ON c.id=s.card_id ORDER BY s.card_id LIMIT 30`)).rows;
   return { ...counts, running: jobs.get(pool)?.running ?? false,
     run: jobs.get(pool) ?? null, failures, iconMaxSide: 64, iconMaxBytes: 16384,
-    mainMaxSide: 1200, mainMaxBytes: 204800, storedCopies: 2, policyVersion: 2 };
+    mainMaxSide: 1200, mainMaxBytes: 204800, medicineMaxBytes: medicineImageMaxBytes, storedCopies: 2, policyVersion: 3 };
 }
 
 /** One sequential, owner-triggered pass; saved successes survive process restarts. */
@@ -339,8 +359,10 @@ export function startMarketImageBackfill(pool: Pool, retryFailed = false) {
       let after = "";
       for (;;) {
         const batch = (await db.query(`WITH sources AS (${sourcesSql})
-          SELECT s.* FROM sources s LEFT JOIN market_image_variants v ON v.source_url=s.source_url
-          WHERE s.source_url>$1 AND (v.source_key IS NULL OR (v.status='ready' AND v.storage_version<2) OR ($2 AND v.status='error'))
+          SELECT s.*,v.status,v.storage_version,v.icon_bytes,v.icon_width,v.icon_height,
+            CASE WHEN s.upload_id IS NULL AND v.storage_version=2 THEN v.preview_bytes END AS cached_main
+          ${imageSourceJoins}
+          WHERE s.source_url>$1 AND (${needsUpdate} OR ($2 AND v.status='error'))
           ORDER BY s.source_url LIMIT 20`, [after, retryFailed])).rows;
         if (!batch.length) break;
         for (const entry of batch) {
@@ -348,11 +370,20 @@ export function startMarketImageBackfill(pool: Pool, retryFailed = false) {
           try {
             const localId = LOCAL_IMAGE.exec(source)?.[1];
             const bytes: Buffer | undefined = localId
-              ? (await db.query("SELECT image_bytes FROM market_image_uploads WHERE id=$1", [localId])).rows[0]?.image_bytes
-              : await downloadPublicImage(source);
+              ? (await db.query("SELECT image_bytes FROM market_image_uploads WHERE id=$1 AND card_id=$2", [localId, entry.card_id])).rows[0]?.image_bytes
+              : entry.cached_main ?? await downloadPublicImage(source);
             if (!bytes) throw new Error("image_missing");
-            const variants = await buildMarketImageVariants(bytes);
-            await storeMarketImageVariants(db, source, variants);
+            const icon = entry.status === "ready" && entry.storage_version === 2 && entry.icon_bytes
+              ? { data: entry.icon_bytes, info: { width: entry.icon_width, height: entry.icon_height } } : undefined;
+            const variants = await buildMarketImageVariants(bytes, { medicine: entry.is_medicine }, icon);
+            await db.query("BEGIN");
+            try {
+              await storeMarketImageVariants(db, source, variants);
+              await db.query("COMMIT");
+            } catch (error) {
+              await db.query("ROLLBACK");
+              throw error;
+            }
             state.ready++;
           } catch (cause) {
             const message = cause instanceof HttpError ? cause.code : cause instanceof Error ? cause.message : "image_error";

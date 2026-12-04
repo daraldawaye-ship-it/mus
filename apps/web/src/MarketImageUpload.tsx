@@ -1,59 +1,23 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { medicineImageMaxBytes } from "../../../packages/contracts/src/medicine-image-limits.ts";
 import { api, useScopeGuard } from "./api";
 import { MarketProductImage } from "./MarketProductImage";
 import { MarketImagePicker } from "./MarketImagePicker";
 
-const MAX_INPUT_BYTES=12*1024*1024;
-const DATA_PREFIX="data:image/webp;base64,";
-type Uploaded={url:string;bytes:number;width:number;height:number};
-type PictureProfile="medicine"|"prescription"|"agent-catalog";
+import { prepareMarketImage } from "./prepareMarketImage";
+export { prepareMarketImage } from "./prepareMarketImage";
 
-/** GIF (including .gif files without a MIME label) becomes one still WebP.
- * createImageBitmap reads the default/first animation frame; canvas strips metadata.
- * Only the encoded result is uploaded. The source file never enters storage.
- */
-export async function prepareMarketImage(file:File,profile:PictureProfile="medicine"){
-  const gif=file.type.toLowerCase()==="image/gif" || /\.gif$/i.test(file.name);
-  if((!file.type.startsWith("image/")&&!gif)||file.size>MAX_INPUT_BYTES||file.size===0)
-    throw Error("اختر صورة أو GIF لا يزيد حجم ملفها قبل الضغط عن 12 ميجابايت");
-  const image=await createImageBitmap(file);
-  try{
-    if(image.width<1||image.height<1||image.width*image.height>30_000_000)
-      throw Error("أبعاد الصورة غير مدعومة");
-    const canvas=document.createElement("canvas");
-    const ctx=canvas.getContext("2d");
-    if(!ctx)throw Error("المتصفح لا يدعم تجهيز الصور");
-    const catalog=profile==="agent-catalog";
-    const size=catalog?2100:1200, preferred=(catalog?350:150)*1024, maximum=(catalog?450:200)*1024;
-    for(const ratio of [1,0.85,0.7,0.5]){
-      const scale=Math.min(1,size*ratio/Math.max(image.width,image.height));
-      canvas.width=Math.max(1,Math.round(image.width*scale));
-      canvas.height=Math.max(1,Math.round(image.height*scale));
-      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-      ctx.drawImage(image,0,0,canvas.width,canvas.height);
-      let fallback:{dataUrl:string;bytes:number}|null=null;
-      for(const quality of [0.85,0.8,0.72,0.62,0.5,0.38,0.28]){
-        const dataUrl=canvas.toDataURL("image/webp",quality);
-        if(!dataUrl.startsWith(DATA_PREFIX))throw Error("هذا المتصفح لا يدعم حفظ صور WebP");
-        const encoded=dataUrl.slice(DATA_PREFIX.length);
-        const bytes=encoded.length*3/4-(encoded.endsWith("==")?2:encoded.endsWith("=")?1:0);
-        if(bytes<=preferred)return {dataUrl,bytes,width:canvas.width,height:canvas.height};
-        if(bytes<=maximum&&!fallback)fallback={dataUrl,bytes};
-      }
-      if(fallback)return {...fallback,width:canvas.width,height:canvas.height};
-    }
-    throw Error(`تعذر ضغط الصورة إلى ${maximum/1024} كيلوبايت؛ اختر صورة بخلفية أبسط`);
-  } finally {image.close();}
-}
+type Uploaded={url:string;bytes:number;width:number;height:number};
 
 export function MarketImageUpload({
-  cardId,value,onChange,disabled=false,onBusyChange,prescription=false,publishPrescriptionImage=false,modern=false,trigger,
+  cardId,value,onChange,disabled=false,onBusyChange,medicine=false,prescription=false,publishPrescriptionImage=false,modern=false,trigger,
 }:{
   cardId:number;
   value:unknown;
   onChange:(value:string|null)=>void;
   disabled?:boolean;
   onBusyChange?:(busy:boolean)=>void;
+  medicine?:boolean;
   prescription?:boolean;
   publishPrescriptionImage?:boolean;
   modern?:boolean;
@@ -72,7 +36,7 @@ export function MarketImageUpload({
     uploading.current=true;
     setBusy(true);onBusyChange?.(true);setError("");setSize(null);
     try{
-      const compressed=await prepareMarketImage(file,prescription?"prescription":"medicine");
+      const compressed=await prepareMarketImage(file,medicine?"medicine":prescription?"prescription":"card");
       if(!guard.isCurrent())return false;
       const result=await api<Uploaded>("/medicine-market/cards/"+cardId+"/images",{
         method:"POST",signal:guard.signal,marketRequireNetwork:true,body:{dataUrl:compressed.dataUrl},
@@ -122,11 +86,11 @@ export function MarketImageUpload({
     {modern&&<MarketImagePicker disabled={disabled} busy={busy} onSave={saveImage}
       saveLabel={publishPrescriptionImage?"حفظ ونشر الصورة":undefined}/>}
     <small className="muted">
-      WebP حتى 200 كيلوبايت و1200 بكسل + أيقونة حتى 16 كيلوبايت و64 بكسل فقط.
+      WebP حتى {medicine ? medicineImageMaxBytes/1000 : 200} كيلوبايت و1200 بكسل، مع أيقونة حتى 16 كيلوبايت و64 بكسل.
       GIF مسموحة وتُحفظ صورة ثابتة؛ لا يُحفظ الملف الأصلي أو نسخة معاينة ثالثة.
     </small>
     {busy&&<small aria-live="polite">جارٍ تجهيز الصورة ورفعها…</small>}
-    {size!==null&&!busy&&<small aria-live="polite">حجم الصورة المرفوعة: {Math.round(size/1024)} كيلوبايت.</small>}
+    {size!==null&&!busy&&<small aria-live="polite">حجم الصورة المرفوعة: {Math.round(size/(medicine?1000:1024))} كيلوبايت.</small>}
     {error&&<small role="alert" className="image-upload-error">{error}</small>}
   </div>;
 }

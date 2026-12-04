@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { api } from "./api";
+import { prepareMarketImage } from "./prepareMarketImage";
 
 interface UploadedImage {
   id: string;
@@ -67,7 +68,8 @@ export function ImageUpload({
         method:"POST",
         body:{
           purpose,companyId:purpose==="avatar"?null:(companyId??null),
-          original:raster(bitmap,purpose==="letterhead"?2400:purpose==="logo"?1200:1440,0.86),
+          original:purpose==="item"?(await prepareMarketImage(file,"medicine")).dataUrl
+            :raster(bitmap,purpose==="letterhead"?2400:purpose==="logo"?1200:1440,0.86),
           thumbnail:purpose==="logo"?logoIcon(bitmap):raster(bitmap,purpose==="letterhead"?480:160,0.78),
         }
       });

@@ -1,3 +1,4 @@
+import { imageSourceRequest, pharmacyImageSources, pharmacyImageSourcePath } from "./pharmacy-item-images.ts";
 import { internalUserLinkOptionsPath, userLinkOptions, userLinkOptionsSchema } from "./user-link-options.ts";
 import { findPharmacyLinkMatches, internalMatchPath, keysSchema } from "./pharmacy-link-matches.ts";
 import express, { type ErrorRequestHandler } from "express";
@@ -87,6 +88,13 @@ export function createMarketApp(pool: Pool, secret: string) {
     if (!user || user.suspended) deny();
     await access.enabled(pool,req);
     res.json(await userLinkOptions(pool,userLinkOptionsSchema.parse(req.body)));
+  });
+  app.post(pharmacyImageSourcePath, async (req,res) => {
+    const user = await access.viewer(pool,req);
+    if (!user?.owner || user.archived || user.suspended) deny();
+    await access.enabled(pool,req);
+    const {cardIds} = imageSourceRequest.parse(req.body);
+    res.json(await pharmacyImageSources(pool,cardIds));
   });
   app.post(internalMatchPath, async (req,res) => {
     const user = req.auth?.user;

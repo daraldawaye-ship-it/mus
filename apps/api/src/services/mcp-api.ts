@@ -4,6 +4,7 @@ import { legalFollowupStatementSchema } from "../routes-legal-cases.ts";
 import { legalIntakeFinishSchema } from "../routes-legal-intake.ts";
 import { agentCatalogPath, agentCatalogUploadSchema } from "../market/agent-catalog-images.ts";
 import { ownerMarketCardNotesPath, ownerMarketCardNotesSchema } from "../market/owner-card-notes.ts";
+import { pharmacyItemImagesPath, pharmacyItemImagesSchema } from "../routes-pharmacy-item-images.ts";
 import { pharmacyMarketLinkPath, pharmacyMarketLinkSchema, pharmacyGenericLinkPath, pharmacyGenericLinkSchema } from "../routes-pharmacy-market-link.ts";
 import { administrativeNotesSchema, itemAdministrativeNotesPath } from "../routes-owner-administrative-notes.ts";
 import { ownerPharmacyBatchSchema, mcpBodySchemas as marketSchemas } from "../routes-medicine-market.ts";
@@ -21,6 +22,7 @@ import contracts from "../mcp-contracts.json" with { type: "json" };
 import { administrativeCustodyTransferSchema } from "../../../../packages/contracts/src/administrative-custody.ts";
 import { permissionRequest } from "./permission-rules.ts";
 import { centralPermissionAssignmentSchema } from "../routes-central-access.ts";
+import { itemImageCompressPath, itemImageCompressSchema } from "../routes-item-image-compress.ts";
 import type { User } from "../../../../packages/contracts/src/index.ts";
 import {ownerSqlMcpPreviewSchema,ownerSqlMcpExecuteSchema} from "./owner-sql-mcp.ts";
 import {productLinkBatchSchema} from "../market/product-market-link.ts";
@@ -36,6 +38,11 @@ import {
 // Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  ["POST "+itemImageCompressPath]: {
+    source:"routes-item-image-compress.ts",pathParams:["companyId","itemId"],queryFields:[],
+    description:"لمالك صيدلية دار الدواء. اضغط صورة الصنف الخاصة من أصلها الحالي بتمرير expectedImageId. يعيد أحجام النسختين قبل الضغط وبعده.",
+    bodyContract:"itemImageCompressSchema",bodySchema:z.toJSONSchema(itemImageCompressSchema,{io:"input"}),
+  },
   ["GET "+ownerMarketCardNotesPath]: {source:"market/owner-card-notes.ts",pathParams:["cardId"],queryFields:[],
     description:"قراءة ملاحظات كرت السوق الخاصة بالمالك المتصل؛ لا تُضمّن في بيانات الكرت العامة."},
   ["PATCH "+ownerMarketCardNotesPath]: {source:"market/owner-card-notes.ts",pathParams:["cardId"],queryFields:[],
@@ -98,6 +105,10 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
   },
   "GET /interest-events/activity": {
     source:"routes-interest-events.ts",queryFields:["employee","user","event","from","to","cursorAt","cursorId"],pathParams:[],
+  },
+  ["POST "+pharmacyItemImagesPath]: {
+    source:"routes-pharmacy-item-images.ts",queryFields:[],pathParams:["companyId"],
+    bodyContract:"pharmacyItemImagesSchema",bodySchema:z.toJSONSchema(pharmacyItemImagesSchema,{io:"input"}),
   },
   ["POST "+pharmacyGenericLinkPath]: {
     source:"routes-pharmacy-market-link.ts", queryFields:[], pathParams:["companyId","itemId"],

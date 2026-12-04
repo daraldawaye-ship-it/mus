@@ -8,6 +8,8 @@ import { HttpError, missing } from "./errors.ts";
 import { companyAccess, currentActor } from "./policies/access.ts";
 import { audit } from "./services/audit.ts";
 import { directoryEntries, assertDirectoryAccess } from "./services/pages.ts";
+import { registerItemImageCompression } from "./routes-item-image-compress.ts";
+import { buildMarketImageVariants } from "./market/image-variants.ts";
 
 // JSON image uploads intentionally contain small browser-resized raster files.
 // Keeping originals and thumbnails in PostgreSQL makes them survive Railway redeploys.
@@ -19,7 +21,7 @@ const uploadSchema = z.object({
 }).strict();
 const uuid = z.uuid();
 
-function readRaster(source: string, maxBytes: number) {
+function readRaster(source: string, maxBytes: number): { bytes: Buffer; mime: string } {
   const match = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(source);
   if (!match) throw new HttpError(400,"invalid_image","يجب رفع صورة WebP أو JPEG أو PNG");
   const bytes = Buffer.from(match[2], "base64");
@@ -41,12 +43,17 @@ export function mediaRoutes(pool: Pool): Router {
     if ((input.purpose==="avatar" && input.companyId!==null) ||
         ((input.purpose==="item" || input.purpose==="letterhead" || input.purpose==="logo") && input.companyId===null))
       throw new HttpError(400,"invalid_scope","تحديد نطاق الصورة غير صالح");
-    const original = readRaster(input.original,2_000_000);
-    const thumbnail = readRaster(input.thumbnail,150_000);
+    let original = readRaster(input.original,2_000_000);
+    let thumbnail = readRaster(input.thumbnail,150_000);
     const mediaId=randomUUID();
     await transaction(pool,async(client)=>{
       const user=await currentActor(client,actor(req));
-      if(input.purpose==="item") await companyAccess(client,user,input.companyId!,"items.manage");
+      if(input.purpose==="item") {
+        await companyAccess(client,user,input.companyId!,"items.manage");
+        const variants=await buildMarketImageVariants(original.bytes,{medicine:true});
+        original={bytes:variants.preview,mime:"image/webp"};
+        thumbnail={bytes:variants.icon,mime:"image/webp"};
+      }
       if(input.purpose==="chat" && input.companyId!==null) await companyAccess(client,user,input.companyId);
       if(input.purpose==="letterhead" || input.purpose==="logo") {
         const access=await companyAccess(client,user,input.companyId!,undefined,true);
@@ -118,5 +125,6 @@ export function mediaRoutes(pool: Pool): Router {
     res.type(size==="full"?image.original_mime:image.thumbnail_mime);
     res.send(size==="full"?image.original_bytes:image.thumbnail_bytes);
   }));
+  registerItemImageCompression(router,pool);
   return router;
 }
