@@ -388,12 +388,13 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
 
 /** The public product photo is loaded once for the overview; secondary field
  * previews (and private notes) do not request anything until administration opens. */
-function MarketCardManagement({label,defer,openRequest,children}:{label:string;defer:boolean;openRequest?:number;children:ReactNode}){
+function MarketCardManagement({label,defer,openRequest,inline=false,children}:{label:string;defer:boolean;openRequest?:number;inline?:boolean;children:ReactNode}){
   const [opened,setOpened]=useState(false);
   const management=useRef<HTMLDetailsElement>(null);
   useLayoutEffect(()=>{
     if(openRequest&&management.current){management.current.open=true;setOpened(true);}
   },[openRequest]);
+  if(inline)return <div className="medicine-market-card-management">{children}</div>;
   return <details ref={management} className="medicine-market-card-management"
     onToggle={e=>{if(e.currentTarget.open)setOpened(true);}}>
     <summary>{label}</summary>
@@ -2539,7 +2540,8 @@ export function MedicineMarketPage({
                         :"الكرت قيد المراجعة. تستطيع إضافة الحقول، ويظهر للعامة بعد اعتماد الاسم."}
                     </Notice>
                   )}
-                  <MarketCardManagement key={card.id} defer={card.kind==="medicine"||hasExtraOverview} openRequest={requestedEdit?.request}
+                  <MarketCardManagement key={card.id} inline={card.kind==="prescription"}
+                    defer={card.kind==="medicine"||hasExtraOverview} openRequest={requestedEdit?.request}
                     label={`إدارة كرت ${marketCardManagementNames[card.kind]}`}>
                     <div className="medicine-market-card-management-meta">
                       <span className="medicine-market-badge">كرت #{card.id}</span>
