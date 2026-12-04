@@ -1,3 +1,4 @@
+import { recentItemPhotosPage } from "../../../packages/contracts/src/recent-item-photos";
 import { missingItemPhotoPage } from "../../../packages/contracts/src/missing-item-photo-shelves";
 import { finishMarketEntry, isMarketEntry } from "./app-install";
 import { MarketEntryLoading } from "./MarketEntryLoading";
@@ -309,6 +310,7 @@ const ItemOptionsListPage = lazy(() =>
 const ItemOrderLevelsPage = lazy(() =>
   import("./pages/ItemOrderLevelsPage").then(m=>({default:m.ItemOrderLevelsPage})),
 );
+const RecentItemPhotosPage = lazy(() => import("./pages/RecentItemPhotosPage").then(m=>({default:m.RecentItemPhotosPage})));
 const ItemsWithoutPhotosPage = lazy(() => import("./pages/ItemsWithoutPhotosPage").then(m=>({default:m.ItemsWithoutPhotosPage})));
 const StoppedOrderItemsPage = lazy(() =>
   import("./pages/StoppedOrderItemsPage").then(m=>({default:m.StoppedOrderItemsPage})),
@@ -456,6 +458,7 @@ const companySections = [
   "item-order-levels",
   "stopped-order-items",
   "items-without-photos",
+  "recent-item-photos",
   "expired-items-follow-up",
   "expiring-items-follow-up",
   "item-order-drafts",
@@ -572,6 +575,7 @@ function Navigation({
     "company.item-order-levels": <Bell size={17} />,
     "company.stopped-order-items": <Package size={17} />,
     [missingItemPhotoPage]: <Package size={17} />,
+    [recentItemPhotosPage]: <Package size={17} />,
     "company.expired-items-follow-up": <Bell size={17} />,
     "company.expiring-items-follow-up": <Bell size={17} />,
     "company.purchase-comparison": <TableProperties size={17} />,
@@ -948,6 +952,10 @@ function CompanyContent({
     case "item-order-levels":
       return <Suspense fallback={<Notice>جارٍ تحميل متابعة حدود طلب الأصناف الخاصة…</Notice>}>
         <ItemOrderLevelsPage key={context.company.id} context={context}/>
+      </Suspense>;
+    case "recent-item-photos":
+      return <Suspense fallback={<Notice>جارٍ تحميل آخر الصور…</Notice>}>
+        <RecentItemPhotosPage key={context.company.id} context={context}/>
       </Suspense>;
     case "items-without-photos":
       return <Suspense fallback={<Notice>جارٍ تحميل صفحة أصناف بدون صور…</Notice>}>

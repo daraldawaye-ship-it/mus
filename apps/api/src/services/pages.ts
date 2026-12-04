@@ -1,3 +1,4 @@
+import { canSeeRecentItemPhotos, recentItemPhotosPage } from "../../../../packages/contracts/src/recent-item-photos.ts";
 import { canUseMissingItemPhotos, missingItemPhotoPage } from "../../../../packages/contracts/src/missing-item-photo-shelves.ts";
 import {canManageAllLegalCases} from "./legal-followup-notification-scope.ts";
 import type { Request } from "express";
@@ -244,8 +245,9 @@ export async function directoryEntries(
     const own = companyId ? localSetting : globalSetting;
     const isEnabled = enabled(definition.key);
     const canSeeColumnSettings = definition.key !== "company.table-column-defaults" || user.owner;
-    const canSeePhotoTask = definition.key !== missingItemPhotoPage ||
-      canUseMissingItemPhotos(companyId,user,[...userPositions]);
+    const canSeePhotoTask = (definition.key !== missingItemPhotoPage ||
+      canUseMissingItemPhotos(companyId,user,[...userPositions])) &&
+      (definition.key !== recentItemPhotosPage || canSeeRecentItemPhotos(companyId,user));
     return {
       ...definition,
       id: definition.key,
@@ -542,6 +544,7 @@ export async function requestPageKeys(
     items: "items",
     "item-statistics-report": "item-statistics-report",
     "items-without-photos": "items-without-photos",
+    "recent-item-photos": "recent-item-photos",
     "central-access": "central-access",
     "item-form-differences": "item-form-differences",
     "account-statistics-report": "account-statistics",
