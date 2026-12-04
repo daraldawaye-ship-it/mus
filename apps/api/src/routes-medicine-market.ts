@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   marketKinds,
   acceptsGenericMarketAgent,
+  acceptsGenericMarketManufacturer,
   marketCardSortForKind,
   marketCardSortKeys,
   marketRelatedCardRules,
@@ -305,8 +306,8 @@ async function validateReferences(
     if (!candidate)
       throw new HttpError(400, "invalid_reference", "اختر صنفًا منشورًا وفعالًا.");
     const { agentId, manufacturerId, compositionId } = candidate.data;
-    if (!acceptsGenericMarketAgent(agentId) || manufacturerId || (compositionId && String(compositionId) !== String(source.id)))
-      throw new HttpError(400, "invalid_generic_medicine", "اختر صنفًا بلا وكيل تجاري أو مصنع، وغير مرتبط بتركيب آخر.");
+    if (!acceptsGenericMarketAgent(agentId) || !acceptsGenericMarketManufacturer(manufacturerId) || (compositionId && String(compositionId) !== String(source.id)))
+      throw new HttpError(400, "invalid_generic_medicine", "اختر صنفًا بلا وكيل أو مصنع تجاري، وغير مرتبط بتركيب آخر. يسمح بتصنيف «صنف عام» و«تصنيع عام».");
     const definedElsewhere = await db.query(
       "SELECT id FROM medicine_market_cards WHERE kind='composition' AND status='published' AND NOT archived AND id<>$1 AND data->>'genericMedicineId'=$2 LIMIT 1",
       [source.id, String(value)],

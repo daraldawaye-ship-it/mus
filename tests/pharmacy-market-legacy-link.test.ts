@@ -78,6 +78,8 @@ test("only a published, noncommercial, bidirectional generic target is eligible"
  assert.equal(verifiedGenericTarget({...target,data:{compositionId:11}},comp,14,15),false);
  assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,agentId:27}},comp,14,15),false);
  assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,manufacturerId:27}},comp,14,15),false);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,manufacturerId:63573,agentId:63344}},comp,14,15),true);
+ assert.equal(verifiedGenericTarget({...target,data:{compositionId:15,manufacturerId:"63573",agentId:"63344"}},comp,14,15),true);
  assert.equal(verifiedGenericTarget({...target,archived:true},comp,14,15),false);
  const req={legacyId:"16095",marketCardId:14,compositionId:15,expectedMarketCardId:null,expectedRevision:1};
  assert.equal(pharmacyGenericLinkSchema.safeParse(req).success,true);

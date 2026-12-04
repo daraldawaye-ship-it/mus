@@ -20,6 +20,10 @@ export type MarketKind = (typeof marketKinds)[number];
 export const marketGenericCollectionAgentId = 63344;
 export const acceptsGenericMarketAgent = (id: unknown) =>
   id == null || id === "" || id === marketGenericCollectionAgentId || id === String(marketGenericCollectionAgentId);
+/** The designated generic manufacturer is a grouping, not a commercial maker. */
+export const marketGenericCollectionManufacturerId = 63573;
+export const acceptsGenericMarketManufacturer = (id: unknown) =>
+  id == null || id === "" || id === marketGenericCollectionManufacturerId || id === String(marketGenericCollectionManufacturerId);
 
 /** Geographic values are managed as admin-owned reference rows, NOT as
  * individual card records for every city or governorate. */

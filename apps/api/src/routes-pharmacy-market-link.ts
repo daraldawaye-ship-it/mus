@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { acceptsGenericMarketAgent } from "../../../packages/contracts/src/medicine-market.ts";
+import { acceptsGenericMarketAgent, acceptsGenericMarketManufacturer } from "../../../packages/contracts/src/medicine-market.ts";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { handler, parse } from "./http.ts";
@@ -39,7 +39,7 @@ export function verifiedGenericTarget(card:ProofCard, comp:ProofCard, cardId:num
   return usable(card) && usable(comp) && card.id===cardId && comp.id===compositionId &&
     card.kind==="medicine" && comp.kind==="composition" &&
     ref(card.data.compositionId,compositionId) && ref(comp.data.genericMedicineId,cardId) &&
-    acceptsGenericMarketAgent(card.data.agentId) && !card.data.manufacturerId;
+    acceptsGenericMarketAgent(card.data.agentId) && acceptsGenericMarketManufacturer(card.data.manufacturerId);
 }
 
 const company = 2; // Dar Aldawa; the only company with this historical provenance.
