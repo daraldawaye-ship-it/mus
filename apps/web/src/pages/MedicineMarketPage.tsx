@@ -485,6 +485,7 @@ export function RelationPicker({
   const noResults=current&&data.isSuccess&&!data.isFetching&&data.data?.total===0;
   const verifiedEmpty=noResults&&data.marketStatus?.source==="network"&&!data.marketStatus.refreshing;
   const searchError=data.error?errorMessage(data.error):data.marketStatus?.source!=="network"?data.marketStatus?.error:undefined;
+  const compositionResults=kind==="composition";
   const createAs=kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
   const choose=(card:MarketCard)=>{
     onChange(card.id);setQuery("");setSearch("");setOpen(false);
@@ -536,19 +537,19 @@ export function RelationPicker({
         <div id={inputId+"-results"} role="listbox">
           {matches.map((card,index)=><button type="button" key={card.id}
             id={inputId+"-"+card.id}
-            className={index===active?"medicine-market-lookup-result is-active":"medicine-market-lookup-result"}
+            className={`medicine-market-lookup-result${compositionResults?" is-composition":""}${index===active?" is-active":""}`}
             role="option" aria-selected={index===active}
             disabled={disabled||!current}
             onMouseDown={event=>event.preventDefault()}
             onClick={()=>choose(card)}>
             <MarketCardIcon card={card} />
             <span className="medicine-market-lookup-result-names">
-              <strong>{card.name}</strong>
+              <strong dir={compositionResults?"auto":undefined}>{card.name}</strong>
               {typeof card.data.englishName==="string" &&
                 card.data.englishName.trim()!==card.name.trim() &&
                 <small dir="ltr">{card.data.englishName}</small>}
             </span>
-            <small>#{card.id}</small>
+            {!compositionResults&&<small>#{card.id}</small>}
           </button>)}
           {(!current||data.isFetching||data.isPending)&&
             <span className="medicine-market-lookup-status">جارٍ البحث…</span>}
