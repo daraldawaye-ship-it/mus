@@ -35,6 +35,7 @@ import { captureMarketCacheContext, saveMarketRead } from "../market-offline";
 import { MarketOfflineStatus } from "../MarketOfflineStatus";
 import { recordInterest } from "../InterestTracker";
 import { MarketImageUpload, prepareMarketImage } from "../MarketImageUpload";
+import { MarketImagePicker } from "../MarketImagePicker";
 import { MarketProductImage } from "../MarketProductImage";
 import { hasMarketCardImage, marketCardImageVariant, MarketCardIcon } from "../MarketCardIcon";
 import { ImagePreviewModal } from "../ImagePreviewModal";
@@ -230,7 +231,7 @@ const marketOverviewFields:Partial<Record<Kind,readonly OverviewField[]>>={
   "scientific-name":["details"],
   "dosage-form":[],
 };
-const modernCardPhotoKinds=new Set<Kind>(["medicine","agent","manufacturer","composition","scientific-name"]);
+const modernCardPhotoKinds=new Set<Kind>(["medicine","agent","manufacturer","composition","scientific-name","prescription"]);
 const marketOverviewPhotoAlts:Partial<Record<Kind,string>>={
   agent:"صورة الوكيل", pharmacy:"صورة الصيدلية", wholesaler:"صورة محل الجملة",
   hospital:"صورة المستشفى أو المركز", clinic:"صورة العيادة", college:"صورة الكلية",
@@ -3038,11 +3039,11 @@ export function MedicineMarketPage({
           </Select>
           {newKind==="prescription"?
             <>
-              <label className="field">
+              <div className="field" role="group" aria-label="صورة الوصفة الطبية">
                 <span>صورة الوصفة الطبية</span>
-                <input type="file" accept="image/*" disabled={busy}
-                  onChange={e=>setPrescriptionFile(e.target.files?.[0]??null)}/>
-              </label>
+                <MarketImagePicker disabled={busy} busy={busy} saveLabel="استخدام الصورة"
+                  onSave={async file=>{setPrescriptionFile(file);return true;}}/>
+              </div>
               {prescriptionPhotoUrl&&<img src={prescriptionPhotoUrl} alt="معاينة الوصفة قبل رفعها"
                 style={{maxWidth:"100%",maxHeight:350,objectFit:"contain"}}/>}
               <p className="medicine-market-muted">
