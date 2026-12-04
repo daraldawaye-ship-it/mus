@@ -8,8 +8,8 @@ const Crop = lazy(() => import("./pages/DesignLibraryImageCrop"));
 const types = ["image/png","image/jpeg","image/webp","image/gif","image/avif"];
 const pasteHint = "الصق الصورة في خانة Ctrl+V، أو استخدم «لصق» من الهاتف.";
 
-export function MarketImagePicker({disabled, busy, onSave}:{
-  disabled:boolean; busy:boolean; onSave:(file:File)=>Promise<boolean>;
+export function MarketImagePicker({disabled, busy, onSave, saveLabel="حفظ الصورة"}:{
+  disabled:boolean; busy:boolean; onSave:(file:File)=>Promise<boolean>; saveLabel?:string;
 }) {
   const input=useRef<HTMLInputElement>(null), paste=useRef<HTMLInputElement>(null);
   const generation=useRef(0), locked=useRef(false);
@@ -105,7 +105,7 @@ export function MarketImagePicker({disabled, busy, onSave}:{
         <Button type="button" size="compact" variant="secondary" disabled={unavailable} onClick={()=>setCrop(true)}>قص الصورة</Button>
         {original&&file!==original&&<Button type="button" size="compact" variant="secondary" disabled={unavailable}
           onClick={()=>setFile(original)}>استعادة الأصل</Button>}
-        <Button type="button" size="compact" disabled={unavailable} onClick={()=>void save()}>حفظ الصورة</Button>
+        <Button type="button" size="compact" disabled={unavailable} onClick={()=>void save()}>{saveLabel}</Button>
       </div>
     </>)}
     {error&&<small role="alert" className="image-upload-error">{error}</small>}
