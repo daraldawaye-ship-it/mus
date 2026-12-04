@@ -34,6 +34,7 @@ test("owner-only account and market referral alerts are saved once after success
     INSERT INTO users(name,display_name,email,password_hash,owner) VALUES
       ('Owner','Owner','owner@test.org','-',true),('User','User','user@test.org','-',false);
   `);
+  await migration("20261204_installed_app_sessions.sql");
   await migration("020_notifications.sql");
   await migration("20261112_owner_notification_opt_in.sql");
   await migration("20261112_notification_review_status.sql");
