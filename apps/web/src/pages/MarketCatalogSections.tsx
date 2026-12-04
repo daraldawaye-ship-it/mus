@@ -263,7 +263,7 @@ export function MarketCatalogSections({ types, q, sort, archived, references, on
   const ordered = orderPublicMarketTypes(types);
   return <div className="market-catalog-sections">
     {ordered.length === 0 && <Notice>جارٍ تحميل أقسام السوق…</Notice>}
-    {ordered.map(type => <MarketSection key={type.key} type={type} q={q} sort={sort}
+    {ordered.map(type => <MarketSection key={type.key} type={type} q={q} sort={sort==="recommended" && type.key!=="medicine" ? "updated" : sort}
       archived={archived} references={references} onOpen={onOpen} onBrowse={onBrowse} />)}
   </div>;
 }

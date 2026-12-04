@@ -3,7 +3,7 @@ import { api, ApiFailure } from "./api";
 import { errorMessage } from "./phase2";
 import { Button } from "./ui";
 
-export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:number;offline:boolean;onRaised?:(updatedAt:string)=>void}) {
+export function MarketAdministrativeNotes({cardId,offline,onSaved,onRaised}:{cardId:number;offline:boolean;onSaved?:()=>void;onRaised?:(updatedAt:string)=>void}) {
   const input=useId(), path=`/medicine-market/cards/${cardId}/administrative-notes`;
   const [note,setNote]=useState<{notes:string;revision:number}|null>(null);
   const [draft,setDraft]=useState(""),[error,setError]=useState(""),[status,setStatus]=useState("");
@@ -29,7 +29,7 @@ export function MarketAdministrativeNotes({cardId,offline,onRaised}:{cardId:numb
     setSaving(true);setError("");setStatus("");
     try {
       const next=await api<{notes:string;revision:number}>(path,{method:"PATCH",body:{notes:draft,expectedRevision:note.revision},signal:c.signal});
-      if(!c.signal.aborted){setNote(next);setDraft(next.notes);setStatus("تم حفظ الملاحظات.");}
+      if(!c.signal.aborted){setNote(next);setDraft(next.notes);setStatus("تم حفظ الملاحظات.");onSaved?.();}
     } catch(reason) {
       if(!c.signal.aborted) {
         setError(errorMessage(reason));
