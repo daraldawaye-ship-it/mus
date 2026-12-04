@@ -1,4 +1,5 @@
 import { finishMarketEntry } from "../app-install";
+import { MarketGuestPhone } from "../MarketGuestPhone";
 import { MarketEntryLoading } from "../MarketEntryLoading";
 import { InlineDisclosure } from "../InlineDisclosure";
 import { MarketAgentCatalog } from "../MarketAgentCatalog";
@@ -2371,6 +2372,7 @@ export function MedicineMarketPage({
   return (
     <div className={`medicine-market${tab === "catalog" && !selected ? " medicine-market-directory" : ""}`} dir="rtl">
       <header className="medicine-market-heading">
+        {tab==="catalog"&&!user&&<MarketGuestPhone/>}
         <div className={tab==="catalog"?"medicine-market-search-shell":"medicine-market-heading-actions"}>
           {tab==="catalog"&&<div className="medicine-market-search">
             <Search size={16} aria-hidden="true"/>
