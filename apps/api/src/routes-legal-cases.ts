@@ -8,7 +8,7 @@ import { actor, handler, id, parse } from "./http.ts";
 import { currentActor, ownerOnly } from "./policies/access.ts";
 import { HttpError, missing } from "./errors.ts";
 import { audit } from "./services/audit.ts";
-import { legalFollowupTrait } from "./services/legal-followup-notification-scope.ts";
+import { canManageAllLegalCases, hasLegalFollowup, readLegalPriorityReport } from "./services/legal-followup-notification-scope.ts";
 import type { User } from "../../../packages/contracts/src/index.ts";
 import {
   legalCaseOrganizationPatchSchema, legalCaseRelationSchema, legalCaseProfileSourceIds,
@@ -124,9 +124,9 @@ const legalRecordLinkSchema = z.object({otherId:positive,linked:z.boolean()}).st
 const legalRecordTaskStatusSchema = z.object({
   status:z.enum(["pending","working","submitted","verified","blocked","waiting_human","waiting_source"]),
 }).strict();
-function validateTaskVerification(user:User,kind:string,status:string,previous:string|null,outcome:string) {
+async function validateTaskVerification(db:Database,user:User,kind:string,status:string,previous:string|null,outcome:string) {
   if(kind!=="task" || status!=="verified" || previous===status)return;
-  ownerOnly(user);
+  if(!await canManageAllLegalCases(db,user))ownerOnly(user);
   if(!outcome.trim())throw new HttpError(400,"missing_outcome","اكتب نتيجة الإنجاز ودليلها في المهمة قبل اعتمادها");
 }
 const legalRecordImageSchema = z.object({
@@ -193,7 +193,8 @@ const number = (value:unknown)=>id(typeof value==="string"?value:"");
 const userRoleRank:Record<string,number>={viewer:1,reporter:2,editor:3,owner:4};
 async function level(db:Database,user:User,caseId:number) {
   if(user.owner) return "owner";
-  if(user.suspended) return "";
+  if(user.suspended||user.archived) return "";
+  if(await hasLegalFollowup(db,user)) return "editor";
   const row=await db.query("SELECT role FROM legal_case_access WHERE case_id=$1 AND user_id=$2",[caseId,user.id]);
   return (row.rows[0]?.role ?? "") as string;
 }
@@ -213,7 +214,7 @@ async function caseRelations(db:Database,user:User,caseId:number) {
       WHERE (relation.first_case_id=$1 OR relation.second_case_id=$1)
         AND ($2::boolean OR EXISTS(SELECT 1 FROM legal_case_access a
           WHERE a.case_id=other.id AND a.user_id=$3))
-      ORDER BY other.title,other.id`,[caseId,user.owner,user.id]);
+      ORDER BY other.title,other.id`,[caseId,await canManageAllLegalCases(db,user),user.id]);
   return rows.rows;
 }
 async function recordCases(db:Database,recordId:number) {
@@ -221,10 +222,11 @@ async function recordCases(db:Database,recordId:number) {
   return rows.rows.map(r=>r.case_id as number);
 }
 async function canRecord(db:Database,user:User,recordId:number,min:"viewer"|"reporter"|"editor"="viewer") {
-  const exists=await db.query("SELECT id FROM legal_records WHERE id=$1",[recordId]);
+  const exists=await db.query("SELECT id,kind FROM legal_records WHERE id=$1",[recordId]);
   if(!exists.rows.length) missing();
   if(user.owner) return;
   const cases=await recordCases(db,recordId);
+  if(await hasLegalFollowup(db,user)&&(cases.length||exists.rows[0].kind==="task")) return;
   if(!cases.length) throw new HttpError(403,"legal_forbidden","السجلات غير المرتبطة خاصة بالمالك");
   for(const caseId of cases) await canCase(db,user,caseId,min);
 }
@@ -240,7 +242,7 @@ async function validateOrganizationSourceRecords(db:Database,user:User,ids:numbe
       EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=r.id)
       AND NOT EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=r.id
         AND NOT EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=$3))
-    ))`,[ids,user.owner,user.id]);
+    ))`,[ids,await canManageAllLegalCases(db,user),user.id]);
   if(sources.rows.length!==ids.length)
     throw new HttpError(400,"invalid_source","اختر سجلات مصدر موجودة ومصرحًا لك بقراءتها");
 }
@@ -307,22 +309,29 @@ export const legalFollowupStatementSchema=z.object({
   requestId:z.string().uuid(),
 }).strict();
 async function statementEditor(db:Database,user:User){
-  return !user.suspended&&!user.archived&&(user.owner||!!(await db.query(
+  return await canManageAllLegalCases(db,user)||(!user.suspended&&!user.archived&&!!(await db.query(
     "SELECT 1 FROM legal_case_access WHERE user_id=$1 AND role='editor' LIMIT 1",[user.id],
   )).rowCount);
 }
 export function legalCaseRoutes(pool:Pool):Router {
   const router=Router();
+  router.get("/legal/followup-report",handler(async(req,res)=>{
+    const user=await currentActor(pool,actor(req),false);
+    await forbidIfDisabled(pool);
+    if(req.auth?.visitorOnly||!await canManageAllLegalCases(pool,user))
+      throw new HttpError(403,"legal_forbidden","تقرير الأولويات للمالك ومتابعي القضايا");
+    res.set("Cache-Control","private, no-store").json({report:await readLegalPriorityReport(pool)});
+  }));
   router.get("/legal/statements",handler(async(req,res)=>{
     const user=await currentActor(pool,actor(req),false);await forbidIfDisabled(pool);
     const canWrite=await statementEditor(pool,user);
-    if(req.query.access==="true"){res.set("Cache-Control","private, no-store").json({canWrite});return;}
+    if(req.query.access==="true"){res.set("Cache-Control","private, no-store").json({canWrite,canFollowUp:await canManageAllLegalCases(pool,user)});return;}
     if(!canWrite)throw new HttpError(403,"legal_forbidden","إضافة البيانات لمحرري القضايا فقط");
     const result=await pool.query(
       `SELECT r.id,r.title,r.body,r.created_at,u.display_name AS author_name
         FROM legal_records r JOIN users u ON u.id=r.created_by
         WHERE r.kind='report' AND r.source_issuer=$1 AND ($2::boolean OR r.created_by=$3)
-        ORDER BY r.id DESC LIMIT 15`,[followupStatementSource,user.owner,user.id]);
+        ORDER BY r.id DESC LIMIT 15`,[followupStatementSource,await canManageAllLegalCases(pool,user),user.id]);
     res.set("Cache-Control","private, no-store").json({items:result.rows});
   }));
   router.post("/legal/statements",handler(async(req,res)=>{
@@ -379,8 +388,8 @@ export function legalCaseRoutes(pool:Pool):Router {
   router.get("/legal/overview",handler(async(req,res)=>{
     const user=actor(req);
     const [cases,records]=await Promise.all([
-      pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE status='active')::int AS active,count(*) FILTER(WHERE needs_review)::int AS needs_review FROM legal_cases c WHERE $1 OR EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$2)",[user.owner,user.id]),
-      pool.query("SELECT kind,count(*)::int AS total FROM legal_records r WHERE $1 OR EXISTS(SELECT 1 FROM legal_record_cases rc JOIN legal_case_access a ON a.case_id=rc.case_id AND a.user_id=$2 WHERE rc.record_id=r.id) GROUP BY kind",[user.owner,user.id]),
+      pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE status='active')::int AS active,count(*) FILTER(WHERE needs_review)::int AS needs_review FROM legal_cases c WHERE $1 OR EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$2)",[await canManageAllLegalCases(pool,user),user.id]),
+      pool.query("SELECT kind,count(*)::int AS total FROM legal_records r WHERE $1 OR EXISTS(SELECT 1 FROM legal_record_cases rc JOIN legal_case_access a ON a.case_id=rc.case_id AND a.user_id=$2 WHERE rc.record_id=r.id) GROUP BY kind",[await canManageAllLegalCases(pool,user),user.id]),
     ]);
     res.json({cases:cases.rows[0],records:records.rows});
   }));
@@ -391,7 +400,7 @@ export function legalCaseRoutes(pool:Pool):Router {
         EXISTS(SELECT 1 FROM legal_record_cases rc JOIN legal_case_access a ON a.case_id=rc.case_id AND a.user_id=$2 WHERE rc.record_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=r.id AND NOT EXISTS
           (SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=$2))))
-      GROUP BY r.transcription_status`,[user.owner,user.id]);
+      GROUP BY r.transcription_status`,[await canManageAllLegalCases(pool,user),user.id]);
     const counts=Object.fromEntries(transcriptionStates.map(state=>[state,0])) as Record<TranscriptionState,number>;
     for(const row of result.rows) counts[row.state as TranscriptionState]=row.amount;
     const total=Object.values(counts).reduce((sum,count)=>sum+count,0);
@@ -474,21 +483,21 @@ export function legalCaseRoutes(pool:Pool):Router {
       AND ($5::text='' OR c.agency=$5)
       AND ($6::text='' OR c.case_type=$6)
       AND ($7::text='' OR ($7='tasks' AND work.open_task_count>0) OR ($7='gaps' AND ${missing}) OR ($7='manual' AND work.has_manual_work))`;
-    const args=[user.owner,user.id,"%"+q.replace(/[%_\\]/g,"\\$&")+"%",status??null,agency,caseType,work];
+    const args=[await canManageAllLegalCases(pool,user),user.id,"%"+q.replace(/[%_\\]/g,"\\$&")+"%",status??null,agency,caseType,work];
     const [rows,count,filters]=await Promise.all([
       pool.query(`SELECT c.*,work.open_task_count,work.has_manual_work,${missing} AS has_known_gaps`+from+where+" ORDER BY "+orderBy+" LIMIT $8 OFFSET $9",[...args,limit,(page-1)*limit]),
       pool.query("SELECT count(*)::int AS total"+from+where,args),
       pool.query(`SELECT array_agg(DISTINCT NULLIF(c.agency,'') ORDER BY NULLIF(c.agency,'')) AS agencies,
         array_agg(DISTINCT NULLIF(c.case_type,'') ORDER BY NULLIF(c.case_type,'')) AS case_types
-        FROM legal_cases c WHERE $1::boolean OR EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$2)`,[user.owner,user.id]),
+        FROM legal_cases c WHERE $1::boolean OR EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$2)`,[await canManageAllLegalCases(pool,user),user.id]),
     ]);
     res.json({items:rows.rows,total:count.rows[0].total,page,pageSize:limit,filters:filters.rows[0]});
   }));
   router.post("/legal/cases",handler(async(req,res)=>{
     const input=parse(caseSchema,req.body),requested=actor(req);
-    ownerOnly(requested);
     const record=await transaction(pool,async db=>{
       const user=await currentActor(db,requested);
+      if(!await canManageAllLegalCases(db,user)) throw new HttpError(403,"legal_forbidden","إضافة القضايا للمالك ومتابعي القضايا");
       await forbidIfDisabled(db);
       const columns=[...caseColumns,"created_by","updated_by"];
       const values=[...caseValues(input),user.id,user.id];
@@ -514,7 +523,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       await forbidIfDisabled(db);
       const previous=(await db.query("SELECT * FROM legal_cases WHERE id=$1 FOR UPDATE",[caseId])).rows[0];
       if(previous.revision!==payload.revision) throw new HttpError(409,"conflict","عُدلت القضية من جهاز آخر؛ أعد تحميلها");
-      if(!user.owner && previous.status!==payload.status) throw new HttpError(403,"legal_forbidden","تغيير حالة القضية من اختصاص المالك");
+      if(previous.status!==payload.status&&!await canManageAllLegalCases(db,user)) throw new HttpError(403,"legal_forbidden","تغيير حالة القضية من اختصاص المالك");
       const values=caseValues({...payload,caseType:payload.caseType??previous.case_type,lastHearing:payload.lastHearing===undefined?previous.last_hearing:payload.lastHearing});
       const sql="UPDATE legal_cases SET "+caseColumns.map((col,i)=>col+"=$"+(i+1)).join(",")+",revision=revision+1,needs_review=false,updated_at=now(),updated_by=$"+(values.length+1)+" WHERE id=$"+(values.length+2)+" RETURNING *";
       const next=(await db.query(sql,[...values,user.id,caseId])).rows[0];
@@ -626,7 +635,7 @@ export function legalCaseRoutes(pool:Pool):Router {
            AND NOT EXISTS(SELECT 1 FROM legal_case_access granted
              WHERE granted.case_id=other.case_id AND granted.user_id=$3)))
        ORDER BY CASE r.kind WHEN 'explanation' THEN 0 WHEN 'event' THEN 1 WHEN 'hearing' THEN 2 WHEN 'task' THEN 3 WHEN 'report' THEN 4 WHEN 'fact' THEN 5 ELSE 6 END,
-         r.sort_order,r.record_date NULLS LAST,r.id DESC`,[caseId,user.owner,user.id]);
+         r.sort_order,r.record_date NULLS LAST,r.id DESC`,[caseId,await canManageAllLegalCases(pool,user),user.id]);
     const now=Date.now();
     const tasks=rows.rows.filter(row=>row.kind==="task")
       .map(row=>({...row,...calculateLegalTaskPriority(row,now)})).sort(compareLegalTasks);
@@ -659,13 +668,12 @@ export function legalCaseRoutes(pool:Pool):Router {
   router.get("/legal/tasks",handler(async(req,res)=>{
     const user=actor(req);
     const term=String(req.query.q??"").trim().slice(0,120);
-    // Visibility is checked for ALL linked cases so a task shared with a
-    // confidential case cannot leak to a user with only partial access.
+    const canFollowUp=await canManageAllLegalCases(pool,user);
+    // Follow-up is global within legal. Other users still need every linked case.
     const rows=await pool.query<LegalTaskRow>(
       `SELECT r.id,r.kind,r.title,r.body,r.status,r.due_at,r.assigned_to,r.sort_order,
         r.revision,r.task_priority,r.task_priority_reason,r.created_at,r.updated_at,
-        (NOT $4::boolean AND EXISTS(SELECT 1 FROM user_site_traits traits
-          WHERE traits.user_id=$2 AND $5::text=ANY(traits.traits))) AS can_follow_up,
+        $1::boolean AS can_follow_up,
         ($1::boolean OR (NOT $4::boolean
           AND EXISTS(SELECT 1 FROM legal_record_cases x WHERE x.record_id=r.id)
           AND NOT EXISTS(SELECT 1 FROM legal_record_cases x WHERE x.record_id=r.id
@@ -699,7 +707,7 @@ export function legalCaseRoutes(pool:Pool):Router {
              ))
          ))
        GROUP BY r.id`,
-      [user.owner,user.id,"%"+term.replace(/[%_\\]/g,"\\$&")+"%",!!user.suspended || !!user.archived,legalFollowupTrait],
+      [canFollowUp,user.id,"%"+term.replace(/[%_\\]/g,"\\$&")+"%",!!user.suspended || !!user.archived],
     );
     // Re-surface unresolved expired tasks on today's board as requests to enter
     // the real outcome and next hearing/action. This is a read-time projection:
@@ -767,7 +775,8 @@ export function legalCaseRoutes(pool:Pool):Router {
     const recordId=number(req.params.id);
     const input=parse(legalTaskPrioritySchema,req.body);
     const record=await transaction(pool,async db=>{
-      const user=await currentActor(db,actor(req));ownerOnly(user);
+      const user=await currentActor(db,actor(req));if(!await canManageAllLegalCases(db,user))ownerOnly(user);
+      await canRecord(db,user,recordId,"editor");
       await forbidIfDisabled(db);
       const old=(await db.query("SELECT * FROM legal_records WHERE id=$1 FOR UPDATE",[recordId])).rows[0];
       if(!old)missing();
@@ -820,14 +829,14 @@ export function legalCaseRoutes(pool:Pool):Router {
     const numeric=/^[0-9]+$/.test(parsed)?Number(parsed):0;
     const validRecordId=Number.isSafeInteger(numeric)&&numeric>=1&&numeric<=2147483647;
     const textSearch="%"+q.replace(/[%_\\]/g,"\\$&")+"%";
-    const args:unknown[]=[user.owner,user.id,kind??null,exactMarker?(validRecordId?numeric:0):textSearch,unlinked];
+    const args:unknown[]=[await canManageAllLegalCases(pool,user),user.id,kind??null,exactMarker?(validRecordId?numeric:0):textSearch,unlinked,user.owner];
     const keywordMatch="(r.title ILIKE $4 OR r.body ILIKE $4 OR r.content_text ILIKE $4 OR COALESCE(r.document_review->>'documentTitle','') ILIKE $4 OR COALESCE(r.document_review->>'sourceFilename','') ILIKE $4 OR COALESCE(r.document_review->>'keywords','') ILIKE $4 OR COALESCE(r.document_review->>'evidenceSummary','') ILIKE $4 OR COALESCE(r.document_review->>'missingPassage','') ILIKE $4)";
     let searchCondition=exactMarker?"r.id=$4::int":keywordMatch;
     if(!exactMarker&&validRecordId){
       args.push(numeric);
       searchCondition="("+keywordMatch+" OR r.id=$"+args.length+"::int)";
     }
-    let where="($1::boolean OR (EXISTS(SELECT 1 FROM legal_record_cases rc JOIN legal_case_access a ON a.case_id=rc.case_id AND a.user_id=$2 WHERE rc.record_id=r.id) AND NOT EXISTS(SELECT 1 FROM legal_record_cases other WHERE other.record_id=r.id AND NOT EXISTS(SELECT 1 FROM legal_case_access granted WHERE granted.case_id=other.case_id AND granted.user_id=$2)))) AND ($3::text IS NULL OR r.kind=$3) AND "+searchCondition+" AND (NOT $5::boolean OR NOT EXISTS(SELECT 1 FROM legal_record_cases rc_unlinked WHERE rc_unlinked.record_id=r.id))";
+    let where="($1::boolean OR (EXISTS(SELECT 1 FROM legal_record_cases rc JOIN legal_case_access a ON a.case_id=rc.case_id AND a.user_id=$2 WHERE rc.record_id=r.id) AND NOT EXISTS(SELECT 1 FROM legal_record_cases other WHERE other.record_id=r.id AND NOT EXISTS(SELECT 1 FROM legal_case_access granted WHERE granted.case_id=other.case_id AND granted.user_id=$2)))) AND ($6::boolean OR r.kind='task' OR EXISTS(SELECT 1 FROM legal_record_cases z WHERE z.record_id=r.id)) AND ($3::text IS NULL OR r.kind=$3) AND "+searchCondition+" AND (NOT $5::boolean OR NOT EXISTS(SELECT 1 FROM legal_record_cases rc_unlinked WHERE rc_unlinked.record_id=r.id))";
     const filter=(fragment:string,value:unknown)=>{args.push(value);where+=" AND "+fragment.replace("?", "$"+args.length);};
     if (selectedCase!==null) filter("EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=r.id AND rc.case_id=?)",selectedCase);
     if (priority!==undefined) filter("r.kind='document' AND COALESCE(r.document_review->>'priority','unrated')=?",priority);
@@ -862,7 +871,7 @@ export function legalCaseRoutes(pool:Pool):Router {
     const recordId=number(req.params.id),user=actor(req);
     await canRecord(pool,user,recordId);
     const record=(await pool.query(`SELECT r.*,${documentViewColumns} FROM legal_records r
-      ${documentImageJoin("$2","$3")} WHERE r.id=$1`,[recordId,user.owner,user.id])).rows[0];
+      ${documentImageJoin("$2","$3")} WHERE r.id=$1`,[recordId,await canManageAllLegalCases(pool,user),user.id])).rows[0];
     if (!record) missing();
     const [cases,links,images]=await Promise.all([
       pool.query("SELECT case_id FROM legal_record_cases WHERE record_id=$1",[recordId]),
@@ -884,7 +893,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       await validateDocumentReview(db,user,input);
       if(input.documentReview?.manualWorkStatus==="none"&&hasPendingManualTranscription(input.documentReview,input.transcriptionStatus??null))
         throw new HttpError(409,"manual_transcription_pending","ما زال موضع للتفريغ اليدوي مسجلاً؛ أزل طلب التفريغ بعد استكماله.");
-      validateTaskVerification(user,input.kind,input.status,null,input.contentText);
+      await validateTaskVerification(db,user,input.kind,input.status,null,input.contentText);
       const columns=[...recordColumns,"transcription_status","transcription_file","created_by","updated_by","document_review"];
       const values=[...recordValues(input),input.kind==="document"?(input.transcriptionStatus??"unknown"):null,file,user.id,user.id,JSON.stringify(input.documentReview??{})];
       const next=(await db.query("INSERT INTO legal_records("+columns.join(",")+") VALUES("+values.map((_,i)=>"$"+(i+1)).join(",")+") RETURNING *",values)).rows[0];
@@ -903,7 +912,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       const old=(await db.query("SELECT * FROM legal_records WHERE id=$1 FOR UPDATE",[recordId])).rows[0];
       if(old.revision!==input.revision) throw new HttpError(409,"conflict","تغير السجل؛ أعد تحميله");
       if(old.kind!==input.kind) throw new HttpError(400,"invalid_kind","لا يمكن تغيير نوع السجل");
-      validateTaskVerification(user,input.kind,input.status,old.status,input.contentText);
+      await validateTaskVerification(db,user,input.kind,input.status,old.status,input.contentText);
       const file=input.transcriptionFile??old.transcription_file;
       if(file && (!input.driveFileId || input.kind!=="document")) throw new HttpError(400,"invalid_file","أدخل معرف درايف لبطاقة الملف");
       const state=input.kind==="document"?(input.transcriptionStatus??old.transcription_status??"unknown"):null;
@@ -1005,6 +1014,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       await canRecord(db,user,recordId,"editor");
       await canCase(db,user,input.caseId,"editor");
       await forbidIfDisabled(db);
+      if(!input.linked&&!user.owner&&await hasLegalFollowup(db,user)) throw new HttpError(403,"legal_forbidden","صفة متابعة القضايا لا تسمح بفك الارتباط");
       if(input.linked) await db.query("INSERT INTO legal_record_cases(record_id,case_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[recordId,input.caseId]);
       else await db.query("DELETE FROM legal_record_cases WHERE record_id=$1 AND case_id=$2",[recordId,input.caseId]);
       await audit(db,user,"legal.link","legalRecord",recordId,null,{caseId:input.caseId,linked:input.linked});
@@ -1020,6 +1030,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       await canRecord(db,user,input.otherId,"editor");
       await forbidIfDisabled(db);
       const a=Math.min(recordId,input.otherId),b=Math.max(recordId,input.otherId);
+      if(!input.linked&&!user.owner&&await hasLegalFollowup(db,user)) throw new HttpError(403,"legal_forbidden","صفة متابعة القضايا لا تسمح بفك الارتباط");
       if(input.linked) await db.query("INSERT INTO legal_record_links(first_record_id,second_record_id,created_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[a,b,user.id]);
       else await db.query("DELETE FROM legal_record_links WHERE first_record_id=$1 AND second_record_id=$2",[a,b]);
       await audit(db,user,"legal.link","legalRecord",recordId,null,{otherId:input.otherId,linked:input.linked});
@@ -1046,7 +1057,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       await canRecord(db,user,recordId,"viewer");
       const old=(await db.query("SELECT * FROM legal_records WHERE id=$1 FOR UPDATE",[recordId])).rows[0];
       if(old.kind!=="task" || (!user.owner && old.assigned_to!==user.id && !(await Promise.all((await recordCases(db,recordId)).map(caseId=>level(db,user,caseId)))).every(role=>role==="editor"))) throw new HttpError(403,"legal_forbidden","غير مسموح بتغيير هذه المهمة");
-      validateTaskVerification(user,old.kind,input.status,old.status,old.content_text);
+      await validateTaskVerification(db,user,old.kind,input.status,old.status,old.content_text);
       await forbidIfDisabled(db);
       const next=(await db.query("UPDATE legal_records SET status=$2,revision=revision+1,updated_by=$3,updated_at=now() WHERE id=$1 RETURNING *",[recordId,input.status,user.id])).rows[0];
       await audit(db,user,"legal.update","legalRecord",recordId,old,next);
@@ -1103,6 +1114,7 @@ export function legalCaseRoutes(pool:Pool):Router {
     const recordId=number(req.params.id),imageId=number(req.params.imageId),input=parse(legalImageMatchSchema,req.body);
     const item=await transaction(pool,async db=>{
       const user=await currentActor(db,actor(req));
+      if(!user.owner&&await hasLegalFollowup(db,user)) throw new HttpError(403,"legal_forbidden","صفة متابعة القضايا لا تسمح بالحذف");
       await canRecord(db,user,recordId,"editor");
       await forbidIfDisabled(db);
       const record=await getRecord(db,recordId);
@@ -1133,7 +1145,7 @@ export function legalCaseRoutes(pool:Pool):Router {
     await canCase(pool,user,caseId);
     const [record,records,linked,relations]=await Promise.all([
       pool.query("SELECT * FROM legal_cases WHERE id=$1",[caseId]),
-      pool.query("SELECT r.*,u.display_name AS creator_name FROM legal_records r JOIN legal_record_cases rc ON rc.record_id=r.id JOIN users u ON u.id=r.created_by WHERE rc.case_id=$1 AND ($2::boolean OR NOT EXISTS(SELECT 1 FROM legal_record_cases other WHERE other.record_id=r.id AND NOT EXISTS(SELECT 1 FROM legal_case_access granted WHERE granted.case_id=other.case_id AND granted.user_id=$3))) ORDER BY CASE r.kind WHEN 'explanation' THEN 0 WHEN 'event' THEN 1 ELSE 2 END,r.sort_order,r.record_date NULLS LAST,r.id",[caseId,user.owner,user.id]),
+      pool.query("SELECT r.*,u.display_name AS creator_name FROM legal_records r JOIN legal_record_cases rc ON rc.record_id=r.id JOIN users u ON u.id=r.created_by WHERE rc.case_id=$1 AND ($2::boolean OR NOT EXISTS(SELECT 1 FROM legal_record_cases other WHERE other.record_id=r.id AND NOT EXISTS(SELECT 1 FROM legal_case_access granted WHERE granted.case_id=other.case_id AND granted.user_id=$3))) ORDER BY CASE r.kind WHEN 'explanation' THEN 0 WHEN 'event' THEN 1 ELSE 2 END,r.sort_order,r.record_date NULLS LAST,r.id",[caseId,await canManageAllLegalCases(pool,user),user.id]),
       pool.query("SELECT l.first_record_id,l.second_record_id FROM legal_record_links l WHERE l.first_record_id IN(SELECT record_id FROM legal_record_cases WHERE case_id=$1) OR l.second_record_id IN(SELECT record_id FROM legal_record_cases WHERE case_id=$1)",[caseId]),
       caseRelations(pool,user,caseId),
     ]);

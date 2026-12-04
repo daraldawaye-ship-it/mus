@@ -2,7 +2,6 @@ import { legalTaskState } from "../../../../packages/contracts/src/legal-task-st
 import { useMemo, useState, type FormEvent } from "react";
 import { MessageSquareText } from "lucide-react";
 import "./LegalTaskBoard.css";
-import { ScopedLegalFollowupReport } from "./LegalFollowupReport";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useScopeGuard, useSession } from "../api";
 import { Button, Card, Dialog, Field, Notice, Select } from "../ui";
@@ -104,7 +103,7 @@ type Comment={id:string;user_name:string;body:string;created_at:string};
 type CaseInfo={title:string;case_number:string;agency:string;stage:string;status:string;summary:string;start_date:string|null;next_hearing:string|null};
 type Related={id:number;title:string;body:string};
 const dateValue=(v:string|null)=>v?new Date(v).toLocaleDateString("ar-YE",{timeZone:"Asia/Aden"}):"غير محدد";
-export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:number)=>void }) {
+export function LegalTaskBoard({ owner,canFollowUp,onEdit }: { owner: boolean;canFollowUp:boolean;onEdit:(id:number)=>void }) {
   const { user, offlineMode } = useSession();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("open");
@@ -191,8 +190,6 @@ export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:num
     {task.original_next_hearing&&<div>موعد الجلسة المسجل · {dateValue(task.original_next_hearing)}</div>}
     {task.follow_up_required&&<div>تذكير اليوم بإدخال النتيجة</div>}</>;
   return <>
-    {!owner && user && !offlineMode && query.isSuccess && query.data.items.some(task=>task.can_follow_up===true) &&
-      <ScopedLegalFollowupReport tasks={query.data.items} checkedAt={query.dataUpdatedAt}/>}
     <Card title="جميع المهام — حسب الأولوية">
     <div className="legal-actions">
       <Field label="بحث في المهام" value={search} onChange={event => setSearch(event.target.value)} />
@@ -267,7 +264,7 @@ export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:num
         <p><strong>الأولوية:</strong> {priorityTask.priority} من 10 (1 الأكثر استعجالًا).</p>
         <p><strong>نوعها:</strong> {priorityTask.source==="manual"?"يدوية، حددها المالك":"تلقائية، محسوبة من المواعيد والمعطيات"}</p>
         {priorityTask.reason&&<p className="legal-preserve">{priorityTask.reason}</p>}
-        {owner&&<LegalTaskPriorityControl key={`${priorityTask.id}-${priorityTask.revision}`} task={priorityTask}/>}
+        {canFollowUp&&<LegalTaskPriorityControl key={`${priorityTask.id}-${priorityTask.revision}`} task={priorityTask}/>}
       </div>}
     </Dialog>
     <Dialog open={discussion!==null} onClose={()=>setDiscussion(null)}

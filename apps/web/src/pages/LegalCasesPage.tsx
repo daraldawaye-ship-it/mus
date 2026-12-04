@@ -128,7 +128,8 @@ export function LegalCasesPage() {
  const caseId=Number(params.get("case"))||0,tab=params.get("tab")||"overview";
  const [showIntake,setShowIntake]=useState(false);
  const [showStatements,setShowStatements]=useState(false);
- const statementAccess=useQuery({queryKey:["legal","statement-access",user?.id],queryFn:({signal})=>api<{canWrite:boolean}>("/legal/statements?access=true",{signal}),enabled:!!user&&!owner&&!offlineMode,staleTime:60_000,retry:false});
+ const statementAccess=useQuery({queryKey:["legal","statement-access",user?.id],queryFn:({signal})=>api<{canWrite:boolean;canFollowUp:boolean}>("/legal/statements?access=true",{signal}),enabled:!!user&&!owner&&!offlineMode,staleTime:60_000,retry:false});
+ const canFollowUp=owner||statementAccess.data?.canFollowUp===true;
  const canWriteStatement=owner||statementAccess.data?.canWrite===true;
  const globalKind=globalLists.find(k=>k.id===params.get("list"))?.id??null;
  const [globalSearch,setGlobalSearch]=useState(""),[globalPage,setGlobalPage]=useState(1);
@@ -243,7 +244,7 @@ export function LegalCasesPage() {
  };
  const entryEditor=entryEdit===null ? null : <div className="legal-entry-edit"><h3>{entryEdit==="new"?"إضافة":"تعديل"} {kinds.find(k=>k.id===entryDraft.kind)?.label}</h3><EntryFields key={entryEdit} value={entryDraft} change={setEntryDraft} people={people.data?.items??[]} isNew={entryEdit==="new"}/><div className="legal-actions"><Button disabled={busy||!entryDraft.title.trim()||Boolean(entryDraft.documentReview?.manualTranscription&&!entryDraft.documentReview.missingPassage?.trim())} onClick={submitEntry}>حفظ</Button><Button variant="secondary" onClick={()=>setEntryEdit(null)}>إلغاء</Button></div></div>;
  return <div className="legal-workspace">
- <PageHeader title="إدارة قضايا مصطفى" description="القضايا والشرح والمعطيات والمستندات والتقارير المرتبطة" actions={owner?<Button onClick={()=>{setActivePanel("cases");setCaseNew(true);setCaseEdit(true);setCaseDraft(emptyCase);}}>قضية جديدة</Button>:undefined}/>
+ <PageHeader title="إدارة قضايا مصطفى" description="القضايا والشرح والمعطيات والمستندات والتقارير المرتبطة" actions={canFollowUp?<Button onClick={()=>{setActivePanel("cases");setCaseNew(true);setCaseEdit(true);setCaseDraft(emptyCase);}}>قضية جديدة</Button>:undefined}/>
  {error&&<Notice tone="error">{error}</Notice>}{notice&&<Notice tone="success">{notice}</Notice>}
  <nav className="legal-main-navigation" aria-label="التنقل في متابعة القضايا">
   <Button variant={showIntake?"primary":"secondary"} aria-expanded={showIntake} onClick={()=>setShowIntake(x=>!x)}>رفع مرفقات</Button>
@@ -260,7 +261,7 @@ export function LegalCasesPage() {
   {canWriteStatement&&<Button className="legal-statements-trigger" variant={showStatements?"primary":"secondary"} aria-expanded={showStatements} onClick={()=>setShowStatements(x=>!x)}>إضافة بيان</Button>}
  </nav>
  {canWriteStatement&&showStatements&&<LegalStatementsPanel onClose={()=>setShowStatements(false)}/>}
- {owner&&!globalKind&&activePanel==="tasks"&&<LegalFollowupReport/>}
+ {canFollowUp&&!globalKind&&activePanel==="tasks"&&<LegalFollowupReport allowed={canFollowUp}/>}
  {showIntake&&<LegalIntakePanel onClose={()=>setShowIntake(false)}/>}
  {globalKind?<Card title={manual?"يحتاج تفريغًا يدويًا"+(manualCase?" · القضية #"+manualCase:" — جميع القضايا"):globalLists.find(item=>item.id===globalKind)?.label+" — جميع القضايا"}>
  <div className="legal-directory-head">
@@ -294,8 +295,8 @@ export function LegalCasesPage() {
  {group.items.map(r=><article key={r.id} className="legal-entry">
  <div className="legal-entry-title"><div><small>#{r.id}{r.kind!=="instruction"&&" · "+(r.record_date?.slice(0,10)||"تاريخ غير محدد")}</small><h3>{r.title}</h3>{r.kind==="document"&&r.transcription_status&&<small>حالة التفريغ · {transcriptionLabels[r.transcription_status]}</small>}</div>
  <div className="legal-actions">
- {r.kind==="instruction"&&owner&&<Button variant="secondary" onClick={()=>beginEntry("instruction",r)}>تعديل</Button>}
- {r.kind==="document"&&owner&&<Button variant="secondary" disabled={busy} onClick={()=>void beginStoredEntry(r.id)}>تعديل بيانات المستند</Button>}
+ {r.kind==="instruction"&&canFollowUp&&<Button variant="secondary" onClick={()=>beginEntry("instruction",r)}>تعديل</Button>}
+ {r.kind==="document"&&canFollowUp&&<Button variant="secondary" disabled={busy} onClick={()=>void beginStoredEntry(r.id)}>تعديل بيانات المستند</Button>}
  {r.kind==="document"&&owner&&<Select aria-label={`حالة تفريغ السجل ${r.id}`} value={r.transcription_status??"unknown"} disabled={busy} onChange={e=>{const state=e.target.value;void action(async()=>{await api("/legal/transcription-status",{method:"POST",body:{entries:[{id:r.id,revision:r.revision,state,file:r.transcription_file}]}});});}}>{transcriptionStates.map(s=><option key={s} value={s}>{transcriptionLabels[s]}</option>)}</Select>}
  <Button variant="secondary" onClick={()=>setFocus(focus===r.id?null:r.id)} aria-expanded={focus===r.id}>القضايا المرتبطة</Button>
  {(r.kind==="fact"||r.kind==="document")&&<Button variant="secondary" onClick={()=>setExpandedId(expandedId===r.id?null:r.id)} aria-expanded={expandedId===r.id}>{expandedId===r.id?"إخفاء التفاصيل":"إظهار المزيد"}</Button>}
@@ -336,7 +337,7 @@ export function LegalCasesPage() {
  <Button variant="secondary" disabled={globalPage*globalRecords.data.pageSize>=globalRecords.data.total||globalRecords.isFetching} onClick={()=>{setGlobalPage(p=>p+1);setFocus(null);setExpandedId(null);}}>التالي</Button>
  </div>}
  </Card>:<>
- {activePanel==="tasks" ? <>{entryEditor}<LegalTaskBoard key={user?.id} owner={owner} onEdit={id=>void beginStoredEntry(id)}/></> : <div className="legal-grid legal-case-table-layout"><Card title="القضايا"><div className="legal-case-list-controls">
+ {activePanel==="tasks" ? <>{entryEditor}<LegalTaskBoard key={user?.id} owner={owner} canFollowUp={canFollowUp} onEdit={id=>void beginStoredEntry(id)}/></> : <div className="legal-grid legal-case-table-layout"><Card title="القضايا"><div className="legal-case-list-controls">
  <Field label="ابحث" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
  <Select label="الحالة الإدارية" value={caseFilters.status} onChange={e=>updateCaseFilter("status",e.target.value)}>
   <option value="">الكل</option><option value="active">نشطة</option><option value="closed">مغلقة</option><option value="unknown">غير محددة</option>
@@ -386,7 +387,7 @@ export function LegalCasesPage() {
  {caseNew?<Card title="إضافة قضية"><CaseFields value={caseDraft} change={setCaseDraft}/><div className="legal-actions"><Button disabled={busy||!caseDraft.title} onClick={submitCase}>حفظ القضية</Button><Button variant="secondary" onClick={()=>{setCaseNew(false);setCaseEdit(false);}}>إلغاء</Button></div></Card>:
  selected.data?<><Card title={selected.data.record.title}>
  {selected.data.record.needs_review&&<Notice tone="warning">هذا السجل منقول من الجدول العام ويحتاج استكمال بياناته ومراجعتها؛ الأصل محفوظ.</Notice>}
- {caseEdit?<><CaseFields value={caseDraft} change={setCaseDraft} disabled={!owner}/><div className="legal-actions"><Button disabled={busy||!caseDraft.title} onClick={submitCase}>حفظ</Button><Button variant="secondary" onClick={()=>setCaseEdit(false)}>إلغاء</Button></div></>:
+ {caseEdit?<><CaseFields value={caseDraft} change={setCaseDraft} disabled={!canFollowUp}/><div className="legal-actions"><Button disabled={busy||!caseDraft.title} onClick={submitCase}>حفظ</Button><Button variant="secondary" onClick={()=>setCaseEdit(false)}>إلغاء</Button></div></>:
  <><div className="legal-tags"><span>{selected.data.record.case_number||"لم يحدد الرقم"}</span><span>{selected.data.record.agency||"لم تحدد الجهة"}</span><span>{selected.data.record.status==="closed"?"منتهية":selected.data.record.status==="active"?"فعالة":"غير محددة"}</span><span>صورة الملف: {({unknown:"غير محددة",yes:"موجودة",no:"غير موجودة",partial:"ناقصة"} as Record<string,string>)[selected.data.record.file_copy_status]??"غير محددة"}</span></div>
  <div className="legal-tags"><span>النوع: {selected.data.record.case_type||"—"}</span><span>آخر جلسة: {selected.data.record.last_hearing?.slice(0,10)||"—"}</span><span>البداية: {selected.data.record.start_date?.slice(0,10)||"—"}</span><span>الجلسة: {selected.data.record.next_hearing?.slice(0,10)||"—"}</span><span>المرحلة: {selected.data.record.stage||"—"}</span></div>{canonical&&<Notice><Link to={"/legal-cases?case="+canonical.related_case.id} onClick={()=>{setSourceId(null);setCaseEdit(false);setEntryEdit(null);}}>فتح البطاقة المعتمدة: {canonical.related_case.title}</Link></Notice>}
  {profile?.currentStatusDescription&&<p className="legal-preserve">{profile.currentStatusDescription}</p>}
@@ -465,8 +466,8 @@ export function LegalCasesPage() {
  {r.kind==="task"&&r.content_text&&<p className="legal-preserve">نتيجة الإنجاز ودليلها · {r.content_text}</p>}
  {r.kind==="task"&&<div className="legal-actions"><span>الموعد: {r.due_at?.slice(0,16)||"غير محدد"}</span>
  {r.priority!==undefined&&<span>الأولوية: {r.priority} · {r.source==="manual"?"يدوي":"تلقائي"} · {r.reason}</span>}
- {owner&&r.priority!==undefined&&<LegalTaskPriorityControl task={r as LegalTaskPriority}/>}
- <Select aria-label={`حالة المهمة ${r.id}`} value={r.status||"pending"} disabled={!owner&&r.assigned_to!==user?.id&&!editor} onChange={e=>void action(async()=>{await api("/legal/records/"+r.id+"/task-status",{method:"POST",body:{status:e.target.value}});})}><option value="pending">مطلوبة</option><option value="working">جارٍ العمل</option><option value="submitted">تم الإبلاغ</option><option value="blocked">متعذرة</option><option value="waiting_human">بانتظار تدخل بشري</option><option value="waiting_source">بانتظار مصدر</option>{owner&&<option value="verified">تم التحقق</option>}</Select></div>}
+ {canFollowUp&&r.priority!==undefined&&<LegalTaskPriorityControl task={r as LegalTaskPriority}/>}
+ <Select aria-label={`حالة المهمة ${r.id}`} value={r.status||"pending"} disabled={!owner&&r.assigned_to!==user?.id&&!editor} onChange={e=>void action(async()=>{await api("/legal/records/"+r.id+"/task-status",{method:"POST",body:{status:e.target.value}});})}><option value="pending">مطلوبة</option><option value="working">جارٍ العمل</option><option value="submitted">تم الإبلاغ</option><option value="blocked">متعذرة</option><option value="waiting_human">بانتظار تدخل بشري</option><option value="waiting_source">بانتظار مصدر</option>{canFollowUp&&<option value="verified">تم التحقق</option>}</Select></div>}
  {focus===r.id&&links.data&&<div className="legal-linked"><div>القضايا المرتبطة: {links.data.caseIds.join("، ")||"لا توجد"}</div><div>السجلات المرتبطة: {links.data.linkedIds.map(i=>"#"+i).join("، ")||"لا توجد"}</div>
  {owner&&tab==="unlinked"&&caseId>0&&<Button onClick={()=>void action(async()=>{await api("/legal/records/"+r.id+"/cases",{method:"POST",body:{caseId,linked:true}});})}>ربط بالقضية الحالية</Button>}
  {editor&&<div className="legal-actions"><Field label="رقم سجل للربط" type="number" value={linkNumber} onChange={e=>setLinkNumber(e.target.value)}/><Button disabled={!Number(linkNumber)} onClick={()=>void action(async()=>{await api("/legal/records/"+r.id+"/links",{method:"POST",body:{otherId:Number(linkNumber),linked:true}});setLinkNumber("");})}>ربط</Button></div>}

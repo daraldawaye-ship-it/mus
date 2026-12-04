@@ -1,5 +1,5 @@
 import {sendLegalFollowupOwnerTest} from "./services/legal-followup-notifications.ts";
-import {legalPriorityReportReady,legalPriorityReportSource} from "./services/legal-followup-notification-scope.ts";
+import {readLegalPriorityReport,legalPriorityReportReady,legalPriorityReportSource} from "./services/legal-followup-notification-scope.ts";
 import { Router } from "express";
 import type { Pool, QueryResultRow } from "pg";
 import { z } from "zod";
@@ -234,18 +234,7 @@ export function aiTaskRoutes(pool: Pool) {
   }));
 
   router.get("/ai-tasks/legal-followup-report", handler(async (_req,res)=>{
-    // The parent middleware makes this cross-case report owner-only and no-store.
-    // Editorial priorities are independent from the AI task execution journal.
-    const {rows} = await pool.query<{id:number;body:string;created_at:Date|string}>(
-      `SELECT r.id, LEFT(r.body,4000) AS body,r.created_at
-         FROM legal_records r
-        WHERE r.kind='report' AND r.source_issuer=$1 AND r.status=$2 AND length(btrim(r.body))>0
-          AND NOT EXISTS (SELECT 1 FROM legal_record_cases c WHERE c.record_id=r.id)
-        ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
-      [legalPriorityReportSource,legalPriorityReportReady],
-    );
-    const report=rows[0];
-    res.json({report:report ? {id:report.id,publishedAt:new Date(report.created_at).toISOString(),summary:report.body} : null});
+    res.json({report:await readLegalPriorityReport(pool)});
   }));
 
   router.put("/ai-tasks/legal-followup-report/:reportId/notice-labels",handler(async(req,res)=>{

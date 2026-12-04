@@ -18,10 +18,10 @@ async function latestLegalNoticeLabels(client:PoolClient):Promise<NoticeLabel[]>
     [legalPriorityReportSource,legalPriorityReportReady])).rows[0]?.labels??[];
 }
 
-function formatLegalNoticeLabels(latest:NoticeLabel[],owner:boolean,allowed?:Set<number>) {
+function formatLegalNoticeLabels(latest:NoticeLabel[],owner:boolean) {
   let message="";
   for(const {label,caseIds} of latest){
-    if(!owner&&(!caseIds.length||!caseIds.every(id=>allowed?.has(id))))continue;
+    if(!owner&&!caseIds.length)continue;
     const next=message?message+"، "+label:label;
     if(next.length>170)break;
     message=next;
@@ -36,12 +36,7 @@ export async function currentLegalNoticeDisplay(client:PoolClient,user:{id:numbe
       AND n.company_id IS NULL AND n.code=$2 AND n.completed_at IS NULL AND ${legalFollowupRecipient("u")}
       ORDER BY n.id DESC LIMIT 1`,[user.id,legalFollowupNotificationCode])).rows[0];
   if(!active)return null;
-  const labels=await latestLegalNoticeLabels(client);
-  const caseIds=[...new Set(labels.flatMap(l=>l.caseIds))];
-  const access=user.owner||!caseIds.length?[]:(await client.query<{case_id:number}>(
-    "SELECT case_id FROM legal_case_access WHERE user_id=$1 AND case_id=ANY($2::int[])",
-    [user.id,caseIds])).rows;
-  return {id:active.id,message:formatLegalNoticeLabels(labels,user.owner,new Set(access.map(row=>row.case_id)))};
+  return {id:active.id,message:formatLegalNoticeLabels(await latestLegalNoticeLabels(client),user.owner)};
 }
 
 export async function scanLegalFollowupNotifications(client:PoolClient) {
@@ -66,25 +61,11 @@ export async function scanLegalFollowupNotifications(client:PoolClient) {
         SELECT 1 FROM legal_record_cases rc JOIN legal_cases c ON c.id=rc.case_id
         WHERE rc.record_id=t.id AND c.next_hearing<=(clock_timestamp() AT TIME ZONE 'Asia/Aden')::date
       ))
-      AND (u.owner OR (EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=t.id)
-        AND NOT EXISTS(SELECT 1 FROM legal_record_cases rc WHERE rc.record_id=t.id AND NOT EXISTS(
-          SELECT 1 FROM legal_case_access a WHERE a.case_id=rc.case_id AND a.user_id=u.id
-        ))))
     ) ORDER BY u.id LIMIT 100`,[legalFollowupNotificationCode,hours]);
   if(!rows.length)return 0;
   const latest=await latestLegalNoticeLabels(client);
-  const caseIds=[...new Set(latest.flatMap(l=>l.caseIds))];
-  const grants=caseIds.length?(await client.query<{user_id:number;case_id:number}>(
-    "SELECT user_id,case_id FROM legal_case_access WHERE user_id=ANY($1::int[]) AND case_id=ANY($2::int[])",
-    [rows.filter(u=>!u.owner).map(u=>u.id),caseIds])).rows:[];
-  const byUser=new Map<number,Set<number>>();
-  for(const row of grants){
-    if(!byUser.has(row.user_id))byUser.set(row.user_id,new Set());
-    byUser.get(row.user_id)!.add(row.case_id);
-  }
   for(const {id,owner} of rows){
-    const allowed=byUser.get(id);
-    const message=formatLegalNoticeLabels(latest,owner,allowed);
+    const message=formatLegalNoticeLabels(latest,owner);
     const eventKey="legal:follow-up:"+new Date().toISOString()+":"+id;
     await emitNotification(client,{
       code:legalFollowupNotificationCode,companyId:null,subjectUserId:id,explicitSubjectOnly:true,
