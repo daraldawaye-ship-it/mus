@@ -2523,7 +2523,7 @@ export function MedicineMarketPage({
                     <div className="medicine-market-detail-heading">
                       <span className="medicine-market-card-icon"><KindIcon kind={card.kind} size={30} /></span>
                       <div>
-                        <h2>{card.name}</h2>
+                        <h2><bdi>{card.name}</bdi>{card.kind === "composition" && card.archived && <> · مؤرشف #{card.id}</>}</h2>
                         {card.kind === "drug-classification" && typeof card.data.englishName === "string" && card.data.englishName &&
                           <small dir="ltr" lang="en">{card.data.englishName}</small>}
                       </div>
@@ -3162,7 +3162,7 @@ export function MedicineMarketPage({
                     openCard(item.id);
                   }}
                 >
-                  {item.name} · #{item.id}
+                  {item.name} · {item.kind === "composition" && item.archived ? "مؤرشف " : ""}#{item.id}
                   <ChevronLeft size={14} />
                 </button>
               ))}

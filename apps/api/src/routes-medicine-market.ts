@@ -669,6 +669,11 @@ async function points(db: Database, userId: number | null): Promise<string> {
     )
   ).rows[0].points;
 }
+function isMarketNameConflict(cause: unknown): boolean {
+  const pg = cause as { code?: string; constraint?: string } | null;
+  return pg?.code === "23505" && pg.constraint === "medicine_market_name_unique";
+}
+
 async function applyField(
   db: Database,
   row: QueryResultRow,
@@ -682,8 +687,7 @@ async function applyField(
         [row.id, value, norm(value as string)],
       );
     } catch (cause) {
-      const pg = cause as { code?: string; constraint?: string } | null;
-      if (pg?.code === "23505" && pg.constraint === "medicine_market_name_unique")
+      if (isMarketNameConflict(cause))
         throw new HttpError(409, "market_duplicate_name", "هذا الاسم موجود في كرت آخر من النوع نفسه. ابحث عن الاسم لفتح الكرت الموجود، أو اختر اسمًا مختلفًا.");
       throw cause;
     }
@@ -800,6 +804,7 @@ const archiveMarketCardSchema = z
   .object({
     archived: z.boolean(),
     revision: z.number().int().positive(),
+    requireUnusedComposition: z.boolean().optional(),
   })
   .strict();
 
@@ -1797,27 +1802,26 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     await enabled(db, req, "medicine-market", true);
     const duplicate = (
       await db.query(
-        "SELECT id FROM medicine_market_cards WHERE kind=$1 AND normalized_name=$2 AND status<>'rejected'",
+        "SELECT id FROM medicine_market_cards WHERE kind=$1 AND normalized_name=$2 AND status<>'rejected' AND (kind<>'composition' OR NOT archived)",
         [input.kind, norm(input.name)],
       )
     ).rows[0];
-    if (duplicate)
-      throw conflict(
-        "يوجد كرت بالاسم نفسه؛ ابحث عنه قبل إنشاء كرت جديد، أو وضّح العبوة في الاسم",
-      );
-    const row = (
-      await db.query(
-        "INSERT INTO medicine_market_cards(kind,name,normalized_name,status,created_by,idempotency_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
-        [
-          input.kind,
-          input.name,
-          norm(input.name),
-          trusted(u) ? "published" : "pending",
-          u.id,
-          input.idempotencyKey,
-        ],
-      )
-    ).rows[0];
+    const duplicateMessage = input.kind === "composition"
+      ? "يوجد تركيب غير مؤرشف بالاسم نفسه؛ استخدم كرت التركيب القائم."
+      : "يوجد كرت بالاسم نفسه؛ ابحث عنه قبل إنشاء كرت جديد، أو وضّح العبوة في الاسم";
+    if (duplicate) throw conflict(duplicateMessage);
+    let row: QueryResultRow;
+    try {
+      row = (
+        await db.query(
+          "INSERT INTO medicine_market_cards(kind,name,normalized_name,status,created_by,idempotency_key) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",
+          [input.kind, input.name, norm(input.name), trusted(u) ? "published" : "pending", u.id, input.idempotencyKey],
+        )
+      ).rows[0];
+    } catch (cause) {
+      if (isMarketNameConflict(cause)) throw conflict(duplicateMessage);
+      throw cause;
+    }
     await db.query(
       "INSERT INTO medicine_market_contributions(card_id,field_key,previous_value,proposed_value,author_id,idempotency_key,published,status,reviewer_id,reviewed_at,reason)"+
       " VALUES($1,'name','null'::jsonb,$2,$3,$4,$5,$6,$7,CASE WHEN $6='approved' THEN now() ELSE NULL END,$8)",
@@ -2766,10 +2770,34 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         await enabled(db, req, "medicine-market", true);
         const card = await getCard(db, id(req.params.cardId), u, true);
         if (card.revision !== input.revision) throw conflict();
-        await db.query(
-          "UPDATE medicine_market_cards SET archived=$2,revision=revision+1,updated_at=now() WHERE id=$1",
-          [card.id, input.archived],
-        );
+        if (input.requireUnusedComposition) {
+          if (!u.owner || !input.archived || card.kind !== "composition") deny();
+          const { rows: [usage] } = await db.query<{ used: boolean }>(`
+            SELECT EXISTS(
+              SELECT 1 FROM medicine_market_cards m WHERE m.kind='medicine' AND m.data->>'compositionId'=$1::text
+            ) OR EXISTS(
+              SELECT 1 FROM medicine_market_cards p
+              CROSS JOIN LATERAL jsonb_array_elements(CASE
+                WHEN jsonb_typeof(p.data->'prescriptionLines')='array' THEN p.data->'prescriptionLines'
+                ELSE '[]'::jsonb END) AS x(line)
+              WHERE p.kind='prescription' AND x.line->>'kind'='composition' AND x.line->>'id'=$1::text
+            ) OR EXISTS(
+              SELECT 1 FROM medicine_market_cards c WHERE c.id=$1::integer AND NULLIF(c.data->>'genericMedicineId','') IS NOT NULL
+            ) AS used
+          `, [card.id]);
+          if (usage?.used !== false)
+            throw new HttpError(409, "market_composition_in_use", "هذا التركيب مرتبط بصنف أو وصفة أو تعريف صنف عام؛ لم يُؤرشف.");
+        }
+        try {
+          await db.query(
+            "UPDATE medicine_market_cards SET archived=$2,revision=revision+1,updated_at=now() WHERE id=$1",
+            [card.id, input.archived],
+          );
+        } catch (cause) {
+          if (!input.archived && card.kind === "composition" && isMarketNameConflict(cause))
+            throw new HttpError(409, "market_duplicate_name", "لا يمكن استعادة هذا التركيب لوجود تركيب غير مؤرشف بالاسم نفسه. استخدم الكرت القائم أو غيّر اسم المؤرشف قبل استعادته.");
+          throw cause;
+        }
         await auditMarket(
           db,
           u,
