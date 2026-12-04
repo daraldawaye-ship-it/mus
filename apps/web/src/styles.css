@@ -6868,6 +6868,9 @@ a.notification-quick-title:hover { text-decoration: underline; }
   background:var(--surface); border:1px solid var(--border);
   border-radius:10px; box-shadow:var(--card-shadow); padding:4px;
 }
+@media (max-width:680px) and (pointer:coarse) {
+  .medicine-market-prescription-search-input {scroll-margin-top:96px;}
+}
 .medicine-market-lookup-results.medicine-market-lookup-floating {
   position:fixed;z-index:8000;display:block;overflow:auto;direction:rtl;
   background:var(--surface);max-width:calc(100vw - 16px);
@@ -6876,6 +6879,20 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-lookup-result-names strong,
 .medicine-market-lookup-result-names small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .medicine-market-lookup-result-names small {text-align:left;color:var(--muted);}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-result-names {flex:1;min-width:0;}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-result-names strong {
+  font-size:1rem;font-weight:700;text-align:start;
+}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-prescription-meta {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;
+  font-size:.75rem;text-align:start;
+}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-prescription-meta.has-both {
+  grid-template-columns:minmax(0,7fr) minmax(0,3fr);
+}
+.medicine-market-lookup-prescription-meta > bdi {
+  min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names {flex:1;overflow:visible;}
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names :is(strong,small) {
   white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;
