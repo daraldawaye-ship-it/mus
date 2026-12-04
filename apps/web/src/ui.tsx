@@ -284,7 +284,12 @@ export function Dialog({
     const element = dialog.current;
     if (!element || !open) return;
     previous.current = document.activeElement as HTMLElement | null;
+    const initialFocus = element.querySelector<HTMLElement>("[data-dialog-initial-focus]:not(:disabled)");
+    // Select the primary input as part of native dialog opening, not after a delay.
+    initialFocus?.setAttribute("autofocus", "");
     element.showModal();
+    if (initialFocus && document.activeElement !== initialFocus)
+      initialFocus.focus({ preventScroll: true });
     return () => {
       element.close();
       previous.current?.focus();
