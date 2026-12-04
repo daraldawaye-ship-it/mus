@@ -40,7 +40,7 @@ import { currentActor } from "./policies/access.ts";
 import { deny, HttpError, missing } from "./errors.ts";
 
 const marketMedicineAdminQuery = z.object({
-  sort: z.enum(["id","name","englishName","dosageForm","composition","classification","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerMedicines","manufacturerAgent"]).default("updatedAt"),
+  sort: z.enum(["id","name","englishName","dosageForm","composition","classification","agent","manufacturer","hasImage","updatedAt","agentMedicines","agentManufacturers","compositionMedicines","manufacturerMedicines","manufacturerAgent","importance"]).default("updatedAt"),
   direction: z.enum(["asc","desc"]).default("desc"),
   image: z.enum(["all","present","missing"]).default("all"),
   agentLink: z.enum(["all","present","missing"]).default("all"),
@@ -522,7 +522,7 @@ function marketCardOrder(sort: MarketCardSort, isolated: boolean) {
   const fallback = "c.updated_at DESC,c.id DESC";
   switch (sort) {
     case "classificationOrder": return "c.id ASC";
-    case "updated": return fallback;
+    case "updated": case "recommended": return fallback;
     case "created": return "c.created_at DESC,c.id DESC";
     case "ratingAverage": return `rating_average DESC NULLS LAST,rating_count DESC,${fallback}`;
     case "ratingCount": return `rating_count DESC NULLS LAST,${fallback}`;
@@ -932,6 +932,15 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     res.set("Cache-Control", "no-store").json(await marketCardCoverage(pool, kind));
   }));
 
+  if (stagingIsolated) router.get(root + "/owner/medicines/:cardId/importance", handler(async(req,res) => {
+    const user = await viewer(pool,req);
+    if (!user?.owner || user.suspended || user.archived || req.auth?.visitorOnly) deny();
+    await enabled(pool,req);
+    const {rows:[value]} = await pool.query("SELECT score AS importance FROM market_importance_values(ARRAY[$1::integer])",[id(req.params.cardId)]);
+    if (!value) missing();
+    res.set("Cache-Control","private, no-store").vary("Cookie").json(value);
+  }));
+
   router.get(root + "/owner/medicines", handler(async (req, res) => {
     const user = await viewer(pool, req);
     if (!user?.owner || user.suspended || user.archived) deny();
@@ -963,7 +972,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
     const agentManufacturers = relationTotal("a","manufacturers","manufacturer","agentId");
     const compositionMedicines = relationTotal("p","medicines","medicine","compositionId");
     const manufacturerMedicines = relationTotal("m","medicines","medicine","manufacturerId");
+    const importance = stagingIsolated ? "mi.score" : "NULL::smallint";
+    const importanceJoin = stagingIsolated ? " LEFT JOIN market_medicine_importance mi ON mi.card_id=c.id" : "";
     const order = {
+      importance,
       id: "c.id", name: "c.normalized_name", englishName: "lower(" + english + ")",
       dosageForm: "f.normalized_name", composition: "p.normalized_name", classification: "dc.normalized_name",
       agent: "a.normalized_name", manufacturer: "m.normalized_name",
@@ -1007,11 +1019,11 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       pool.query(`SELECT c.id,c.name,c.archived,${english} AS "englishName",f.name AS "dosageForm",
         p.name AS composition,dc.name AS classification,a.name AS agent,m.name AS manufacturer,ma.name AS "manufacturerAgent",
         (${hasImage}) AS "hasImage",c.updated_at AS "updatedAt",
-        c.revision,${imageRef("c")} AS "medicineImage",
+        c.revision,${imageRef("c")} AS "medicineImage",${importance} AS importance,
         a.id AS "agentId",a.revision AS "agentRevision",${imageRef("a")} AS "agentImage",
         m.id AS "manufacturerId",
         ${agentMedicines} AS "agentMedicines",${agentManufacturers} AS "agentManufacturers",
-        ${compositionMedicines} AS "compositionMedicines", ${manufacturerMedicines} AS "manufacturerMedicines"${from}${statistics}${where}
+        ${compositionMedicines} AS "compositionMedicines", ${manufacturerMedicines} AS "manufacturerMedicines"${from}${statistics}${importanceJoin}${where}
         ORDER BY ${order} ${direction === "asc" ? "ASC" : "DESC"} NULLS LAST,c.id DESC
         LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args,v.pageSize,v.offset]),
       pool.query("SELECT count(*)::int AS total" + from + where, args),
@@ -1522,7 +1534,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           : parse(z.enum(marketKinds), req.query.kind);
       const archived = req.query.archived === "true";
       if (archived && !p.canModerate) deny();
-      const sort = marketCardSortForKind(req.query.sort === undefined ? null : parse(z.enum(marketCardSortKeys), req.query.sort), kind);
+      const sort = marketCardSortForKind(req.query.sort === undefined
+        ? (kind === null && v.q.trim() ? "recommended" : null)
+        : parse(z.enum(marketCardSortKeys), req.query.sort), kind);
       const words = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))];
       const patterns = words.map(word => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
       // Fixed dosage forms stay available by explicit lookup for medicine
@@ -1538,6 +1552,39 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const condition =
         "c.status='published' AND c.archived=$2 AND ($3::text IS NULL OR c.kind=$3)" + searchFilter + referenceFilter;
       const args = [u?.id ?? null, archived, kind, ...(patterns.length ? [v.q, ...patterns] : [])];
+      if (stagingIsolated && sort === "recommended") {
+        const names = ["c.normalized_name","COALESCE(c.data->>'arabicSearchKey','')","lower(COALESCE(c.data->>'englishName',''))"];
+        const rank = patterns.length ? (() => {
+          const i = args.push(norm(v.q));
+          const exact=names.map(name=>`${name}=$${i}`).join(" OR ");
+          const starts=names.map(name=>`starts_with(${name}, $${i})`).join(" OR ");
+          const all=patterns.map((_, j)=>`(${names.map(name=>`${name} LIKE $${j+5} ESCAPE '\\'`).join(" OR ")})`).join(" AND ");
+          return `CASE WHEN c.id::text=$4 THEN 0 WHEN (${exact}) THEN 1 WHEN (${starts}) THEN 2
+            WHEN (${all}) THEN 3 ELSE 4 END,`;
+        })() : "";
+        const ordered = `SELECT c.id FROM medicine_market_cards c LEFT JOIN market_medicine_importance mi ON mi.card_id=c.id
+          WHERE ($1::int IS NULL OR $1::int IS NOT NULL) AND ${condition}
+          ORDER BY ${rank}COALESCE(mi.score,0) DESC,c.updated_at DESC,c.id DESC`;
+        if (navigationRequested(req)) {
+          const {rows} = await pool.query<{id:number}>(ordered,args);
+          sendMarketRead(req,res,{ids:rows.map(row=>row.id)});
+          return;
+        }
+        // Rank light IDs first. Hydrate relationship counts, JSON, ratings and
+        // images only for the page, not for all the matches.
+        const {rows: ids} = await pool.query<{id:number}>(ordered
+          + ` LIMIT $${args.length+1} OFFSET $${args.length+2}`,[...args,v.pageSize,v.offset]);
+        const orderedIds = ids.map(row=>row.id);
+        const {rows} = orderedIds.length ? await pool.query(
+          `${cardSelect} WHERE c.id=ANY($2::integer[]) AND c.status='published' AND c.archived=$3 ORDER BY array_position($2::int[],c.id)`,[u?.id??null,orderedIds,archived])
+          : {rows:[]};
+        const countArgs = patterns.length ? args.slice(0,-1) : args;
+        const count = await pool.query(
+          `SELECT count(*)::int total FROM medicine_market_cards c WHERE ($1::int IS NULL OR $1::int IS NOT NULL) AND ${condition}`,countArgs);
+        sendMarketRead(req,res,{items:await medicineListFacts(pool,rows.map(row=>cardOutput(row,p))),
+          total:count.rows[0].total,page:v.page,pageSize:v.pageSize});
+        return;
+      }
       // Rank the viewer's unanswered questions before pagination; other kinds
       // and anonymous results retain the usual catalog sort.
       const responseOrder = kind === "question" && u

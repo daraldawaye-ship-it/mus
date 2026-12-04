@@ -1,3 +1,4 @@
+import { startMarketImportancePharmacySync } from "./market/medicine-importance.ts";
 import {startLegalFollowupNotifications} from "./services/legal-followup-notifications.ts";
 import { createServer } from "node:http";
 import { createApp } from "./app.ts";
@@ -139,6 +140,7 @@ const stopPush = AUTOMATIONS_PAUSED ? noWorker : startPushNotifications(applicat
 const stopItemSaleRankings = AUTOMATIONS_PAUSED ? noWorker : startItemSaleRankings(application.pool);
 const stopInvoiceFollowups = AUTOMATIONS_PAUSED ? noWorker : startInvoicePostFollowups(application.pool);
 const stopItemClearanceNotifications = AUTOMATIONS_PAUSED ? noWorker : startItemClearanceNotifications(application.pool);
+const stopMarketImportancePharmacySync = AUTOMATIONS_PAUSED ? noWorker : startMarketImportancePharmacySync(application.pool);
 const stopExpectedMidnight = AUTOMATIONS_PAUSED ? noWorker : startExpectedMidnightWorker(application.pool);
 // Explicit 2026-10-27 restoration: all recorded workers are enabled again.
 // Invoice posting stays scoped to the authorized run and its persisted status.
@@ -165,6 +167,7 @@ async function shutdown(): Promise<void> {
   await stopInvoiceFollowups();
   await stopItemClearanceNotifications();
   await stopExpectedMidnight();
+  await stopMarketImportancePharmacySync();
   await importStopped;
   await vite?.close();
   await application.close();

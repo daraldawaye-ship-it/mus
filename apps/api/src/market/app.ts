@@ -11,6 +11,7 @@ import { asUser, marketVerifier, type MarketContext } from "./transport.ts";
 import { databaseMonitor, exactTableCount, renderDiskCapacity } from "../services/system-monitor.ts";
 import { ownerMarketSqlRoutes } from "./owner-sql.ts";
 import { productMarketLinkRoutes } from "./product-market-link.ts";
+import { marketImportancePharmacyPath, marketImportancePharmacySchema } from "./medicine-importance.ts";
 import { interestStorageRoutes } from "./interest-storage.ts";
 
 export function createMarketApp(pool: Pool, secret: string) {
@@ -35,9 +36,11 @@ export function createMarketApp(pool: Pool, secret: string) {
   const smallMarketBody=express.text({type:"application/json",limit:"64kb"});
   const imageMarketBody=express.text({type:"application/json",limit:"768kb"});
   const scientificNamesMarketBody=express.text({type:"application/json",limit:"128kb"});
+  const importanceSnapshotBody=express.text({type:"application/json",limit:"1mb"});
   const interestStorageBody=express.text({type:"application/json",limit:"1mb"});
   app.use("/api",(req,res,next)=>
-    (req.method==="POST" && /^\/internal\/interest-storage\/(?:prepare|copy|activate|append|drain|activity|report|status)$/.test(req.path)
+    (req.method==="POST" && `/api${req.path}`===marketImportancePharmacyPath
+      ?importanceSnapshotBody:req.method==="POST" && /^\/internal\/interest-storage\/(?:prepare|copy|activate|append|drain|activity|report|status)$/.test(req.path)
       ?interestStorageBody:req.method==="POST" && /^\/medicine-market\/owner\/scientific-names-batch\/?$/.test(req.path)
         ?scientificNamesMarketBody:req.method==="POST" && (/^\/medicine-market\/cards\/[1-9]\d*\/(?:images|agent-catalog)$/.test(req.path) || req.path==="/medicine-market/prescriptions" || req.path==="/medicine-market/staging/image-filenames" || req.path==="/medicine-market/staging/preview-images" || /^\/medicine-market\/staging\/[1-9]\d*\/append$/.test(req.path) || /^\/medicine-market\/owner\/images-batch\/?$/.test(req.path))
         ?imageMarketBody:smallMarketBody)(req,res,next));
@@ -102,6 +105,16 @@ export function createMarketApp(pool: Pool, secret: string) {
       return res.status(403).json({error:{code:"forbidden",message:"غير مصرح بالبحث الداخلي"}});
     const {keys} = keysSchema.parse(req.body);
     return res.set("Cache-Control","no-store").json(await findPharmacyLinkMatches(pool,keys));
+  });
+  // The market service already verified the signature and nonce above.
+  // This internal path is not forwarded by any browser-facing gateway.
+  app.post(marketImportancePharmacyPath, async(req,res) => {
+    if (contexts.get(req)?.user !== null) deny();
+    const {cardIds,takenAt}=marketImportancePharmacySchema.parse(req.body);
+    if (Math.abs(Date.now()-Date.parse(takenAt))>60000)
+      throw new HttpError(400,"expired_snapshot","وقت اللقطة غير صالح");
+    await pool.query("SELECT market_importance_pharmacy_snapshot($1::int[],$2::timestamptz)",[cardIds,takenAt]);
+    res.json({ok:true});
   });
   app.use("/api/internal/owner-sql-market",ownerMarketSqlRoutes(pool));
   app.use("/api/internal/interest-storage",interestStorageRoutes(pool));

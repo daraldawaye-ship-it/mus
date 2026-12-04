@@ -15,6 +15,7 @@ import { Button, Card, Field, Notice, PageHeader, Select } from "../ui";
 type Row = {
   id: number; name: string; englishName: string | null;
   composition: string | null; classification: string | null; agent: string | null; manufacturer: string | null; manufacturerAgent: string | null;
+  importance: number | null;
   hasImage: boolean; updatedAt: string; archived: boolean; revision: number;
   medicineImage: string | null; agentId: number | null; agentRevision: number | null; agentImage: string | null; manufacturerId: number | null;
   agentMedicines: number | null; agentManufacturers: number | null; compositionMedicines: number | null; manufacturerMedicines: number | null;
@@ -57,6 +58,7 @@ const dataColumns: InteractiveTableColumn<Row, Column>[] = [
   {key:"id", label:"الرقم", width:85, sortable:true, cell: row => row.id},
   {key:"name", label:"اسم الصنف", width:280, sortable:true, cell: row =>
     <Link to={`${root}?kind=medicine&card=${row.id}${row.archived ? "&archived=true" : ""}`}>{row.name}</Link>},
+  {key:"importance", label:"أهمية الصنف", width:115, sortable:true, cell: row => showCount(row.importance)},
   {key:"englishName", label:"الاسم الإنجليزي", width:220, sortable:true, cell: row => <bdi dir="ltr">{show(row.englishName)}</bdi>},
   {key:"composition", label:"التركيب", width:210, sortable:true, cell: row => show(row.composition)},
   {key:"classification", label:"التصنيف", width:170, sortable:true, cell: row => show(row.classification)},
@@ -112,7 +114,7 @@ export default function MarketMedicineAdminPage() {
     setFilters(value => ({
       ...value, page:1, sort:key,
       direction:value.sort === key ? value.direction === "asc" ? "desc" : "asc"
-        : key === "updatedAt" || key === "id" || key === "hasImage" || key.endsWith("Medicines") || key === "agentManufacturers" ? "desc" : "asc",
+        : key === "importance" || key === "updatedAt" || key === "id" || key === "hasImage" || key.endsWith("Medicines") || key === "agentManufacturers" ? "desc" : "asc",
     }));
   }
 

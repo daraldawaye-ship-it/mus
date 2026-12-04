@@ -1894,7 +1894,7 @@ export function MedicineMarketPage({
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "",
     kind = params.get("kind") ?? "",
-    sort = marketCardSortForKind(params.get("sort"), kind),
+    sort = marketCardSortForKind(params.get("sort") ?? (!kind && q ? "recommended" : null), kind),
     page = Math.max(1, Number(params.get("page")) || 1),
     selected = Number(params.get("card")) || null;
   const selectedRef = useRef(selected);
@@ -1957,7 +1957,7 @@ export function MedicineMarketPage({
   const sectionSorts = currentType ? marketRelationKeys[currentType.key] ?? [] : [];
   const browseKind = (nextKind: string) => write({
     kind: nextKind, page: null, card: null,
-    sort: marketCardSortForKind(nextKind==="drug-classification"&&!params.has("sort")?null:sort,nextKind),
+    sort: params.has("sort") ? marketCardSortForKind(params.get("sort"),nextKind) : null,
   });
   const sectionedCatalog = tab === "catalog" && !selected && !kind && !q;
   const write = (values: Record<string, string | null>) =>
@@ -1980,6 +1980,14 @@ export function MedicineMarketPage({
     queryKey: ["medicine-market", user?.id, "card", selected],
     path: `${ROOT}/cards/${selected}`,
     enabled: tab === "catalog" && selected !== null,
+  });
+  const showImportance = !!user?.owner && !user.suspended && !user.archived && !visitorOnly &&
+    !employeePreview && detail.data?.card.kind==="medicine" && detail.data.card.id===selected;
+  const importance = useQuery({
+    queryKey:["medicine-market",user?.id,"owner-medicine-importance",selected],
+    queryFn:({signal})=>api<{importance:number}>(`${ROOT}/owner/medicines/${selected}/importance`,{signal,marketRequireNetwork:true}),
+    enabled:showImportance && !marketOffline,
+    refetchInterval:showImportance && !marketOffline ? 15000 : false,
   });
   const contributions = useQuery({
     queryKey: ["medicine-market", user?.id, "contributions", tab, status, page],
@@ -2265,7 +2273,7 @@ export function MedicineMarketPage({
     label: "الأحدث تحديثًا أو إضافة",
     onClick: () => {
       if (tab === "catalog") {
-        write({ card: null, kind: null, q: null, page: null, archived: null, sort: "updated" });
+        write({ card: null, kind: null, q: null, page: null, archived: null, sort: null });
       } else {
         navigate(ROOT);
       }
@@ -2432,6 +2440,7 @@ export function MedicineMarketPage({
               </Select>
               <Select label="ترتيب النتائج" value={sort}
                 onChange={e => write({ sort: marketCardSortForKind(e.target.value, kind), page: null, card: null })}>
+                {(kind==="medicine"||!kind)&&<option value="recommended">الأصناف الأهم أولًا</option>}
                 {kind==="drug-classification"&&<option value="classificationOrder">الترتيب الافتراضي</option>}
                 <option value="updated">الأحدث تحديثًا أو إضافة</option>
                 <option value="created">الأحدث إضافة</option>
@@ -2539,6 +2548,9 @@ export function MedicineMarketPage({
               {card && (
                 <>
                   {card.statistics && user && <RecordMarketCardOpen key={`open:${user.id}:${card.id}`} cardId={card.id} userId={user.id}/>}
+                  {showImportance && <p className="medicine-market-badge" aria-live="polite">
+                    أهمية الصنف: {marketOffline ? "تظهر عند الاتصال" : importance.data?.importance ?? (importance.isError ? "غير متاحة الآن" : "…")}
+                  </p>}
                   <MarketCardCounts card={card}/>
                   {card.status === "pending" && (
                     <Notice>
@@ -2575,6 +2587,7 @@ export function MedicineMarketPage({
                     </div>
                     {user?.owner && !user.suspended && !user.archived && !visitorOnly && !employeePreview &&
                       <MarketAdministrativeNotes key={`notes:${user.id}:${card.id}`} cardId={card.id} offline={marketOffline}
+                        onSaved={()=>void client.invalidateQueries({queryKey:["medicine-market",user.id,"owner-medicine-importance",card.id]})}
                         onRaised={updatedAt=>void refreshRaisedCard(card.id,updatedAt)}/>}
                     {permissions?.canArchive && (
                       <div className="medicine-market-admin-action">
@@ -2768,7 +2781,7 @@ export function MedicineMarketPage({
             </Card>
             </>
           ) : sectionedCatalog ? (
-  <MarketCatalogSections types={visibleTypes} q={q} sort={sort} archived={archived}
+  <MarketCatalogSections types={visibleTypes} q={q} sort={params.has("sort") ? sort : "recommended"} archived={archived}
     references={references} onOpen={openCard}
     onBrowse={browseKind} />
 ) : (

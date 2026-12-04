@@ -385,7 +385,7 @@ function savedMarketRank(card: MarketCard, sort: MarketCardSort): number {
     case "ratingCount": return card.ratingCount;
     case "comments": return card.statistics?.comments ?? 0;
     case "opens": return card.statistics?.opens ?? 0;
-    case "updated": case "created": case "classificationOrder": return 0;
+    case "recommended": case "updated": case "created": case "classificationOrder": return 0;
     default: return card.statistics?.relations[sort] ?? 0;
   }
 }
@@ -403,10 +403,20 @@ export function searchSavedMarketCards(cards: readonly MarketCard[], path: strin
       item.kind === "medicine" ? item.data.productDetails : item.kind === "composition" ? item.data.compositionDescription : null].map(normalizedText);
     return words.every(word => fields.some(value => value.includes(word)));
   };
+  // A saved page preserves server order. For an offline-only search, match
+  // names first without retaining the owner's secret numerical score.
+  const relevance = (item: MarketCard) => {
+    if (!words.length || sort!=="recommended") return 0;
+    if (String(item.id)===query) return 4;
+    const names=[item.name,item.data.arabicSearchKey,item.data.englishName].map(normalizedText);
+    if(names.includes(query))return 3;
+    if(names.some(name=>name.startsWith(query)))return 2;
+    return words.every(word=>names.some(name=>name.includes(word)))?1:0;
+  };
   const filtered = cards.filter(item => item.status === "published" && item.archived === archived &&
     (kind ? item.kind === kind : item.kind !== "dosage-form") && matchesQuery(item))
     .sort((a, b) => sort === "classificationOrder" ? a.id - b.id :
-      savedMarketRank(b, sort) - savedMarketRank(a, sort) ||
+      relevance(b) - relevance(a) || savedMarketRank(b, sort) - savedMarketRank(a, sort) ||
       (sort === "ratingAverage" ? b.ratingCount - a.ratingCount : 0) ||
       b[dateField].localeCompare(a[dateField]) || b.id - a.id);
   return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
