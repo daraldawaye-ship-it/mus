@@ -1,3 +1,4 @@
+import { admin1NoticeRecipient, currentAdmin1NoticePermission, isAdmin1Notice } from "./admin1-notice-scope.ts";
 import {isPublicNoticeCode} from "./public-notice-scope.ts";
 import {legalFollowupNotificationCode,legalFollowupRecipient,legalFollowupTaskHref} from "./legal-followup-notification-scope.ts";
 import type { PoolClient, QueryResultRow } from "pg";
@@ -122,6 +123,7 @@ export const inboxFilter = `n.recipient_user_id=$1 AND ${nonLegacyNegativeStockN
  AND (n.code<>'${legalFollowupNotificationCode}' OR EXISTS(
    SELECT 1 FROM users legal_recipient WHERE legal_recipient.id=$1 AND ${legalFollowupRecipient("legal_recipient")}
  ))
+ AND ${currentAdmin1NoticePermission}
  AND ${currentNotification}
  AND (n.code NOT IN ('MEMO_RECEIVED','MEMO_REPLY','MEMO_APPROVAL','MEMO_COMPLETED','MEMO_FOLLOW','MEMO_DUE') OR n.subject_employee_id=$3::integer OR $4::boolean)
  AND (n.code<>'MEMO_DUE' OR EXISTS(
@@ -305,6 +307,13 @@ export async function emitNotification(
     )).rows.map(r=>r.id);
   } else if (ownerOnlyEvent) {
     recipients = (await client.query("SELECT id FROM users WHERE owner AND NOT archived AND NOT suspended ORDER BY id")).rows.map(r => r.id);
+  } else if (isAdmin1Notice(input.code)) {
+    // Never delegate these records based on a generic or historical admin role.
+    if (input.companyId !== null || !input.explicitSubjectOnly) return;
+    recipients = (await client.query(
+      `SELECT u.id FROM users u WHERE u.id=$1 AND ${admin1NoticeRecipient("u")}`,
+      [input.subjectUserId ?? null],
+    )).rows.map(row => row.id);
   } else if (input.companyId !== null) {
     if (
       input.subjectEmployeeId &&
@@ -475,6 +484,7 @@ export async function refreshNotificationReminders(
         ` WHERE n.company_id IS NOT DISTINCT FROM $1::integer AND ${nonLegacyNegativeStockNotice} AND n.completed_at IS NULL
  AND n.code NOT IN ('${companyExternalDesktopActivityCode}','${legalFollowupNotificationCode}')
  AND ${stoppedPurchaseNotificationIsEligible}
+ AND ${currentAdmin1NoticePermission}
  AND ${currentNotification} AND ((n.next_reminder_at<=clock_timestamp() AND COALESCE(s.allow_repeat,false) AND COALESCE(s.enabled,t.implemented)) OR n.snoozed_until<=clock_timestamp())
  AND (n.snoozed_until IS NULL OR n.snoozed_until<=clock_timestamp()) ORDER BY n.id FOR UPDATE OF n`,
       [companyId],
