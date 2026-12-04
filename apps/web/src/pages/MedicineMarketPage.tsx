@@ -408,7 +408,7 @@ function MarketCardManagement({label,defer,openRequest,children}:{label:string;d
  * no stale suggestions, and paging. The query remains in the isolated market.
  */
 export function RelationPicker({
-  kind,value,onChange,label,disabled=false,minChars=0,onCreate,
+  kind,value,onChange,label,disabled=false,minChars=0,onCreate,prescriptionMedicine=false,
 }:{
   kind:Kind;
   value:number|null;
@@ -417,6 +417,7 @@ export function RelationPicker({
   disabled?:boolean;
   minChars?:number;
   onCreate?:(name:string)=>void;
+  prescriptionMedicine?:boolean;
 }){
   const {user}=useSession();
   const inputId=useId();
@@ -487,6 +488,7 @@ export function RelationPicker({
   const verifiedEmpty=noResults&&data.marketStatus?.source==="network"&&!data.marketStatus.refreshing;
   const searchError=data.error?errorMessage(data.error):data.marketStatus?.source!=="network"?data.marketStatus?.error:undefined;
   const compositionResults=kind==="composition";
+  const prescriptionResults=prescriptionMedicine&&kind==="medicine";
   const createAs=kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
   const choose=(card:MarketCard)=>{
     onChange(card.id);setQuery("");setSearch("");setOpen(false);
@@ -536,22 +538,34 @@ export function RelationPicker({
           width:placement.width,maxHeight:placement.maxHeight}}
         role="region" aria-label={"نتائج بحث "+label}>
         <div id={inputId+"-results"} role="listbox">
-          {matches.map((card,index)=><button type="button" key={card.id}
+          {matches.map((card,index)=>{
+            const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
+            const distinctEnglish=!!english&&english.toLowerCase()!==card.name.trim().toLowerCase();
+            const composition=prescriptionResults?card.medicineListFacts?.composition?.trim():undefined;
+            const agent=prescriptionResults?card.medicineListFacts?.agent?.trim():undefined;
+            return <button type="button" key={card.id}
             id={inputId+"-"+card.id}
-            className={`medicine-market-lookup-result${compositionResults?" is-composition":""}${index===active?" is-active":""}`}
+            className={`medicine-market-lookup-result${compositionResults?" is-composition":""}${prescriptionResults?" is-prescription-medicine":""}${index===active?" is-active":""}`}
             role="option" aria-selected={index===active}
             disabled={disabled||!current}
             onMouseDown={event=>event.preventDefault()}
             onClick={()=>choose(card)}>
             <MarketCardIcon card={card} />
             <span className="medicine-market-lookup-result-names">
-              <strong dir={compositionResults?"auto":undefined}>{card.name}</strong>
-              {typeof card.data.englishName==="string" &&
-                card.data.englishName.trim()!==card.name.trim() &&
-                <small dir="ltr">{card.data.englishName}</small>}
+              <strong dir={compositionResults||prescriptionResults?"auto":undefined}>{card.name}</strong>
+              {prescriptionResults
+                ? distinctEnglish&&<strong lang="en" dir="ltr">{english}</strong>
+                : typeof card.data.englishName==="string"&&english!==card.name.trim()&&
+                  <small dir="ltr">{card.data.englishName}</small>}
+              {prescriptionResults&&(composition||agent)&&
+                <small className="medicine-market-lookup-prescription-meta" title={[composition,agent].filter(Boolean).join(" | ")}>
+                  {composition&&<bdi>{composition}</bdi>}
+                  {composition&&agent&&" | "}
+                  {agent&&<bdi>{agent}</bdi>}
+                </small>}
             </span>
-            {!compositionResults&&<small>#{card.id}</small>}
-          </button>)}
+            {!compositionResults&&!prescriptionResults&&<small>#{card.id}</small>}
+          </button>})}
           {(!current||data.isFetching||data.isPending)&&
             <span className="medicine-market-lookup-status">جارٍ البحث…</span>}
           {noResults&&!searchError &&
@@ -644,7 +658,7 @@ function PrescriptionLinesEditor({
         </div>
       </div>
       <RelationPicker key={row.kind}
-        kind={row.kind}
+        kind={row.kind} prescriptionMedicine
         label={(row.kind==="composition"?"تركيب":"صنف")+" السطر "+(index+1)}
         minChars={1} value={row.id} disabled={disabled}
         onChange={id=>onChange(rows.map((v,i)=>i===index?{...v,id}:v))}/>
@@ -756,7 +770,7 @@ export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
                   onClick={()=>updateRow(index,{kind:"composition",id:null})}>التركيب</button>
               </div>
               <RelationPicker key={draft[index].kind}
-                kind={draft[index].kind} label={"بحث السطر "+(index+1)}
+                kind={draft[index].kind} prescriptionMedicine label={"بحث السطر "+(index+1)}
                 minChars={1} value={draft[index].id} disabled={busy}
                 onChange={id=>updateRow(index,{...draft[index],id},false)}/>
               {error&&<Notice tone="error">{error}</Notice>}

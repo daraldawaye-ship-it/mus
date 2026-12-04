@@ -6876,6 +6876,13 @@ a.notification-quick-title:hover { text-decoration: underline; }
 .medicine-market-lookup-result-names strong,
 .medicine-market-lookup-result-names small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .medicine-market-lookup-result-names small {text-align:left;color:var(--muted);}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-result-names {flex:1;min-width:0;}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-result-names strong {
+  font-size:1rem;font-weight:700;text-align:start;
+}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-prescription-meta {
+  font-size:.75rem;text-align:start;
+}
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names {flex:1;overflow:visible;}
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names :is(strong,small) {
   white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;
