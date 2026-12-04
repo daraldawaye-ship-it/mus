@@ -63,6 +63,18 @@ export async function migrate(pool: Pool): Promise<void> {
     const names = (await readdir(directory))
       .filter((name) => /^\d+_[a-z_]+\.sql$/.test(name))
       .sort();
+    // Receipts reference transfers, but their shipped filenames sort first.
+    // Keep the filenames (and thus existing schema_migrations versions) intact.
+    const receiptIndex = names.indexOf(
+      "20261107_administrative_custody_receipts.sql",
+    );
+    const transferIndex = names.indexOf(
+      "20261107_administrative_custody_transfers.sql",
+    );
+    if (receiptIndex >= 0 && transferIndex > receiptIndex) {
+      const [transfer] = names.splice(transferIndex, 1);
+      names.splice(receiptIndex, 0, transfer!);
+    }
     for (const name of names) {
       const applied = await client.query(
         "SELECT 1 FROM schema_migrations WHERE version=$1",
