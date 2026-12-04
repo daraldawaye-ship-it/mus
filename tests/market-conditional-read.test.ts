@@ -84,3 +84,38 @@ test("market gateway forwards conditional validators and returns an empty 304 in
   assert.equal(rejected.status, 403);
   assert.equal((await rejected.json() as { error: { code: string } }).error.code, "forbidden");
 });
+
+test("friend referral notifies through the core writer, not the read-only authentication pool", async t => {
+  const userRow = {id: 1, name: "Owner", display_name:"Owner", owner:true, kind:"admin",
+    archived:false,suspended:false,editor:false,monitor:false,created_at:new Date()};
+  const user = {id:1,displayName:"Owner",owner:true,kind:"admin",archived:false,suspended:false} as const;
+  let failedOnce=false;
+  let upstreamCalls=0;
+  let sends=0;
+  const delivered=new Set<number>();
+  const upstream=express();
+  upstream.post("/api/medicine-market/friend-referrals",(_req,res)=>{
+    const duplicate=upstreamCalls++>0;
+    res.status(duplicate?200:201).json({id:256,duplicate});
+  });
+  const remote=await serve(upstream); t.after(remote.close);
+  const pool={query:async (sql:string)=>({rows:sql.includes("FROM users")?[userRow]:[]}),
+    connect:async()=>{throw new Error("read-only authentication pool must not be used to insert")}} as unknown as Pool;
+  const gateway=createMarketGateway(pool,{url:remote.url,secret:"market-notice-test-at-least-32-byte-secret"},async(id,actorName)=>{
+    sends++;
+    assert.equal(id,256);assert.equal(actorName,"Owner");
+    if(!failedOnce){failedOnce=true;throw new Error("simulated inbox interruption");}
+    delivered.add(id);
+  });
+  const app=express();app.use(express.json());
+  app.use((req,_res,next)=>{req.auth={user:user as NonNullable<typeof req.auth>["user"],tokenHash:"",csrf:""};next();});
+  app.use("/api",gateway.router);
+  const server=await serve(app); t.after(server.close);
+  const send=()=>fetch(server.url+"/api/medicine-market/friend-referrals",
+    {method:"POST",headers:{"content-type":"application/json"},body:'{"idempotencyKey":"test-fixture"}'});
+  const first=await send();assert.equal(first.status,503);
+  assert.equal((await first.json()).error.code,"market_referral_notice_pending");
+  const retry=await send();assert.equal(retry.status,200);
+  assert.deepEqual(await retry.json(),{id:256,duplicate:true});
+  assert.deepEqual([...delivered],[256]);assert.equal(sends,2);
+});
