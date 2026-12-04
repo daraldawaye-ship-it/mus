@@ -59,6 +59,7 @@ const querySchema = z.object({
   reserveCoverageMin: optionalNumber, reserveCoverageMax: optionalNumber,
   purchaseFactorCoverageMin: optionalNumber, purchaseFactorCoverageMax: optionalNumber,
   excludeReviewed: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+  excludeMarketLinked: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
   excludeOrderStopped: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
   excludeOrderDrafts: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
   // The former useReserve request parameter is ignored if supplied by old links.
@@ -267,6 +268,7 @@ async function filteredItems(
                         AND (source_item.english_name ILIKE $3
                              OR source_item.barcode ILIKE $3)))
         AND ($4::text='all' OR ($4='active' AND i.active) OR ($4='archived' AND NOT i.active))
+        ${options.excludeMarketLinked ? "AND i.market_card_id IS NULL" : ""}
         -- Card field "يتوقف الطلب حتى تاريخ": a future date blocks
         -- replenishment while this default-on option is enabled.
         AND (${options.excludeOrderStopped ? "i.order_stopped_until IS NULL OR i.order_stopped_until <= $2::date" : "TRUE"})
@@ -1004,6 +1006,7 @@ export function itemOptionsListRoutes(pool: Pool): Router {
           coverageWithReserveMin:legacy ? (oldNet?filters.coverageMin:"") : filters.coverageWithReserveMin,
           coverageWithReserveMax:legacy ? (oldNet?filters.coverageMax:"") : filters.coverageWithReserveMax,
           excludeReviewed:filters.excludeReviewed?"true":"false",
+          excludeMarketLinked:filters.excludeMarketLinked?"true":"false",
           excludeOrderStopped:filters.excludeOrderStopped?"true":"false",
           // Exclude only items already assigned in PREVIOUS group stages.
           excludeOrderDrafts:"true",

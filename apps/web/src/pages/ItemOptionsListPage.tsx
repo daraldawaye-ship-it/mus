@@ -64,7 +64,7 @@ const ranges = [
   { key: "purchaseFactorCoverageMax", label: "كفاية عامل وحدة الشراء إلى (يوم)" },
 ] as const;
 type RangeKey = (typeof ranges)[number]["key"];
-type Draft = Record<RangeKey, string> & { orderTargetDays: string; excludeReviewed: boolean; excludeOrderStopped: boolean; excludeOrderDrafts: boolean };
+type Draft = Record<RangeKey, string> & { orderTargetDays: string; excludeReviewed: boolean; excludeMarketLinked: boolean; excludeOrderStopped: boolean; excludeOrderDrafts: boolean };
 function readDraft(params: URLSearchParams): Draft {
   return {
     stockMin: params.get("stockMin") ?? "", stockMax: params.get("stockMax") ?? "",
@@ -87,6 +87,7 @@ function readDraft(params: URLSearchParams): Draft {
     reserveCoverageMin: params.get("reserveCoverageMin") ?? "", reserveCoverageMax: params.get("reserveCoverageMax") ?? "",
     purchaseFactorCoverageMin: params.get("purchaseFactorCoverageMin") ?? "", purchaseFactorCoverageMax: params.get("purchaseFactorCoverageMax") ?? "",
     excludeReviewed: params.get("excludeReviewed") === "true",
+    excludeMarketLinked: params.get("excludeMarketLinked") === "true",
     excludeOrderStopped: params.get("excludeOrderStopped") !== "false",
     excludeOrderDrafts: params.get("excludeOrderDrafts") !== "false",
   };
@@ -131,6 +132,7 @@ function appliedFilterParams(previous: URLSearchParams, values: Draft, query: st
   next.set("orderTargetDays", values.orderTargetDays.trim());
   if (query.trim()) next.set("q", query.trim()); else next.delete("q");
   if (values.excludeReviewed) next.set("excludeReviewed", "true"); else next.delete("excludeReviewed");
+  if (values.excludeMarketLinked) next.set("excludeMarketLinked", "true"); else next.delete("excludeMarketLinked");
   if (!values.excludeOrderStopped) next.set("excludeOrderStopped", "false"); else next.delete("excludeOrderStopped");
   if (!values.excludeOrderDrafts) next.set("excludeOrderDrafts", "false"); else next.delete("excludeOrderDrafts");
   next.delete("useReserve");
@@ -421,6 +423,7 @@ export function ItemOptionsListPage({ context }: { context: CompanyContext }) {
     numberPattern.test(orderTargetDays) && Number(orderTargetDays) > 0
       ? orderTargetDays : "1");
   if (params.get("excludeReviewed") === "true") request.set("excludeReviewed", "true");
+  if (params.get("excludeMarketLinked") === "true") request.set("excludeMarketLinked", "true");
   if (params.get("excludeOrderStopped") === "false") request.set("excludeOrderStopped", "false");
   if (params.get("excludeOrderDrafts") === "false") request.set("excludeOrderDrafts", "false");
   // The numbered drafts are intentionally device-local. Pass only their IDs,
@@ -641,6 +644,7 @@ export function ItemOptionsListPage({ context }: { context: CompanyContext }) {
       ...Object.fromEntries(ranges.map(({key}) => [key,draft[key].trim()])),
       orderTargetDays: draft.orderTargetDays.trim(),
       excludeReviewed: draft.excludeReviewed,
+      excludeMarketLinked: draft.excludeMarketLinked,
       excludeOrderStopped: draft.excludeOrderStopped,
       excludeOrderDrafts: draft.excludeOrderDrafts,
       coverageFilterVersion: 2 as const,
@@ -730,6 +734,7 @@ export function ItemOptionsListPage({ context }: { context: CompanyContext }) {
     }
     next.set("orderTargetDays", values.orderTargetDays);
     if(values.excludeReviewed) next.set("excludeReviewed","true");
+    if(values.excludeMarketLinked) next.set("excludeMarketLinked","true");
     if(!values.excludeOrderStopped) next.set("excludeOrderStopped","false");
     if(!values.excludeOrderDrafts) next.set("excludeOrderDrafts","false");
     next.set("coverageFilterVersion","2");
@@ -1016,6 +1021,14 @@ export function ItemOptionsListPage({ context }: { context: CompanyContext }) {
                  setDraft(next); scheduleAutoFilter(next, search);
                }} />
             استثناء الأصناف المراجعة
+          </label>
+          <label className="checkbox" title="يستبعد الأصناف التي لها معرّف سوق محفوظ في كرت الصنف.">
+            <input type="checkbox" checked={draft.excludeMarketLinked}
+              onChange={event => {
+                 const next = { ...draft, excludeMarketLinked: event.target.checked };
+                 setDraft(next); scheduleAutoFilter(next, search);
+               }} />
+            استثناء الأصناف المرتبطة بالسوق
           </label>
           <label className="checkbox" title="عند التفعيل تُستبعد الأصناف التي يكون تاريخ «يتوقف الطلب حتى تاريخ» في كرت الصنف بعد تاريخ اليوم، فلا تدخل في قائمة الطلب أو الإجمالي أو المسودات.">
             <input type="checkbox" checked={draft.excludeOrderStopped}

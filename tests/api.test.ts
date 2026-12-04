@@ -4226,6 +4226,7 @@ test("item options filter immutable previous-year sale times and mutable reserve
   const second=await add(co.id,"Last year zero", "source-2025-b","12");
   const third=await add(co.id,"Last year unavailable","source-2025-c","7");
   const other=await add(foreign.id,"Other company","source-2025-a","3");
+  await f.pool.query("UPDATE items SET market_card_id=12345 WHERE company_id=$1 AND id=$2",[co.id,first]);
   await f.pool.query(
     "INSERT INTO company_item_previous_year_sale_times(company_id,legacy_id,sale_times) VALUES ($1,$2,482),($3,$2,999)",
     [co.id,"source-2025-a",foreign.id],
@@ -4236,6 +4237,11 @@ test("item options filter immutable previous-year sale times and mutable reserve
   }
   const basic=await list(prefix+"/item-options-list");
   assert.equal(basic.total,3);
+  const onlyUnlinked=await list(prefix+"/item-options-list?excludeMarketLinked=true");
+  assert.equal(onlyUnlinked.total,2);
+  assert.deepEqual(new Set(onlyUnlinked.rows.map(row=>row.itemId)),new Set([second,third]));
+  assert.equal((await list(prefix+"/item-options-list?excludeMarketLinked=false")).total,3);
+  assert.equal((await list(prefix+"/item-options-list?excludeMarketLinked=true&previousYearMin=480")).total,0);
   const original = basic.rows.find(row => row.itemId === first)!;
   assert.equal(original.purchaseFactor,1);
   assert.equal(original.reserveCoverageDays,"9999");
@@ -4277,6 +4283,10 @@ test("item options filter immutable previous-year sale times and mutable reserve
   type UnselectedResult={result:{items:{id:number;code:string;name:string}[];total:number}};
   const allUnselected = await platform.client.ok<UnselectedResult>("GET",unselectedBase);
   assert.equal(allUnselected.result.total,3);
+  const unlinkedDraft=await platform.client.ok<UnselectedResult>("POST",
+    unselectedBase+"&excludeMarketLinked=true",{excludedItemIds:[]});
+  assert.equal(unlinkedDraft.result.total,2);
+  assert.deepEqual(new Set(unlinkedDraft.result.items.map(item=>item.id)),new Set([second,third]));
   assert.deepEqual(new Set(allUnselected.result.items.map(item=>item.id)),
     new Set([first,second,third]));
   await platform.client.ok("PATCH",`${prefix}/item-temporary-selection/${second}`,{checked:true});
