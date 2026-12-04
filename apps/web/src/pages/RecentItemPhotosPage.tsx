@@ -26,7 +26,10 @@ export function RecentItemPhotosPage({context}:{context:CompanyContext}) {
   });
   const rows=report.data?.items??[];
   return <>
-    <PageHeader title="آخر صور الأصناف" description="صور الأصناف المحفوظة في دار الدواء، مرتبة من الأحدث."/>
+    <PageHeader title="آخر صور الأصناف" description="صور الأصناف المحفوظة في دار الدواء، مرتبة من الأحدث."
+      actions={<Button variant="secondary" size="compact" disabled={report.isFetching} onClick={()=>void report.refetch()}>
+        {report.isFetching?"جارٍ التحديث…":"تحديث"}
+      </Button>}/>
     <label className="field recent-item-photo-search">
       <span>ابحث باسم الصنف أو من رفع الصورة</span>
       <input type="search" value={search} maxLength={120} onChange={event=>setSearch(event.currentTarget.value)}/>
