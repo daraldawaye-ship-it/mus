@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { User } from "../../../packages/contracts/src/index.ts";
 import { MAX_ID } from "../../../packages/contracts/src/index.ts";
 import { userDTO } from "./repositories/models.ts";
-import { tokenHash } from "./services/auth.ts";
+import { sessionLifetimeDays, tokenHash } from "./services/auth.ts";
 import { HttpError } from "./errors.ts";
 
 export interface RequestAuth {
@@ -141,13 +141,14 @@ export function setSessionCookie(
   token: string,
   secure: boolean,
   visitorOnly = false,
+  installedApp = false,
 ): void {
   res.cookie("tijara_session", token, {
     httpOnly: true,
     sameSite: "lax",
     secure,
     path: "/",
-    maxAge: (visitorOnly ? 365 : 30) * 24 * 60 * 60 * 1000,
+    maxAge: sessionLifetimeDays(visitorOnly, installedApp) * 24 * 60 * 60 * 1000,
   });
 }
 export function clearSessionCookie(res: Response, secure: boolean): void {

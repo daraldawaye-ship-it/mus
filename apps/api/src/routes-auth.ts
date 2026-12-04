@@ -18,6 +18,7 @@ import {
 import { audit } from "./services/audit.ts";
 import {
   createSession,
+  sessionLifetimeDays,
   passwordHash,
   passwordMatches,
   tokenHash,
@@ -30,8 +31,14 @@ import { emitNotification } from "./services/notifications.ts";
 import { currentActor } from "./policies/access.ts";
 import { accountPhoneAliases, pickPhoneLogin } from "../../../packages/contracts/src/account-phone.ts";
 import { assertPhoneAvailable, phoneForAccountWrite } from "./services/phone-identity.ts";
-import { recordDeviceLogin } from "./services/user-device-activity.ts";
+import { recordDeviceLogin, requestDevice } from "./services/user-device-activity.ts";
 import { clearVisitorDeviceCookie, publicVisitorUser, visitorAccountStatus } from "./routes-visitor-entry.ts";
+
+function installedAppRequest(req: Parameters<typeof requestDevice>[0]): boolean {
+  const device = requestDevice(req);
+  return [undefined, "same-origin"].includes(req.get("Sec-Fetch-Site")) &&
+    (device === "iphone_app" || device === "android_app");
+}
 
 export function authRoutes(pool: Pool, secure: boolean): Router {
   const router = Router();
@@ -61,14 +68,18 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
         if (token) {
           // Keep DB and cookie expiry aligned. A transient renewal failure is
           // not a logout: the current authenticated response remains usable.
-          const renewed = await pool.query(
-            "UPDATE sessions SET expires_at=now()+interval '30 days' " +
+          const renewed = await pool.query<{ installed_app: boolean }>(
+            "UPDATE sessions SET expires_at=now()+ " +
+            "(CASE WHEN installed_app THEN $3::int ELSE $4::int END)*interval '1 day' " +
             "WHERE token_hash=$1 AND NOT visitor_only AND expires_at>now() " +
+            "AND (NOT installed_app OR $2::boolean) " +
             "AND expires_at<=now()+interval '7 days' " +
-            "AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND NOT archived AND NOT suspended)",
-            [req.auth.tokenHash],
+            "AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND NOT archived AND NOT suspended) " +
+            "RETURNING installed_app",
+            [req.auth.tokenHash, installedAppRequest(req), sessionLifetimeDays(false, true), sessionLifetimeDays()],
           ).catch(() => null);
-          if (renewed?.rowCount === 1) setSessionCookie(res, token, secure);
+          if (renewed?.rowCount === 1)
+            setSessionCookie(res, token, secure, false, renewed.rows[0].installed_app);
         }
       }
       res.setHeader("Cache-Control","no-store");
@@ -152,7 +163,7 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
           [row.id],
         );
         if (
-          locked.rows[0].archived ||
+          locked.rows[0].archived || locked.rows[0].suspended ||
           locked.rows[0].password_hash !== row.password_hash
         )
           throw new HttpError(
@@ -167,12 +178,15 @@ export function authRoutes(pool: Pool, secure: boolean): Router {
             req.auth.tokenHash,
           ]);
         const visitorOnly=Boolean(starter.rows[0]?.default_password_active);
-        const session=await createSession(client,user.id,visitorOnly);
-        return { user, ...session, visitorOnly };
+        // Only a fresh authenticated password sign-in can opt this session
+        // into the longer lifetime; a request hint cannot upgrade existing cookies.
+        const installedApp=!visitorOnly && installedAppRequest(req);
+        const session=await createSession(client,user.id,visitorOnly,installedApp);
+        return { user, ...session, visitorOnly, installedApp };
       });
       // The login event is distinct from subsequent presence heartbeats.
       await recordDeviceLogin(pool, req, result.user.id).catch(() => {});
-      setSessionCookie(res, result.token, secure, result.visitorOnly);
+      setSessionCookie(res, result.token, secure, result.visitorOnly, result.installedApp);
       res.json({ user: result.visitorOnly ? publicVisitorUser(result.user) : result.user, csrf: result.csrf, visitorOnly: result.visitorOnly });
     }),
   );

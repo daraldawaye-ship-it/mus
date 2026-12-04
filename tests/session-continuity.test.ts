@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import express from "express";
 import type { Pool } from "pg";
 import { PGlite } from "@electric-sql/pglite";
 import { loadSession } from "../apps/api/src/http.ts";
 import { authRoutes } from "../apps/api/src/routes-auth.ts";
-import { tokenHash } from "../apps/api/src/services/auth.ts";
+import { createSession, passwordHash, tokenHash } from "../apps/api/src/services/auth.ts";
 
 test("same-origin employee session rolls over without reviving expired, revoked or suspended sessions", async t => {
   const db = await PGlite.create();
@@ -15,6 +17,7 @@ test("same-origin employee session rolls over without reviving expired, revoked 
     INSERT INTO users(id,archived,suspended) VALUES(1,false,false);
     CREATE TABLE sessions(token_hash text PRIMARY KEY,user_id int,csrf text,expires_at timestamptz,visitor_only boolean);
   `);
+  await db.exec(await readFile("apps/api/migrations/20261204_installed_app_sessions.sql", "utf8"));
   let failRenew = false;
   const pool = { query: async (sql: string, values: unknown[] = []) => {
     if (failRenew && sql.startsWith("UPDATE sessions")) throw new Error("temporary database refusal");
@@ -29,7 +32,7 @@ test("same-origin employee session rolls over without reviving expired, revoked 
   const port = (server.address() as {port:number}).port;
   const read = (site="same-origin") => fetch(`http://127.0.0.1:${port}/auth/session`,{headers:{Cookie:"tijara_session="+token,"Sec-Fetch-Site":site}});
   const reset = (days:number) => db.query(
-    "INSERT INTO sessions VALUES($1,1,'test-csrf',now()+($2::int*interval '1 day'),false) ON CONFLICT(token_hash) DO UPDATE SET expires_at=excluded.expires_at",[tokenHash(token),days]);
+    "INSERT INTO sessions(token_hash,user_id,csrf,expires_at,visitor_only) VALUES($1,1,'test-csrf',now()+($2::int*interval '1 day'),false) ON CONFLICT(token_hash) DO UPDATE SET expires_at=excluded.expires_at",[tokenHash(token),days]);
   const expiration = async () => (await db.query<{days:number}>(
     "SELECT floor(extract(epoch FROM expires_at-now())/86400)::int AS days FROM sessions")).rows[0]?.days;
   await reset(4);
@@ -65,4 +68,85 @@ test("same-origin employee session rolls over without reviving expired, revoked 
   const revoked = await read();
   assert.equal(revoked.headers.get("set-cookie"),null);
   assert.equal((await revoked.json()).user,null);
+});
+
+test("fresh installed-app login keeps the same session beyond a month without changing browser or visitor policy", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(await readFile("apps/api/migrations/001_foundation.sql","utf8"));
+  await db.exec(await readFile("apps/api/migrations/20261108_z_visitor_only_sessions.sql","utf8"));
+  await db.exec(await readFile("apps/api/migrations/20261102_user_presence.sql","utf8"));
+  await db.exec(`
+    CREATE TABLE visitor_phone_accounts(user_id int, default_password_active boolean);
+    CREATE TABLE web_push_subscriptions(session_hash text);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended boolean NOT NULL DEFAULT false;
+  `);
+  const migration = await readFile("apps/api/migrations/20261204_installed_app_sessions.sql","utf8");
+  await db.exec(migration);
+  await db.exec(migration);
+  const password="Test-only-app-password-42";
+  await db.query("INSERT INTO users(name,display_name,email,password_hash) VALUES ('Tester','Tester','tester@example.test',$1)",[await passwordHash(password)]);
+  const query = async (sql: string, values: unknown[] = []) => {
+    const result = await db.query(sql, values);
+    return {rows: result.rows, rowCount: result.affectedRows ?? result.rows.length};
+  };
+  const pool = {query,connect:async()=>({query,release(){}})} as unknown as Pool;
+  const app = express();
+  app.use(express.json(),loadSession(pool),authRoutes(pool,true));
+  const server=app.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>{server.close();});
+  const base="http://127.0.0.1:"+(server.address() as {port:number}).port;
+  const iphone={"User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "X-Alraesy-Device":"iphone_app","Sec-Fetch-Site":"same-origin"};
+  const login=(headers: Record<string,string>)=>fetch(base+"/auth/login",{method:"POST",
+    headers:{...headers,"Content-Type":"application/json"},
+    body:JSON.stringify({email:"tester@example.test",password})});
+  const cookie=(response:Response)=>response.headers.get("set-cookie")?.split(";")[0]??"";
+  const session=(c:string,headers=iphone)=>fetch(base+"/auth/session",{headers:{...headers,Cookie:c}});
+  const installed=await login(iphone);
+  assert.equal(installed.status,200,await installed.clone().text());
+  assert.match(installed.headers.get("set-cookie")??"", /Max-Age=5184000;.*HttpOnly; Secure; SameSite=Lax/);
+  await installed.json();
+  const installedCookie=cookie(installed);
+  const installedHash=tokenHash(installedCookie.split("=")[1]);
+  const mobile=await login({...iphone,"X-Alraesy-Device":"mobile_browser"});
+  assert.equal(mobile.status,200);
+  assert.match(mobile.headers.get("set-cookie")??"", /Max-Age=2592000/);
+  await mobile.json();
+  const browserCookie=cookie(mobile);
+  const browserHash=tokenHash(browserCookie.split("=")[1]);
+  const applyAge=async (hash:string, days:number) => db.query("UPDATE sessions SET expires_at=expires_at-($2::int*interval '1 day'),created_at=created_at-($2::int*interval '1 day') WHERE token_hash=$1",[hash,days]);
+  const flag=async (hash:string)=> (await db.query<{installed_app:boolean}>("SELECT installed_app FROM sessions WHERE token_hash=$1",[hash])).rows[0]?.installed_app;
+  assert.equal(await flag(installedHash),true);
+  assert.equal(await flag(browserHash),false);
+  const visitor=await createSession(pool,1,true,true);
+  assert.equal(await flag(tokenHash(visitor.token)),false);
+  const visitorRefresh=await session("tijara_session="+visitor.token);
+  assert.match(visitorRefresh.headers.get("set-cookie")??"",/Max-Age=31536000/);
+  assert.equal((await visitorRefresh.json()).visitorOnly,true);
+  await applyAge(installedHash,31);
+  const afterMonth=await session(installedCookie);
+  assert.equal((await afterMonth.json()).user.id,1);
+  assert.equal(afterMonth.headers.get("set-cookie"),null);
+  await applyAge(browserHash,25);
+  const browserRenew=await session(browserCookie);
+  assert.match(browserRenew.headers.get("set-cookie")??"",/Max-Age=2592000/);
+  assert.equal((await browserRenew.json()).user.id,1);
+  assert.equal(await flag(browserHash),false);
+  await applyAge(installedHash,24);
+  const noApp=await session(installedCookie,{...iphone,"X-Alraesy-Device":"mobile_browser"});
+  assert.equal(noApp.headers.get("set-cookie"),null);
+  await noApp.json();
+  const crossSite=await session(installedCookie,{...iphone,"Sec-Fetch-Site":"cross-site"});
+  assert.equal(crossSite.headers.get("set-cookie"),null);
+  await crossSite.json();
+  const renewed=await session(installedCookie);
+  assert.match(renewed.headers.get("set-cookie")??"",/Max-Age=5184000/);
+  assert.equal((await renewed.json()).user.id,1);
+  const logout=await fetch(base+"/auth/logout",{method:"POST",headers:{...iphone,Cookie:installedCookie}});
+  assert.equal(logout.status,200);
+  await logout.json();
+  assert.equal((await (await session(installedCookie)).json()).user,null);
+  await db.exec("UPDATE users SET suspended=true");
+  assert.equal((await login(iphone)).status,401);
 });
