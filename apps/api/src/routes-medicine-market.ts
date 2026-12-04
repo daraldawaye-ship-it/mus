@@ -58,10 +58,11 @@ const marketDefineAgentsBatchSchema = z.object({
 
 const root = "/medicine-market";
 // Unset values sort last. Only validated signed integers can participate.
+const unsetMarketDisplayOrder = "2147483648::bigint";
 const displayOrder = (alias: string) =>
   `COALESCE(CASE WHEN ${alias}.data->>'displayOrder' ~ '^-?[0-9]{1,10}$' THEN
     CASE WHEN (${alias}.data->>'displayOrder')::bigint BETWEEN -2147483648 AND 2147483647
-      THEN (${alias}.data->>'displayOrder')::bigint END END, 2147483648::bigint)`;
+      THEN (${alias}.data->>'displayOrder')::bigint END END, ${unsetMarketDisplayOrder})`;
 
 const json = (v: unknown) => JSON.stringify(v ?? null);
 const norm = (s: string) =>
@@ -575,8 +576,18 @@ function relatedManufacturerJoin(medicine: string, manufacturer: string, isolate
 }
 
 function agentMedicineOrder(medicine: string, manufacturer: string, itemId = `${medicine}.id`) {
+  const rank = displayOrder(medicine);
+  const unranked = `(${rank}=${unsetMarketDisplayOrder})`;
+  const english = `NULLIF(lower(btrim(${medicine}.data->>'englishName')),'')`;
+  // Explicit ranks (including ties) keep the existing order. Only unranked
+  // medicines use English first, Arabic as fallback or tie-breaker.
+  // Keep every component non-null so the same tuple works for the seek cursor.
   return `${manufacturer}.id IS NULL, ${displayOrder(manufacturer)}, COALESCE(${manufacturer}.name,''),
-    COALESCE(${manufacturer}.id,0), ${displayOrder(medicine)}, -${itemId}`;
+    COALESCE(${manufacturer}.id,0), ${rank},
+    (${unranked} AND ${english} IS NULL),
+    (CASE WHEN ${unranked} THEN COALESCE(${english},'') ELSE '' END) COLLATE "C",
+    (CASE WHEN ${unranked} THEN COALESCE(${medicine}.normalized_name,'') ELSE '' END) COLLATE "C",
+    -${itemId}`;
 }
 
 async function readCard(
