@@ -21,7 +21,7 @@ const uploadSchema = z.object({
 }).strict();
 const uuid = z.uuid();
 
-function readRaster(source: string, maxBytes: number): { bytes: Buffer; mime: string } {
+export function readRaster(source: string, maxBytes: number): { bytes: Buffer; mime: string } {
   const match = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(source);
   if (!match) throw new HttpError(400,"invalid_image","يجب رفع صورة WebP أو JPEG أو PNG");
   const bytes = Buffer.from(match[2], "base64");

@@ -1,0 +1,8 @@
+.missing-item-photo-groups {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.65rem}
+.missing-item-photo-table {overflow-x:auto}
+.missing-item-photo-table table {width:100%;min-width:36rem;border-collapse:collapse}
+.missing-item-photo-table th,.missing-item-photo-table td {text-align:start;padding:.4rem .5rem;vertical-align:top}
+.missing-item-photo-table tr {border-bottom:1px solid var(--border)}
+.missing-item-photo-table td:nth-child(3) {white-space:nowrap}
+.missing-item-photo-controls {min-width:8rem}
+.missing-item-photo-options {display:flex;gap:.35rem;flex-wrap:wrap;margin-block-start:.35rem}

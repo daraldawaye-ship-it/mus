@@ -1,3 +1,4 @@
+import { missingItemPhotoPage } from "./missing-item-photo-shelves.ts";
 import { z } from "zod";
 import type { CompanyContext, Permission, User, Page } from "./index.ts";
 
@@ -785,6 +786,15 @@ page(
   "كل صنف محدد له حد طلب، مع المتوفر دون المرتجعات، مبيعات الشهر، حد الطلب، والأصناف التي وصلت إلى الحد.",
   { parentKey: "company.item-options-list", type: "report",
     keywords: ["حد الطلب", "كمية الطلب", "الأصناف الخاصة", "تنبيه كمية الطلب", "مبيعات", "متوفر"] },
+);
+page(
+  missingItemPhotoPage,
+  "أصناف بدون صور",
+  "المبيعات",
+  "/companies/:companyId/items-without-photos",
+  { view: member, edit: member },
+  "الأصناف المتوفرة بدون صورة بحسب مجموعات الرفوف، مع التقاط الصورة وحفظها مباشرة.",
+  { type: "report", keywords: ["بدون صور", "صورة الصنف", "الكاميرا", "الرفوف"] },
 );
 page(
   "company.stopped-order-items",
