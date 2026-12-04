@@ -203,7 +203,6 @@ function itemBody(currencyId: number, overrides: Record<string, unknown> = {}) {
     purchaseFactor: 1,
     currencyId,
     reorderLimit: "0",
-    orderQuantity: "0",
     searchKeys: "",
     purchaseNotes: "",
     orderStoppedUntil: null,
@@ -474,7 +473,8 @@ test("item defaults, automatic codes and normalized audit values are generated i
   assert.equal(one.salePrice1, "0");
   assert.equal(one.purchasePrice, "0");
   assert.equal(one.reorderLimit, "0");
-  assert.equal(one.orderQuantity, "0");
+  assert.equal(one.minOrderQuantity, "1");
+  assert.equal(Object.hasOwn(one, "orderQuantity"), false);
   assert.equal(one.revision, 1);
   assert.equal(one.createdBy, f.user.id);
   assert(Number.isFinite(Date.parse(one.createdAt)));
@@ -592,14 +592,14 @@ test("independent sale and purchase prices retain exact Arabic-normalized decima
     salePrice3: "50.125",
     purchasePrice: "9999999999999999999999.999999",
     reorderLimit: "۹۰۰۷۱۹۹۲۵۴۷۴۰۹۹۳",
-    orderQuantity: "9999999999999999999999",
+    reserveQuantity: "9999999999999999999999",
   });
   assert.equal(saved.salePrice1, "9007199254740993.000001");
   assert.equal(saved.salePrice2, "500.25");
   assert.equal(saved.salePrice3, "50.125");
   assert.equal(saved.purchasePrice, "9999999999999999999999.999999");
   assert.equal(saved.reorderLimit, "9007199254740993");
-  assert.equal(saved.orderQuantity, "9999999999999999999999");
+  assert.equal(saved.reserveQuantity, "9999999999999999999999");
   assert.equal(saved.factor2, 2);
   assert.equal(saved.factor3, 12);
   assert.equal(saved.purchaseFactor, 12);
@@ -629,9 +629,11 @@ test("invalid item units, quantities, dates and prices never allocate a code or 
     { unit3Name: "" },
     { purchaseFactor: 0 },
     { reorderLimit: "1.5" },
-    { orderQuantity: "-1" },
-    { orderQuantity: 1 },
-    { orderQuantity: "10000000000000000000000" },
+    { orderQuantity: "1" }, // retired field must not be accepted
+    { minOrderQuantity: "0" },
+    { minOrderQuantity: 1 },
+    { minOrderQuantity: "2147483648" },
+    { reserveQuantity: "10000000000000000000000" },
     { purchasePrice: -1 },
     { salePrice1: "-1" },
     { salePrice2: "0.001" },
@@ -1772,10 +1774,10 @@ test("item field audit records independent before/after events and rejects stale
     "PATCH", url, patchItem(initial, { shelf: "ب-6", shelfId: null }),
   )).item;
   const onOrder = (await f.owner.ok<{item:Item}>(
-    "PATCH", url, patchItem(onShelf, { shelf: onShelf.shelf, orderQuantity: "10" }),
+    "PATCH", url, patchItem(onShelf, { shelf: onShelf.shelf, minOrderQuantity: "10" }),
   )).item;
   assert.equal(onOrder.shelf, "ب-6");
-  assert.equal(onOrder.orderQuantity, "10");
+  assert.equal(onOrder.minOrderQuantity, "10");
   const audit = await f.pool.query<{
     action:string;
     before_value:{field?:string;label?:string;value?:unknown};
@@ -1795,9 +1797,9 @@ test("item field audit records independent before/after events and rejects stale
     after: row.after_value.value,
   })), [
     { field: "shelf", before: "ا-1", after: "ب-6" },
-    { field: "orderQuantity", before: "0", after: "10" },
+    { field: "minOrderQuantity", before: "1", after: "10" },
   ]);
-  assert.deepEqual(fields.map(row => row.after_value.label), ["الرف الحالي", "كمية الطلب"]);
+  assert.deepEqual(fields.map(row => row.after_value.label), ["الرف الحالي", "أقل كمية طلب"]);
   assert.equal(audit.rows.filter(row => row.action === "item.update").length, 2,
     "Keep full item snapshots for pre-existing audit consumers");
   const stale = await f.owner.request("PATCH", url,
