@@ -5,7 +5,7 @@
 .missing-item-photo-table tr {border-bottom:1px solid var(--border)}
 .missing-item-photo-table td:nth-child(3) {white-space:nowrap}
 .missing-item-photo-controls {min-width:8rem}
-.missing-item-photo-options {display:flex;gap:.35rem;flex-wrap:wrap;margin-block-start:.35rem}
+.missing-item-photo-options {display:flex;gap:.35rem;flex-wrap:wrap}
 @media (max-width: 620px) {
   .missing-item-photo-table table {min-width:0;table-layout:fixed;font-size:.8rem}
   .missing-item-photo-table th,.missing-item-photo-table td {padding:.35rem .2rem;overflow-wrap:anywhere}
