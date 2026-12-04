@@ -8,6 +8,7 @@ import { actor, handler, id, parse } from "./http.ts";
 import { currentActor, ownerOnly } from "./policies/access.ts";
 import { HttpError, missing } from "./errors.ts";
 import { audit } from "./services/audit.ts";
+import { legalFollowupTrait } from "./services/legal-followup-notification-scope.ts";
 import type { User } from "../../../packages/contracts/src/index.ts";
 import {
   legalCaseOrganizationPatchSchema, legalCaseRelationSchema, legalCaseProfileSourceIds,
@@ -663,6 +664,13 @@ export function legalCaseRoutes(pool:Pool):Router {
     const rows=await pool.query<LegalTaskRow>(
       `SELECT r.id,r.kind,r.title,r.body,r.status,r.due_at,r.assigned_to,r.sort_order,
         r.revision,r.task_priority,r.task_priority_reason,r.created_at,r.updated_at,
+        (NOT $4::boolean AND EXISTS(SELECT 1 FROM user_site_traits traits
+          WHERE traits.user_id=$2 AND $5::text=ANY(traits.traits))) AS can_follow_up,
+        ($1::boolean OR (NOT $4::boolean
+          AND EXISTS(SELECT 1 FROM legal_record_cases x WHERE x.record_id=r.id)
+          AND NOT EXISTS(SELECT 1 FROM legal_record_cases x WHERE x.record_id=r.id
+            AND NOT EXISTS(SELECT 1 FROM legal_case_access a WHERE a.case_id=x.case_id
+              AND a.user_id=$2 AND a.role='editor')))) AS can_edit,
         r.content_text AS outcome,
         (SELECT u.display_name FROM users u WHERE u.id=r.assigned_to) AS assignee_name,
         (SELECT tc.body FROM legal_task_comments tc WHERE tc.task_id=r.id ORDER BY tc.created_at DESC,tc.id DESC LIMIT 1) AS latest_comment,
@@ -691,7 +699,7 @@ export function legalCaseRoutes(pool:Pool):Router {
              ))
          ))
        GROUP BY r.id`,
-      [user.owner,user.id,"%"+term.replace(/[%_\\]/g,"\\$&")+"%"],
+      [user.owner,user.id,"%"+term.replace(/[%_\\]/g,"\\$&")+"%",!!user.suspended || !!user.archived,legalFollowupTrait],
     );
     // Re-surface unresolved expired tasks on today's board as requests to enter
     // the real outcome and next hearing/action. This is a read-time projection:
