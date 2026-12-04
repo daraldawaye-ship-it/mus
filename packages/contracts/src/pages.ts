@@ -1,3 +1,4 @@
+import { recentItemPhotosPage } from "./recent-item-photos.ts";
 import { missingItemPhotoPage } from "./missing-item-photo-shelves.ts";
 import { z } from "zod";
 import type { CompanyContext, Permission, User, Page } from "./index.ts";
@@ -786,6 +787,15 @@ page(
   "كل صنف محدد له حد طلب، مع المتوفر دون المرتجعات، مبيعات الشهر، حد الطلب، والأصناف التي وصلت إلى الحد.",
   { parentKey: "company.item-options-list", type: "report",
     keywords: ["حد الطلب", "كمية الطلب", "الأصناف الخاصة", "تنبيه كمية الطلب", "مبيعات", "متوفر"] },
+);
+page(
+  recentItemPhotosPage,
+  "آخر صور الأصناف",
+  "الأصناف والمخزون",
+  "/companies/:companyId/recent-item-photos",
+  { view: owner },
+  "صور أصناف دار الدواء المحفوظة من الأحدث مع التاريخ وبواسطة، خاصة بالمالك.",
+  { type: "report", keywords: ["آخر الصور", "الصور المحفوظة", "بواسطة", "رفع الصورة"] },
 );
 page(
   missingItemPhotoPage,
