@@ -173,6 +173,7 @@ const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPie
     bodyContract: "inquiryTaskNameSchema", bodySchema: z.toJSONSchema(inquiryTaskNameSchema),
   },
   "GET /ai-tasks": { source: "routes-ai-tasks.ts", queryFields: [] },
+  "GET /legal/followup-report": { source: "routes-legal-cases.ts", queryFields: [] },
   "GET /ai-tasks/legal-followup-report": { source: "routes-ai-tasks.ts", queryFields: [] },
   "GET /ai-tasks/legal-followup-report/:reportId/notice-labels": {source:"routes-ai-tasks.ts",queryFields:[],pathParams:["reportId"]},
   "POST /notifications/public-announcements": {source:"routes-notifications.ts",queryFields:[],bodyContract:"publishPublicNoticeSchema",bodySchema:z.toJSONSchema(publishPublicNoticeSchema,{io:"input"})},

@@ -1000,7 +1000,7 @@ export function NotificationTemplatesPage({
             )}
             <fieldset className="notification-recipients">
               <legend>المستلمون وصلاحية المتابعة</legend>
-              {draft.code==="LEGAL_TASK_FOLLOWUP" ? <p>المالك وكل من يحمل صفة «متابعة القضايا»، ضمن القضايا المسموح له بعرضها.</p> : <>
+              {draft.code==="LEGAL_TASK_FOLLOWUP" ? <p>المالك وكل من يحمل صفة «متابعة القضايا»، لمتابعة جميع القضايا.</p> : <>
               <CheckField label="إرسال التنبيه للمالك" checked={draft.notifyOwner}
                 onChange={notifyOwner => setDraft({...draft, notifyOwner})} />
               {!["CASHBOX_ELECTRONIC_TRANSFER","CASHBOX_POUCH_TRANSFER","CASHBOX_CLOSED"].includes(draft.code) && <>

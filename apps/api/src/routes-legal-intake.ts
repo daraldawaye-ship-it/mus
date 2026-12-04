@@ -1,3 +1,4 @@
+import {canManageAllLegalCases} from "./services/legal-followup-notification-scope.ts";
 import { Router, raw, type Request } from "express";
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
@@ -39,7 +40,7 @@ async function enabled(db:Database) {
     throw new HttpError(403,"page_disabled","نظام القضايا معطل");
 }
 async function mayUpload(db:Database,user:ReturnType<typeof current>) {
-  return user.owner || !!(await db.query("SELECT 1 FROM legal_case_access WHERE user_id=$1 AND role='editor' LIMIT 1",[user.id])).rowCount;
+  return await canManageAllLegalCases(db,user) || !!(await db.query("SELECT 1 FROM legal_case_access WHERE user_id=$1 AND role='editor' LIMIT 1",[user.id])).rowCount;
 }
 async function requireUpload(db:Database,user:ReturnType<typeof current>,caseId:number|null) {
   if(caseId!==null) return editable(db,user,caseId);
@@ -52,7 +53,7 @@ function uploadNotes(req:Request) {
   } catch { throw new HttpError(400,"invalid_intake_notes","اكتب ملاحظات لا تتجاوز 500 حرف"); }
 }
 async function editable(db:Database,user:ReturnType<typeof current>,caseId:number) {
-  if(!(await db.query("SELECT 1 FROM legal_cases c WHERE c.id=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$3 AND a.role='editor'))",[caseId,user.owner,user.id])).rowCount)
+  if(!(await db.query("SELECT 1 FROM legal_cases c WHERE c.id=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM legal_case_access a WHERE a.case_id=c.id AND a.user_id=$3 AND a.role='editor'))",[caseId,await canManageAllLegalCases(db,user),user.id])).rowCount)
     throw new HttpError(403,"legal_intake_forbidden","الرفع متاح فقط لمن يملك تحرير هذه القضية");
 }
 function fileName(req:Request) {

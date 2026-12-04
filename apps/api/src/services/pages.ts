@@ -1,3 +1,4 @@
+import {canManageAllLegalCases} from "./legal-followup-notification-scope.ts";
 import type { Request } from "express";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import {
@@ -168,7 +169,7 @@ export async function directoryEntries(
   const userDescriptionsVisible = companyId === null && !user.suspended && !user.archived &&
     (user.owner || await hasMarketAdmin1(db, user));
   const generalTableVisible = user.owner || Boolean((await db.query("SELECT 1 FROM general_table_grants WHERE user_id=$1 LIMIT 1",[user.id])).rowCount);
-  const legalVisible = user.owner || Boolean((await db.query(
+  const legalVisible = await canManageAllLegalCases(db,user) || Boolean((await db.query(
     "SELECT 1 FROM legal_case_access WHERE user_id=$1 LIMIT 1",
     [user.id],
   )).rowCount);
