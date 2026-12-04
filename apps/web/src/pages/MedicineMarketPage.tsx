@@ -899,6 +899,7 @@ function FieldEditor({
   cardId,
   onImageBusyChange,
   cardKind,
+  publishPrescriptionImage,
   onCreateRelation,
 }: {
   field: FieldDefinition;
@@ -910,12 +911,13 @@ function FieldEditor({
   cardId?:number;
   onImageBusyChange?:(busy:boolean)=>void;
   cardKind?:Kind;
+  publishPrescriptionImage?:boolean;
   onCreateRelation?:(name:string)=>void;
 }) {
   if(field.key==="image" && cardId)
     return <MarketImageUpload cardId={cardId} value={value} disabled={disabled}
       onChange={onChange} onBusyChange={onImageBusyChange}
-      prescription={cardKind==="prescription"} modern={!!cardKind&&modernCardPhotoKinds.has(cardKind)}/>;
+      prescription={cardKind==="prescription"} publishPrescriptionImage={publishPrescriptionImage} modern={!!cardKind&&modernCardPhotoKinds.has(cardKind)}/>;
   if(field.type==="prescription-lines")
     return <PrescriptionLinesEditor value={value} onChange={onChange} disabled={disabled}/>;
   if (field.type === "reference")
@@ -1413,6 +1415,9 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
   const shown=remembered?.scope===scope&&remembered.card.id===card.id&&remembered.card.revision>card.revision
     ?remembered.card:card;
   const value=field.key==="name"?shown.name:shown.data[field.key];
+  const prescriptionPhoto=card.kind==="prescription"&&field.key==="image";
+  const publishPrescriptionImage=prescriptionPhoto&&card.status==="published"&&!card.archived&&
+    !!user?.owner&&!user.suspended&&!user.archived;
   const complex=field.key==="image"||["contacts","ingredients","accounting","prescription-lines"].includes(field.type);
   // Discrete choices commit immediately; text/compound values commit on field exit.
   const immediate=!complex&&(["boolean","reference","relation","date"].includes(field.type)||!!field.options?.length);
@@ -1483,7 +1488,8 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     if(!next||cancelled.current||pending.current||uploading.current||disabled||!canEdit||!guard.isCurrent())return;
     if(JSON.stringify(next.value)===JSON.stringify(next.initialValue)){update(null);return;}
     const payload={fieldKey:field.key,value:next.value,expectedValue:next.expectedValue,
-      source:next.source.trim()||undefined};
+      source:next.source.trim()||undefined,
+      ...(publishPrescriptionImage?{publishPrescriptionImage:true}:{})};
     const json=JSON.stringify(payload);
     const idempotencyKey=retry.current?.json===json?retry.current.key:crypto.randomUUID();
     retry.current={json,key:idempotencyKey};
@@ -1491,7 +1497,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
     const requestGuard=guard,cacheContext=captureMarketCacheContext(),requestedAt=Date.now();
     try{
       const result=await api<{card:MarketCard;contribution?:{status:string;published:boolean}}>(`${ROOT}/cards/${card.id}/contributions`,{
-        method:"POST",body:{...payload,idempotencyKey},
+        method:"POST",body:{...payload,idempotencyKey},marketRequireNetwork:publishPrescriptionImage||undefined,
       });
       if(!requestGuard.isCurrent())return;
       if(result.card&&result.contribution?.published){
@@ -1502,8 +1508,12 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         if(!requestGuard.isCurrent())return;
       }
       update(null);retry.current=null;
-      setMessage(result.contribution?.status==="pending"&&!result.contribution.published
-        ?"تم إرسال المساهمة للمصادقة.":explicit?"تم الحفظ.":"تم الحفظ تلقائيًا.");
+      const pendingReview=result.contribution?.status==="pending"&&!result.contribution.published;
+      setMessage(prescriptionPhoto
+        ?pendingReview?"حُفظت الصورة البديلة للمراجعة. تبقى الصورة الحالية حتى تُعتمد الجديدة."
+          :publishPrescriptionImage&&result.contribution?.published&&result.card.data.image===next.value
+            ?"حُفظت الصورة البديلة ونُشرت.":"حُفظ تعديل الصورة."
+        :pendingReview?"تم إرسال المساهمة للمصادقة.":explicit?"تم الحفظ.":"تم الحفظ تلقائيًا.");
       await client.invalidateQueries({queryKey:["medicine-market",user?.id]});
     }catch(cause){
       if(requestGuard.isCurrent()){
@@ -1593,6 +1603,7 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         <div className={saveOnExit?"medicine-market-inline-save-row":undefined}>
           <FieldEditor field={field} value={draft.value} references={references}
             cardData={draft.cardData} cardId={card.id} cardKind={card.kind}
+            publishPrescriptionImage={publishPrescriptionImage}
             disabled={!canEdit||disabled||busy||imageBusy||creatingRelation} onChange={change}
             onCreateRelation={canCreateRelation&&!recovery?name=>{
               setCreateRelationError("");setCreateRelationName(name);
@@ -1615,7 +1626,8 @@ export function MarketInlineField({card,field,references,canEdit,disabled,onOpen
         <div className="medicine-market-inline-actions">
           <small className="medicine-market-muted" role="status">
             {busy?"جارٍ الحفظ…":imageBusy?"جارٍ رفع الصورة…":
-              field.key==="image"?(modernPhoto?"اختر «حفظ الصورة» بعد المعاينة.":"تُحفظ الصورة تلقائيًا بعد الرفع."):
+              field.key==="image"?(publishPrescriptionImage?"راجع المعاينة ثم اختر «حفظ ونشر الصورة»."
+                :modernPhoto?"اختر «حفظ الصورة» بعد المعاينة.":"تُحفظ الصورة تلقائيًا بعد الرفع.") :
               immediate?"يُحفظ الاختيار تلقائيًا.":"يُحفظ التعديل تلقائيًا عند مغادرة الحقل أو الضغط على Enter."}
           </small>
           {error&&recovery!=="duplicate"&&<Button type="button" size="compact" disabled={!canEdit||disabled||busy||imageBusy}

@@ -387,4 +387,73 @@ test("owner enrichment batches preserve atomic contributions and medicine image 
     assert(bulk.data.items.every((row: {status: string; cardIds: number[]}) => row.status === "created" && row.cardIds.length === 1));
     assert.equal((await call(path, { ...many, items: [...many.items, entry("Example 401st name")] })).status, 400);
   });
+  await t.test("only the active owner can explicitly publish a new photo on an already public prescription", async () => {
+    const makeCard = async (name: string, status: string) =>
+      (await db.query<{ id: number }>(
+        "INSERT INTO medicine_market_cards(kind,name,normalized_name,status,created_by,idempotency_key) VALUES('prescription',$1,$1,$2,$3,$4) RETURNING id",
+        [name, status, owner.id, randomUUID()],
+      )).rows[0]!.id;
+    const cardId = await makeCard("Synthetic published prescription", "published");
+    const draftId = await makeCard("Synthetic private prescription", "pending");
+    const publicPath = `/cards/${cardId}/contributions`;
+    async function upload(to: number, who = "owner") {
+      const saved = await call(`/cards/${to}/images`, { dataUrl: photo.dataUrl }, who);
+      assert.equal(saved.status, 201, JSON.stringify(saved.data));
+      return saved.data.url as string;
+    }
+    const old = await upload(cardId);
+    await db.query("UPDATE medicine_market_cards SET data=jsonb_build_object('image',$1::text) WHERE id=$2", [old, cardId]);
+    const next = await upload(cardId);
+    const earlier = await upload(cardId);
+    const otherCard = await upload(draftId);
+    const fromMember = await upload(cardId, "member");
+    const data = (value: string, publish = true, expected = old) => ({
+      fieldKey: "image", value, expectedValue: expected, idempotencyKey: randomUUID(),
+      ...(publish ? { publishPrescriptionImage: true } : {}),
+    });
+    const pending = await call(publicPath, data(earlier, false));
+    assert.equal(pending.status, 201, JSON.stringify(pending.data));
+    assert.equal(pending.data.contribution.status, "pending");
+    assert.equal(pending.data.card.data.image, old);
+    const publicAssetStatus = async (url: string) => {
+      const response = await fetch(root + url.replace("/api/medicine-market", ""));
+      await response.arrayBuffer();
+      return response.status;
+    };
+    assert.equal(await publicAssetStatus(next), 404);
+    for (const who of ["admin", "member", "visitor", "archived", "suspended"]) {
+      assert.equal((await call(publicPath, data(next), who)).status, 403, who);
+    }
+    for (const value of [otherCard, fromMember, "https://example.test/other.webp"]) {
+      assert.equal((await call(publicPath, data(value))).status, 400);
+    }
+    assert.equal((await call(`/cards/${draftId}/contributions`, data(otherCard))).status, 400);
+    assert.equal((await call(publicPath, data(next, true, earlier))).status, 409);
+    assert.equal((await call("/owner/contributions-batch", { items: [{ cardId, ...data(next) }] })).status, 400);
+    const input = data(next);
+    const saved = await call(publicPath, input);
+    assert.equal(saved.status, 201, JSON.stringify(saved.data));
+    assert.equal(saved.data.card.data.image, next);
+    assert.equal(saved.data.contribution.status, "approved");
+    assert.equal(saved.data.contribution.published, true);
+    assert.equal(saved.data.contribution.reviewerId, owner.id);
+    assert.equal(saved.data.contribution.awardedPoints, 0);
+    assert.equal(await publicAssetStatus(next), 200);
+    assert.equal(await publicAssetStatus(old), 404);
+    assert.equal(await publicAssetStatus(earlier), 404);
+    assert.deepEqual((await db.query("SELECT status,published FROM medicine_market_contributions WHERE id=$1",
+      [pending.data.contribution.id])).rows, [{ status: "pending", published: false }]);
+    const replay = await call(publicPath, input);
+    assert.equal(replay.status, 201);
+    assert.equal(replay.data.contribution.id, saved.data.contribution.id);
+    assert.equal(replay.data.card.revision, saved.data.card.revision);
+    // A non-owner still saves to review even after owner direct publishing.
+    const memberProposal = await call(publicPath, data(fromMember, false, next), "member");
+    assert.equal(memberProposal.status, 201, JSON.stringify(memberProposal.data));
+    assert.equal(memberProposal.data.contribution.status, "pending");
+    assert.equal(memberProposal.data.card.data.image, next);
+    assert.equal(await publicAssetStatus(fromMember), 404);
+    assert.equal(await publicAssetStatus(otherCard), 404);
+  });
+
 });
