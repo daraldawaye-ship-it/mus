@@ -39,6 +39,7 @@ import { MarketImageUpload, prepareMarketImage } from "../MarketImageUpload";
 import { MarketImagePicker } from "../MarketImagePicker";
 import { MarketProductImage } from "../MarketProductImage";
 import { hasMarketCardImage, marketCardImageVariant, MarketCardIcon } from "../MarketCardIcon";
+import { MarketMedicineSearchResult } from "../MarketMedicineSearchResult";
 import { ImagePreviewModal } from "../ImagePreviewModal";
 import { MarketStarRating } from "../MarketStarRating";
 import { MarketFriendReferral } from "../MarketFriendReferral";
@@ -591,9 +592,6 @@ export function RelationPicker({
         <div id={inputId+"-results"} role="listbox">
           {matches.map((card,index)=>{
             const english=typeof card.data.englishName==="string"?card.data.englishName.trim():"";
-            const distinctEnglish=!!english&&english.toLowerCase()!==card.name.trim().toLowerCase();
-            const composition=prescriptionResults?card.medicineListFacts?.composition?.trim():undefined;
-            const agent=prescriptionResults?card.medicineListFacts?.agent?.trim():undefined;
             return <button type="button" key={card.id}
             id={inputId+"-"+card.id}
             className={`medicine-market-lookup-result${compositionResults?" is-composition":""}${prescriptionResults?" is-prescription-medicine":""}${index===active?" is-active":""}`}
@@ -601,19 +599,14 @@ export function RelationPicker({
             disabled={disabled||!current}
             onMouseDown={event=>event.preventDefault()}
             onClick={()=>choose(card)}>
-            <MarketCardIcon card={card} />
-            <span className="medicine-market-lookup-result-names">
-              <strong dir={compositionResults||prescriptionResults?"auto":undefined}>{card.name}</strong>
-              {prescriptionResults
-                ? distinctEnglish&&<strong lang="en" dir="ltr">{english}</strong>
-                : typeof card.data.englishName==="string"&&english!==card.name.trim()&&
+            {prescriptionResults ? <MarketMedicineSearchResult card={card} showAgent /> : <>
+              <MarketCardIcon card={card} />
+              <span className="medicine-market-lookup-result-names">
+                <strong dir={compositionResults?"auto":undefined}>{card.name}</strong>
+                {typeof card.data.englishName==="string"&&english!==card.name.trim()&&
                   <small dir="ltr">{card.data.englishName}</small>}
-              {prescriptionResults&&(composition||agent)&&
-                <small className={`medicine-market-lookup-prescription-meta${composition&&agent?" has-both":""}`}>
-                  {composition&&<bdi dir="auto" title={composition}>{composition}</bdi>}
-                  {agent&&<bdi dir="auto" title={agent}>{agent}</bdi>}
-                </small>}
-            </span>
+              </span>
+            </>}
             {!compositionResults&&!prescriptionResults&&<small>#{card.id}</small>}
           </button>})}
           {(!current||data.isFetching||data.isPending)&&

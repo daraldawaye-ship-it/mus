@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { MarketCard } from "../../../packages/contracts/src/medicine-market";
 import { api, useSession } from "./api";
 import { Button, Dialog, Notice } from "./ui";
+import { MarketMedicineSearchResult } from "./MarketMedicineSearchResult";
+import { useMarketQuery } from "./market-query";
 
 type MarketCardsPage = { items: MarketCard[]; total: number; page: number; pageSize: number };
 
@@ -34,17 +36,15 @@ export function MarketMedicineLookup({
     enabled: !!user && !!value,
     staleTime: 60000,
   });
-  const results = useQuery({
+  const results = useMarketQuery<MarketCardsPage>({
     queryKey: ["market-medicine-link", user?.id, "search", search, page],
-    queryFn: ({ signal }) => api<MarketCardsPage>(
-      "/medicine-market/cards?" + new URLSearchParams({
-        kind: "medicine",
-        archived: "false",
-        q: search,
-        page: String(page),
-        pageSize: "20",
-      }), { signal },
-    ),
+    path: "/medicine-market/cards?" + new URLSearchParams({
+      kind: "medicine",
+      archived: "false",
+      q: search,
+      page: String(page),
+      pageSize: "20",
+    }),
     enabled: !!user && open && search.length > 0,
     staleTime: 15000,
   });
@@ -92,7 +92,7 @@ export function MarketMedicineLookup({
           <input
             id={searchId}
             type="search"
-            autoFocus
+            data-dialog-initial-focus
             autoComplete="off"
             value={query}
             onChange={(event) => { setQuery(event.target.value); setPage(1); }}
@@ -102,7 +102,7 @@ export function MarketMedicineLookup({
         </div>
         {search.length === 0 ? (
           <small className="muted">اكتب جزءًا من الاسم لعرض أصناف السوق.</small>
-        ) : results.isPending ? (
+        ) : results.isPending || (options.length === 0 && results.marketStatus?.refreshing) ? (
           <small className="muted">جارٍ البحث…</small>
         ) : results.isError ? (
           <Notice tone="error">تعذر البحث في أصناف السوق. أعد المحاولة.</Notice>
@@ -110,29 +110,17 @@ export function MarketMedicineLookup({
           <small className="muted">لا توجد أصناف مطابقة.</small>
         ) : (
           <>
-            <div role="list" aria-label="نتائج البحث في السوق"
-              style={{ display: "grid", gap: 4, maxHeight: "45vh", overflowY: "auto" }}>
-              {options.map((card) => {
-                const english = typeof card.data.englishName === "string"
-                  ? card.data.englishName.trim() : "";
-                return (
-                  <button type="button" role="listitem" key={card.id}
-                    onClick={() => { onChange(card.id); setOpen(false); }}
-                    style={{
-                      display: "flex", alignItems: "center", justifyContent: "space-between",
-                      gap: 8, width: "100%", padding: "7px 9px", textAlign: "start",
-                      border: "1px solid var(--border, #62717b)", borderRadius: 6,
-                      background: "transparent", color: "inherit", cursor: "pointer",
-                    }}>
-                    <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                      <strong>{card.name}</strong>
-                      {english && <small dir="ltr" style={{ textAlign: "start" }}>{english}</small>}
-                    </span>
-                    <small className="muted">{"#" + card.id}</small>
+            <ul className="market-medicine-link-results" aria-label="نتائج البحث في السوق">
+              {options.map((card) => (
+                <li key={card.id}>
+                  <button type="button"
+                    className="medicine-market-lookup-result is-prescription-medicine"
+                    onClick={() => { onChange(card.id); setOpen(false); }}>
+                    <MarketMedicineSearchResult card={card} />
                   </button>
-                );
-              })}
-            </div>
+                </li>
+              ))}
+            </ul>
             {total > 20 && (
               <div className="form-actions">
                 <Button variant="ghost" size="compact" disabled={page === 1}
