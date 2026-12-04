@@ -1535,7 +1535,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const archived = req.query.archived === "true";
       if (archived && !p.canModerate) deny();
       const sort = marketCardSortForKind(req.query.sort === undefined
-        ? (kind === null && v.q.trim() ? "recommended" : null)
+        ? (kind === "medicine" ? "updated" : null)
         : parse(z.enum(marketCardSortKeys), req.query.sort), kind);
       const words = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))];
       const patterns = words.map(word => `%${word.replace(/[\\%_]/g, "\\$&")}%`);

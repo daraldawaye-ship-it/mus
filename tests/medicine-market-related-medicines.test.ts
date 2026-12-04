@@ -13,7 +13,7 @@ import { marketCardSortKeys, type MarketCard, type MarketCardSort, type MarketKi
 test("related market cards page by exact relation and omit hidden cards and the current medicine", async t => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ["001_market.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql"]) {
+  for (const file of ["001_market.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql", "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql", "20261130_zz_market_private_notes.sql", "20261201_card_extended_relation_statistics.sql", "20261205_medicine_importance.sql"]) {
     await db.exec(await readFile("apps/api/market-migrations/" + file, "utf8"));
   }
   await db.exec("INSERT INTO users(id,display_name) VALUES(1,'Owner')");
@@ -152,7 +152,7 @@ test("related market cards page by exact relation and omit hidden cards and the 
   // Snapshot the complete filtered order, even when opened from a later page.
   // Sort aliases must work in the lightweight ID query as in the full catalog.
   const navigationSortKinds: Record<MarketCardSort, MarketKind> = {
-    updated: "medicine", created: "medicine", classificationOrder: "drug-classification",
+    updated: "medicine", created: "medicine", recommended: "medicine", classificationOrder: "drug-classification",
     opens: "medicine", comments: "medicine", likes: "medicine", ratingAverage: "medicine", ratingCount: "medicine",
     medicines: "composition", compositions: "scientific-name", scientificNames: "composition", agents: "composition",
     manufacturers: "agent", alternatives: "medicine", prescriptions: "medicine", questions: "composition",
