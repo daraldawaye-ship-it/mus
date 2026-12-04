@@ -6881,7 +6881,14 @@ a.notification-quick-title:hover { text-decoration: underline; }
   font-size:1rem;font-weight:700;text-align:start;
 }
 .medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-prescription-meta {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;
   font-size:.75rem;text-align:start;
+}
+.medicine-market-lookup-result.is-prescription-medicine .medicine-market-lookup-prescription-meta.has-both {
+  grid-template-columns:minmax(0,7fr) minmax(0,3fr);
+}
+.medicine-market-lookup-prescription-meta > bdi {
+  min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
 }
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names {flex:1;overflow:visible;}
 .medicine-market-lookup-result.is-composition .medicine-market-lookup-result-names :is(strong,small) {

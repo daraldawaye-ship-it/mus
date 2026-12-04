@@ -558,10 +558,9 @@ export function RelationPicker({
                 : typeof card.data.englishName==="string"&&english!==card.name.trim()&&
                   <small dir="ltr">{card.data.englishName}</small>}
               {prescriptionResults&&(composition||agent)&&
-                <small className="medicine-market-lookup-prescription-meta" title={[composition,agent].filter(Boolean).join(" | ")}>
-                  {composition&&<bdi>{composition}</bdi>}
-                  {composition&&agent&&" | "}
-                  {agent&&<bdi>{agent}</bdi>}
+                <small className={`medicine-market-lookup-prescription-meta${composition&&agent?" has-both":""}`}>
+                  {composition&&<bdi dir="auto" title={composition}>{composition}</bdi>}
+                  {agent&&<bdi dir="auto" title={agent}>{agent}</bdi>}
                 </small>}
             </span>
             {!compositionResults&&!prescriptionResults&&<small>#{card.id}</small>}
