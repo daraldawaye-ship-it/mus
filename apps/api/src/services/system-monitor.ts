@@ -1,8 +1,40 @@
 import type { Pool } from "pg";
 import { HttpError } from "../errors.ts";
 
+type DiskCapacity = { gb: number | null; source: string };
+const capacityCache = new Map<string, { at: number; value: DiskCapacity }>();
+
+/** The fixed fallback is a last-confirmed allocation, not live disk usage.
+ * Never expose the API key or return an unlabelled stale value. */
+export async function renderDiskCapacity(resourceId: string, fallbackGB: number): Promise<DiskCapacity> {
+  const token = process.env.RENDER_API_KEY?.trim();
+  const fallback: DiskCapacity = {
+    gb: Number.isFinite(fallbackGB) && fallbackGB > 0 ? fallbackGB : null,
+    source: "last-confirmed-configured"
+  };
+  if (!token) return fallback;
+  const cached = capacityCache.get(resourceId);
+  if (cached && Date.now() - cached.at < 300000) return cached.value;
+  try {
+    const response = await fetch("https://api.render.com/v1/postgres/" + encodeURIComponent(resourceId), {
+      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      signal: AbortSignal.timeout(4500), redirect: "error"
+    });
+    if (!response.ok) throw new Error("render_capacity_unavailable");
+    const data = await response.json() as { diskSizeGB?: number; diskSizeGb?: number; id?: string };
+    const gb = data.diskSizeGB ?? data.diskSizeGb;
+    if (data.id !== resourceId || typeof gb !== "number" || !Number.isFinite(gb) || gb <= 0) throw new Error("invalid_render_capacity");
+    const value: DiskCapacity = { gb, source: "render-api" };
+    capacityCache.set(resourceId, { at: Date.now(), value });
+    return value;
+  } catch {
+    const value = cached ? { gb: cached.value.gb, source: "render-api-stale" } : fallback;
+    return value;
+  }
+}
+
 /** Read-only, bounded PostgreSQL statistics. Row counts are catalog estimates unless requested explicitly. */
-export async function databaseMonitor(pool: Pool, name: string, capacityGB = 5) {
+export async function databaseMonitor(pool: Pool, name: string, capacityGB: number | null, capacitySource: string) {
   const [summary, tables] = await Promise.all([
     pool.query([
       "SELECT current_database() AS name, current_schema() AS schema,",
@@ -32,10 +64,10 @@ export async function databaseMonitor(pool: Pool, name: string, capacityGB = 5) 
   ]);
   const row = summary.rows[0];
   const used = Number(row.database_bytes);
-  const cap = capacityGB > 0 ? capacityGB * 1e9 : null;
+  const cap = capacityGB !== null && Number.isFinite(capacityGB) && capacityGB > 0 ? capacityGB * 1e9 : null;
   return {
     name, database: row.name, schema: row.schema, measuredAt: new Date().toISOString(),
-    capacityBytes: cap, capacitySource: "render-configured-5gb",
+    capacityBytes: cap, capacitySource,
     databaseBytes: used, remainingBytes: cap === null ? null : Math.max(0, cap - used),
     summary: {
       tableCount: Number(row.table_count), estimatedRows: Number(row.estimated_rows),

@@ -7,7 +7,7 @@ import { medicineMarketRoutes, type MarketAccess } from "../routes-medicine-mark
 import { actor } from "../http.ts";
 import { deny, HttpError } from "../errors.ts";
 import { asUser, marketVerifier, type MarketContext } from "./transport.ts";
-import { databaseMonitor, exactTableCount } from "../services/system-monitor.ts";
+import { databaseMonitor, exactTableCount, renderDiskCapacity } from "../services/system-monitor.ts";
 import { ownerMarketSqlRoutes } from "./owner-sql.ts";
 import { productMarketLinkRoutes } from "./product-market-link.ts";
 import { interestStorageRoutes } from "./interest-storage.ts";
@@ -73,7 +73,8 @@ export function createMarketApp(pool: Pool, secret: string) {
   // Signed gateway identity is rechecked here. Never allow public market visitors to inspect infrastructure.
   app.get("/api/medicine-market/admin/monitor", async (req,res) => {
     if (!req.auth?.user.owner || req.auth.user.archived) return res.status(403).json({error:{code:"forbidden",message:"هذه الصفحة لمالك الموقع فقط"}});
-    res.json(await databaseMonitor(pool,"سوق الأدوية",Number(process.env.MARKET_DATABASE_DISK_GB ?? 5)));
+    const capacity = await renderDiskCapacity("dpg-dbjfh4ou01pc73fasu80-a", Number(process.env.MARKET_DATABASE_DISK_GB ?? 5));
+    res.json(await databaseMonitor(pool,"سوق الأدوية",capacity.gb,capacity.source));
   });
   app.get("/api/medicine-market/admin/monitor/count", async (req,res) => {
     if (!req.auth?.user.owner || req.auth.user.archived) return res.status(403).json({error:{code:"forbidden",message:"هذه الصفحة لمالك الموقع فقط"}});

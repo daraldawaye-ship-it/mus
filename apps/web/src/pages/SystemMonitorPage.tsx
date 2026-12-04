@@ -9,7 +9,7 @@ type TableStat = {
 };
 type DatabaseStats = {
  name:string; database:string;schema:string;measuredAt:string;capacityBytes:number|null;
- databaseBytes:number;remainingBytes:number|null;
+ databaseBytes:number;remainingBytes:number|null;capacitySource?:string;
  summary:{tableCount:number;estimatedRows:number;deadRows:number;indexBytes:number;connections:number;
  activeConnections:number;transactionsCommitted:number;transactionsRolledBack:number;
  deadlocks:number;cacheHits:number;blocksRead:number;postgresVersion:string};
@@ -32,7 +32,7 @@ const bytes = (n:number|null|undefined)=>{
 const since=(d:string|null)=>d?new Date(d).toLocaleString("ar-YE"):"—";
 const bar=(used:number,capacity:number|null)=>capacity&&capacity>0?
  <div style={{height:9,background:"var(--border-color, #d7dce3)",borderRadius:8,overflow:"hidden",marginTop:8}}>
-   <div style={{height:"100%",width:Math.min(100,100*used/capacity)+"%",background:used/capacity>.85?"#da8034":"#278cbd"}}/>
+   <div style={{height:"100%",width:Math.min(100,100*used/capacity)+"%",background:used/capacity>=.8?"#c33b30":used/capacity>=.7?"#da8034":"#278cbd"}}/>
  </div>:null;
 const MetricCard=({title,value,detail}:{title:string;value:string;detail?:string})=>
  <div style={{border:"1px solid var(--border-color, #d9dce1)",borderRadius:12,padding:14,minWidth:150,flex:"1 1 180px"}}>
@@ -70,6 +70,7 @@ export function SystemMonitorPage(){
   finally{setChecking(null);}
  };
  const data=db.data, rt=runtime.data, re=render.data;
+ const usage=data?.capacityBytes && data.capacityBytes>0 ? data.databaseBytes/data.capacityBytes : null;
  const snapshot=[
   ["النطاق الترددي المشمول","4.2 / 5 GB","84%"],
   ["دقائق Pipeline","87 / 500","17.4%"],
@@ -98,7 +99,7 @@ export function SystemMonitorPage(){
    <Card title={"حالة قاعدة بيانات "+data.name} description={"اسم القاعدة: "+data.database+" · آخر قياس: "+since(data.measuredAt)}>
     <div style={{display:"flex",flexWrap:"wrap",gap:10}}>
      <MetricCard title="حجم قاعدة البيانات" value={bytes(data.databaseBytes)} />
-     <MetricCard title="السعة المخصصة في Render" value={bytes(data.capacityBytes)} detail="السعة المسجلة عند إعداد المراقبة؛ راجع Render عند ترقية القرص"/>
+     <MetricCard title="السعة المخصصة في Render" value={data.capacityBytes===null?"غير متاح":number(data.capacityBytes/1e9)+" GB"} detail={data.capacitySource==="render-api"?"من Render API (ذاكرة مؤقتة حتى 5 دقائق)":data.capacitySource==="render-api-stale"?"آخر قراءة من Render؛ تعذر التحديث":"سعة آخر تحقق/إعداد؛ ليست قراءة حية من Render"}/>
      <MetricCard title="المتبقي التقريبي" value={bytes(data.remainingBytes)} />
      <MetricCard title="عدد الجداول" value={number(data.summary.tableCount)}/>
      <MetricCard title="إجمالي الصفوف التقريبي" value={number(data.summary.estimatedRows)}/>
@@ -107,7 +108,11 @@ export function SystemMonitorPage(){
      <MetricCard title="صفوف ميتة" value={number(data.summary.deadRows)}/>
     </div>
     {bar(data.databaseBytes,data.capacityBytes)}
-    <p style={{fontSize:13,opacity:.75}}>الحجم المحسوب هو PG_DATABASE_SIZE ويشمل البيانات والفهارس والأجزاء الداخلية. السعة المخصصة لا تساوي إجمالي الصفوف، والمقدار المتبقي تقريب مبني على حصة القرص.</p>
+    {usage!==null&&<p>نسبة حجم قاعدة البيانات إلى السعة المخصصة: {number(usage*100)}%</p>}
+    {usage!==null&&usage>=.8&&<Notice tone="error">تجاوز حجم قاعدة البيانات 80% من السعة المرجعية. راجع استهلاك القرص الفعلي على Render فورًا.</Notice>}
+    {usage!==null&&usage>=.7&&usage<.8&&<p style={{color:"#b46a21"}}>تنبيه مبكر: بلغ حجم قاعدة البيانات 70% من السعة المرجعية.</p>}
+    {data.capacitySource!=="render-api"&&<p style={{fontSize:13}}>السعة ليست مؤكدة لحظيًا؛ قارنها بلوحة Render قبل اتخاذ قرار مالي أو تشغيلي.</p>}
+    <p style={{fontSize:13,opacity:.75}}>الحجم المحسوب هو PG_DATABASE_SIZE ويشمل البيانات والفهارس والأجزاء الداخلية. السعة المخصصة لا تساوي إجمالي الصفوف، والمقدار المتبقي تقدير لا يشمل بالضرورة WAL وغيره؛ راجع نسبة امتلاء القرص الفعلية في Render.</p>
     <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
      <MetricCard title="المعاملات الناجحة" value={number(data.summary.transactionsCommitted)}/>
      <MetricCard title="المعاملات المتراجعة" value={number(data.summary.transactionsRolledBack)}/>

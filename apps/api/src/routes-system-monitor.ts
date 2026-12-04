@@ -4,7 +4,7 @@ import { readdir, stat, statfs } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { actor, handler } from "./http.ts";
 import { currentActor, ownerOnly } from "./policies/access.ts";
-import { databaseMonitor, exactTableCount } from "./services/system-monitor.ts";
+import { databaseMonitor, exactTableCount, renderDiskCapacity } from "./services/system-monitor.ts";
 
 const GB = 1e9;
 const runtimeRoot = resolve("dist/public");
@@ -53,7 +53,8 @@ export function systemMonitorRoutes(pool: Pool): Router {
   const router = Router();
   router.get("/system-monitor/main", handler(async (req,res) => {
     await owner(pool,req);
-    res.json(await databaseMonitor(pool,"الرئيسي",Number(process.env.MAIN_DATABASE_DISK_GB ?? 5)));
+    const capacity = await renderDiskCapacity("dpg-dbdltoo473hc73cqrkqg-a", Number(process.env.MAIN_DATABASE_DISK_GB ?? 10));
+    res.json(await databaseMonitor(pool,"الرئيسي",capacity.gb,capacity.source));
   }));
   router.get("/system-monitor/main/count",handler(async(req,res)=>{
     await owner(pool,req);
