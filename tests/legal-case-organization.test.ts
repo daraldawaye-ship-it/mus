@@ -16,7 +16,8 @@ test("organization preserves source data and case relationships enforce both per
     INSERT INTO users VALUES(1,'Owner','Owner',true,false,now()),(2,'Editor','Editor',false,false,now());
     CREATE TABLE general_table(general_table_id integer PRIMARY KEY);
     CREATE TABLE page_settings(page_key text,company_id integer,enabled boolean);
-    CREATE TABLE legal_case_access(case_id integer,user_id integer,role text);
+    CREATE TABLE user_site_traits(user_id int,traits text[]);
+  CREATE TABLE legal_case_access(case_id integer,user_id integer,role text);
     CREATE TABLE legal_records(id integer PRIMARY KEY,created_by integer NOT NULL DEFAULT 1,kind text NOT NULL DEFAULT 'document',sort_order integer DEFAULT 0,record_date date);
     CREATE TABLE legal_record_links(first_record_id integer,second_record_id integer);
     CREATE TABLE legal_record_cases(record_id integer,case_id integer);

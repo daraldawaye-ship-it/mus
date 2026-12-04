@@ -13,7 +13,8 @@ test("case editor uploads privately; only owner can remove a verified staging or
  await db.exec(`
  CREATE TABLE users(id int PRIMARY KEY);
  CREATE TABLE legal_cases(id int PRIMARY KEY,title text);
- CREATE TABLE legal_case_access(case_id int,user_id int,role text);
+ CREATE TABLE user_site_traits(user_id int,traits text[]);
+  CREATE TABLE legal_case_access(case_id int,user_id int,role text);
  CREATE TABLE page_settings(page_key text,company_id int,enabled bool);
  CREATE TABLE legal_records(id int PRIMARY KEY,kind text,body text,content_text text,source_issuer text,document_review jsonb);
  CREATE TABLE legal_record_cases(record_id int,case_id int);

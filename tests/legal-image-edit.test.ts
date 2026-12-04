@@ -43,7 +43,8 @@ test("legal image edits enforce all-case access, byte comparison and metadata-on
       (3,'Viewer','Viewer','member',false),(4,'Reporter','Reporter','member',false),(5,'Other','Other','member',false);
     CREATE TABLE legal_cases(id integer PRIMARY KEY,title text);
     INSERT INTO legal_cases VALUES(1,'Visible'),(2,'Private');
-    CREATE TABLE legal_case_access(case_id integer,user_id integer,role text);
+    CREATE TABLE user_site_traits(user_id int,traits text[]);
+  CREATE TABLE legal_case_access(case_id integer,user_id integer,role text);
     INSERT INTO legal_case_access VALUES(1,2,'editor'),(1,3,'viewer'),(1,4,'reporter');
     CREATE TABLE legal_records(id integer PRIMARY KEY,kind text,title text,body text,content_text text,
       revision integer DEFAULT 7,drive_file_id text DEFAULT 'original-drive',legacy_snapshot jsonb DEFAULT '{"kept":true}');
