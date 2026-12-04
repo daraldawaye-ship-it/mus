@@ -42,8 +42,8 @@ test("broadcast targets server-derived actual attendance or all active company e
   assert.match(route,/e\.user_id<>\$2/);
   assert.match(route,/NOT u\.archived AND NOT u\.suspended/);
   assert.match(route,/await companyAccess\(client,user,input\.companyId!\)/);
-  assert.match(route,/owner OR kind='admin'/);
-  assert.match(route,/AND id<>\$1/);
+  assert.match(route,/admin1NoticeRecipient\("u"\)/);
+  assert.match(route,/u\.id<>\$1 OR \$2::boolean/);
   assert.match(route,/companyScoped=input.kind/);
 });
 
