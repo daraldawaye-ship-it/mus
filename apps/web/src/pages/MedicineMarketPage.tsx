@@ -208,7 +208,7 @@ function MarketHeroPhoto({card,alt}:{card:MarketCard;alt:string}){
 const medicineMissingLabels = {
   dosageFormId:"إضافة الشكل الصيدلاني", compositionId:"إضافة تركيب",
   drugClassificationId:"إضافة تصنيف", agentId:"إضافة وكيل",
-  manufacturerId:"إضافة شركة مصنّعة", image:"إضافة صورة",
+  manufacturerId:"إضافة شركة مصنّعة", image:"إضافة صورة", englishName:"إضافة الاسم بالإنجليزي",
 } as const;
 type MedicineMissingField=keyof typeof medicineMissingLabels;
 
@@ -349,7 +349,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
     const classification=key==="drugClassificationId";
     if(!user&&isMarketMissingField(key)&&card.status==="published"&&!card.archived)
       return <Link className="market-medicine-tile-suggest" to={marketMissingFieldPath(card.id,key,false)}>
-        {marketMissingFieldLabel[key]}
+        {key==="englishName"?medicineMissingLabels[key]:marketMissingFieldLabel[key]}
       </Link>;
     if(!canAdd(key)||(classification&&!classificationTarget))
       return <span className="medicine-market-unset">—</span>;
@@ -363,6 +363,7 @@ function MedicineDetailHeading({card,onOpen,canAdd,onAdd,addPhoto}:{
       <h2><bdi>{card.name}</bdi>
         {english&&english.toLowerCase()!==card.name.trim().toLowerCase()&&<bdi lang="en" dir="ltr">{english}</bdi>}
       </h2>
+      {!english&&(canAdd("englishName")||(!user&&card.status==="published"&&!card.archived))&&missing("englishName")}
     </div>
     <div className={`medicine-market-medicine-overview${hasPhoto||showAddPhoto?" has-photo":""}`}>
       <dl className="medicine-market-medicine-relations">
