@@ -2,6 +2,7 @@ import { legalTaskState } from "../../../../packages/contracts/src/legal-task-st
 import { useMemo, useState, type FormEvent } from "react";
 import { MessageSquareText } from "lucide-react";
 import "./LegalTaskBoard.css";
+import { ScopedLegalFollowupReport } from "./LegalFollowupReport";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useScopeGuard, useSession } from "../api";
 import { Button, Card, Dialog, Field, Notice, Select } from "../ui";
@@ -18,6 +19,8 @@ export type LegalTaskPriority = {
 };
 type Task = LegalTaskPriority & {
   title: string;
+  can_edit?: boolean;
+  can_follow_up?: boolean;
   body: string;
   status: string;
   due_at: string | null;
@@ -102,7 +105,7 @@ type CaseInfo={title:string;case_number:string;agency:string;stage:string;status
 type Related={id:number;title:string;body:string};
 const dateValue=(v:string|null)=>v?new Date(v).toLocaleDateString("ar-YE",{timeZone:"Asia/Aden"}):"غير محدد";
 export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:number)=>void }) {
-  const { user } = useSession();
+  const { user, offlineMode } = useSession();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("open");
   const cache=useQueryClient();
@@ -177,7 +180,7 @@ export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:num
       ...task.cases.map(c=>c.title),...task.documents.map(d=>d.title)].join(" ").includes(search.trim());
   }), [query.data, query.error, filter, search]);
   const taskDetails=(task:Task)=><details className="legal-task-mobile-details"><summary>تفاصيل المهمة #{task.id}</summary>
-    {owner&&<Button size="compact" variant="secondary" onClick={()=>{onEdit(task.id);window.scrollTo({top:0});}}>تعديل المهمة الأصلية</Button>}
+    {(owner||(task.can_follow_up===true&&task.can_edit===true))&&<Button size="compact" variant="secondary" onClick={()=>{onEdit(task.id);window.scrollTo({top:0});}}>تعديل المهمة الأصلية</Button>}
     {task.assignee_name&&<p>المكلف · {task.assignee_name}</p>}
     {task.outcome&&<p className="legal-preserve">نتيجة الإنجاز ودليلها · {task.outcome}</p>}
     {task.latest_comment&&<p className="legal-preserve">آخر تعليق · {task.latest_comment}</p>}
@@ -187,7 +190,10 @@ export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:num
   const taskDate=(task:Task)=><><span>الموعد الأصلي · {dateValue(task.due_at)}</span>
     {task.original_next_hearing&&<div>موعد الجلسة المسجل · {dateValue(task.original_next_hearing)}</div>}
     {task.follow_up_required&&<div>تذكير اليوم بإدخال النتيجة</div>}</>;
-  return <Card title="جميع المهام — حسب الأولوية">
+  return <>
+    {!owner && user && !offlineMode && query.isSuccess && query.data.items.some(task=>task.can_follow_up===true) &&
+      <ScopedLegalFollowupReport tasks={query.data.items} checkedAt={query.dataUpdatedAt}/>}
+    <Card title="جميع المهام — حسب الأولوية">
     <div className="legal-actions">
       <Field label="بحث في المهام" value={search} onChange={event => setSearch(event.target.value)} />
       <Select label="تصفية المهام" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -295,5 +301,6 @@ export function LegalTaskBoard({ owner,onEdit }: { owner: boolean;onEdit:(id:num
         </div>}
       </div>}
     </Dialog>
-  </Card>;
+    </Card>
+  </>;
 }
