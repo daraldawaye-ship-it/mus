@@ -50,6 +50,7 @@ export const itemOptionsPresetFiltersSchema = z.object({
   // Decode old clients, but remove the retired flag from the saved output.
   excludeZero: z.boolean().optional(),
   excludeReviewed: z.boolean().default(false),
+  excludeMarketLinked: z.boolean().default(false),
   // Old saved presets without this field must keep the new safe default.
   excludeOrderStopped: z.boolean().default(true),
   // Drafts are stored on the current device; older presets default to excluding them.
