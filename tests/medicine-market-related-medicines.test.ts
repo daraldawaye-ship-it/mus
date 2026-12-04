@@ -119,7 +119,9 @@ test("related market cards page by exact relation and omit hidden cards and the 
     return [...first.items, ...second.items, ...last.items].map(item => item.id);
   }
 
-  const { englishName, ...card } = (await get(agent)).items[0]!;
+  const agentPage = await get(agent);
+  assert(agentPage.nextCursor);
+  const { englishName, ...card } = (await get(agent, agentPage.nextCursor)).items.find(item=>item.id===sampleId)!;
   const catalog = await fetch(`${root}?kind=medicine&q=${sampleId}`);
   assert.equal(catalog.status, 200);
   assert.deepEqual(card, (await catalog.json()).items[0]);
@@ -179,11 +181,13 @@ test("related market cards page by exact relation and omit hidden cards and the 
   await add("manufacturer", "Other direct manufacturer", {agentId: agent}, "published", true);
   assert.equal((await list("kind=agent&sort=manufacturers&pageSize=1")).items[0].id,agent);
   assert.equal((await detail(newAgent)).statistics.relations.manufacturers,0);
-  assert.deepEqual(await all(agent), [...related, agentOnly]);
+  const alphabetic = [0,1,10,11,12,13,14,15,16,17,18,19,2,20,21,22,23,24,25,26,27,28,29,3,30,31,32,33,34,35,36,37,38,39,4,40,5,6,7,8,9];
+  const agentRelated=alphabetic.map(i=>related[40-i]);
+  assert.deepEqual(await all(agent), [...agentRelated, agentOnly]);
   assert.deepEqual(await all(manufacturer), [...related, manufacturerOnly]);
   assert.deepEqual(await all(composition), [...related, medicine]);
   assert.deepEqual(await all(medicine), related);
-  assert.deepEqual(await navigation(agent), [...related, agentOnly]);
+  assert.deepEqual(await navigation(agent), [...agentRelated, agentOnly]);
   assert.deepEqual(await navigation(manufacturer), [...related, manufacturerOnly]);
   assert.deepEqual(await navigation(composition), [...related, medicine]);
   assert.deepEqual(await navigation(medicine, `&cursor=${related[19]}`), related);
@@ -195,7 +199,7 @@ test("related market cards page by exact relation and omit hidden cards and the 
   const pendingMaker = await add("manufacturer", "Pending maker", {}, "pending");
   const longerGroup = [];
   for (let i = 0; i < 22; i++) {
-    longerGroup.unshift(await add("medicine", `Group item ${i}`, {
+    longerGroup.push(await add("medicine", `Group item ${String(i).padStart(2,"0")}`, {
       agentId: newAgent, manufacturerId: i % 2 ? firstMaker : String(firstMaker),
     }));
   }
@@ -205,19 +209,28 @@ test("related market cards page by exact relation and omit hidden cards and the 
   const unassigned = await add("medicine", "Unassigned item", { agentId: newAgent, displayOrder: -2 });
   const unavailable = [];
   for (const manufacturerId of [archivedMaker, pendingMaker, newAgent, [firstMaker], "2147483648"]) {
-    unavailable.unshift(await add("medicine", `Unavailable maker item ${unavailable.length}`, {
+    unavailable.push(await add("medicine", `Unavailable maker item ${unavailable.length}`, {
       agentId: newAgent, manufacturerId,
     }));
   }
+  const ranked = await add("medicine","أول يدوي",{agentId:newAgent,manufacturerId:firstMaker,displayOrder:1,englishName:"Zulu"});
+  const ranked2 = await add("medicine","ثان يدوي",{agentId:newAgent,manufacturerId:firstMaker,displayOrder:1,englishName:"Alpha"});
+  const arabicZ = await add("medicine","يود",{agentId:newAgent,manufacturerId:firstMaker,englishName:" "});
+  const arabicA = await add("medicine","ألف",{agentId:newAgent,manufacturerId:firstMaker});
+  const eZulu=await add("medicine","اسم ي",{agentId:newAgent,manufacturerId:firstMaker,englishName:" zULU "});
+  const eBravo=await add("medicine","باء",{agentId:newAgent,manufacturerId:firstMaker,englishName:"Bravo"});
+  const eAlpha=await add("medicine","تاء",{agentId:newAgent,manufacturerId:firstMaker,englishName:"alpha"});
+  const eAlphaTie=await add("medicine","ألف مطابق",{agentId:newAgent,manufacturerId:firstMaker,englishName:"ALPHA"});
+  const firstMakerOrder=[ranked2,ranked,eAlphaTie,eAlpha,eBravo,eZulu,...longerGroup,arabicA,arabicZ];
   const groupedFirst = await get(newAgent);
-  assert.deepEqual(groupedFirst.items.map(item => item.id), longerGroup.slice(0, 20));
+  assert.deepEqual(groupedFirst.items.map(item => item.id), firstMakerOrder.slice(0, 20));
   assert.deepEqual(groupedFirst.manufacturers, [{ id: firstMaker, name: "Zeta" }]);
-  assert.equal(groupedFirst.nextCursor, longerGroup[19]);
+  assert.equal(groupedFirst.nextCursor, firstMakerOrder[19]);
   const groupedLast = await get(newAgent, groupedFirst.nextCursor!);
-  assert.deepEqual(groupedLast.items.map(item => item.id), [...longerGroup.slice(20), secondGroup, unassigned, ...unavailable]);
+  assert.deepEqual(groupedLast.items.map(item => item.id), [...firstMakerOrder.slice(20), secondGroup, unassigned, ...unavailable]);
   assert.deepEqual(groupedLast.manufacturers, [{ id: firstMaker, name: "Zeta" }, { id: secondMaker, name: "Alpha" }]);
   assert.equal(groupedLast.nextCursor, null);
-  assert.deepEqual(await navigation(newAgent), [...longerGroup, secondGroup, unassigned, ...unavailable]);
+  assert.deepEqual(await navigation(newAgent), [...firstMakerOrder, secondGroup, unassigned, ...unavailable]);
   assert.deepEqual((await get(otherComposition)).items.map(item => item.id), [anotherForm]);
   const classifiedFirst = await get(classification);
   assert.deepEqual(classifiedFirst.items.map(item => item.id), classified.slice(0, 10));
