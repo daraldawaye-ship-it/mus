@@ -1,3 +1,4 @@
+import { canUseMissingItemPhotos, missingItemPhotoPage } from "../../../../packages/contracts/src/missing-item-photo-shelves.ts";
 import {canManageAllLegalCases} from "./legal-followup-notification-scope.ts";
 import type { Request } from "express";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
@@ -243,6 +244,8 @@ export async function directoryEntries(
     const own = companyId ? localSetting : globalSetting;
     const isEnabled = enabled(definition.key);
     const canSeeColumnSettings = definition.key !== "company.table-column-defaults" || user.owner;
+    const canSeePhotoTask = definition.key !== missingItemPhotoPage ||
+      canUseMissingItemPhotos(companyId,user,[...userPositions]);
     return {
       ...definition,
       id: definition.key,
@@ -250,7 +253,7 @@ export async function directoryEntries(
       href: pageHref(definition, companyId),
       order: own?.sort_order ?? globalSetting?.sort_order ?? definition.order,
       visible:
-        canSeeColumnSettings &&
+        canSeeColumnSettings && canSeePhotoTask &&
         (globalSetting?.visible ?? definition.visible) &&
         (localSetting?.visible ?? true),
       enabled: isEnabled,
@@ -273,7 +276,7 @@ export async function directoryEntries(
         pageActions.map((action) => [
           action,
           isEnabled &&
-            canSeeColumnSettings &&
+            canSeeColumnSettings && canSeePhotoTask &&
             (definition.key !== "company.medical-payment-summary" || !user.suspended) &&
             !!definition.actions[action] &&
             (definition.scope !== "company" ||
@@ -538,6 +541,7 @@ export async function requestPageKeys(
     locations: "locations",
     items: "items",
     "item-statistics-report": "item-statistics-report",
+    "items-without-photos": "items-without-photos",
     "central-access": "central-access",
     "item-form-differences": "item-form-differences",
     "account-statistics-report": "account-statistics",

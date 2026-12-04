@@ -1,3 +1,4 @@
+import { itemsWithoutPhotosRoutes } from "./routes-items-without-photos.ts";
 import { slipReceiptRoutes } from "./routes-slip-receipts.ts";
 import { marketMaintenance } from "./market/gateway.ts";
 import { Router } from "express";
@@ -122,6 +123,7 @@ export function businessRoutes(pool: Pool, marketGateway?: Router, interestStora
     itemOptionsListRoutes(pool),
     itemOrderLevelsRoutes(pool),
     stoppedOrderItemsRoutes(pool),
+    itemsWithoutPhotosRoutes(pool),
     expiryAlertFollowUpRoutes(pool),
     orderDraftExportsRoutes(pool),
     publicRequestRoutes(pool),

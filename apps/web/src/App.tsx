@@ -1,3 +1,4 @@
+import { missingItemPhotoPage } from "../../../packages/contracts/src/missing-item-photo-shelves";
 import { finishMarketEntry, isMarketEntry } from "./app-install";
 import { MarketEntryLoading } from "./MarketEntryLoading";
 import { SlipMovementsPage } from "./pages/SlipMovementsPage";
@@ -308,6 +309,7 @@ const ItemOptionsListPage = lazy(() =>
 const ItemOrderLevelsPage = lazy(() =>
   import("./pages/ItemOrderLevelsPage").then(m=>({default:m.ItemOrderLevelsPage})),
 );
+const ItemsWithoutPhotosPage = lazy(() => import("./pages/ItemsWithoutPhotosPage").then(m=>({default:m.ItemsWithoutPhotosPage})));
 const StoppedOrderItemsPage = lazy(() =>
   import("./pages/StoppedOrderItemsPage").then(m=>({default:m.StoppedOrderItemsPage})),
 );
@@ -453,6 +455,7 @@ const companySections = [
   "item-options-list",
   "item-order-levels",
   "stopped-order-items",
+  "items-without-photos",
   "expired-items-follow-up",
   "expiring-items-follow-up",
   "item-order-drafts",
@@ -568,6 +571,7 @@ function Navigation({
     "company.item-options-list": <ListTree size={17} />,
     "company.item-order-levels": <Bell size={17} />,
     "company.stopped-order-items": <Package size={17} />,
+    [missingItemPhotoPage]: <Package size={17} />,
     "company.expired-items-follow-up": <Bell size={17} />,
     "company.expiring-items-follow-up": <Bell size={17} />,
     "company.purchase-comparison": <TableProperties size={17} />,
@@ -944,6 +948,10 @@ function CompanyContent({
     case "item-order-levels":
       return <Suspense fallback={<Notice>جارٍ تحميل متابعة حدود طلب الأصناف الخاصة…</Notice>}>
         <ItemOrderLevelsPage key={context.company.id} context={context}/>
+      </Suspense>;
+    case "items-without-photos":
+      return <Suspense fallback={<Notice>جارٍ تحميل صفحة أصناف بدون صور…</Notice>}>
+        <ItemsWithoutPhotosPage key={context.company.id} context={context}/>
       </Suspense>;
     case "stopped-order-items":
       return <Suspense fallback={<Notice>جارٍ تحميل الأصناف المتوقف طلبها…</Notice>}>
