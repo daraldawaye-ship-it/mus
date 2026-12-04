@@ -409,6 +409,8 @@ export function useMarketCardNavigation({ selected, card, scope, enabled, offlin
       openDetails: origin.openDetails,
     } }, preventScrollReset: true });
     const search = new URLSearchParams(current.location.search);
+    // Clear the visible search for the detail view; origin and source retain it.
+    search.delete("q");
     search.set("card", String(id));
     topTarget.current = id;
     navigate({ pathname: ROOT, search: search.toString() }, {
