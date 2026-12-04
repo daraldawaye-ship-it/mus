@@ -69,7 +69,13 @@ test("dedicated database preserves data and policies; outages never fall back to
     CREATE TABLE page_settings(page_key text, company_id integer, enabled boolean);
     CREATE TABLE audit_events(id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,actor_id integer,actor_name text,scope text,company_id integer,action text,target_type text,target_id integer,before_value jsonb,after_value jsonb,created_at timestamptz DEFAULT now());`);
   await core.exec(await readFile("apps/api/migrations/151_public_medicine_market.sql", "utf8"));
-  await market.exec(await readFile("apps/api/market-migrations/001_market.sql", "utf8"));
+  await core.exec(await readFile("apps/api/migrations/20261122_zz_user_site_traits.sql", "utf8"));
+  for (const file of ["001_market.sql", "20261116_card_statistics.sql", "20261117_card_rating_statistics.sql",
+    "20261120_drug_classification.sql", "20261127_agent_manufacturer_statistics.sql", "20261130_market_questions.sql",
+    "20261130_zz_market_private_notes.sql", "20261201_card_extended_relation_statistics.sql",
+    "20261205_medicine_importance.sql", "20261205_z_composition_archive_names.sql"]) {
+    await market.exec(await readFile("apps/api/market-migrations/" + file, "utf8"));
+  }
   const primary = adapter(core), isolated = adapter(market);
   // Historical source row: exact IDs, timestamp microseconds, nulls and decimals must survive copying.
   await core.query("INSERT INTO medicine_market_cards(kind,name,normalized_name,data,status,created_by,idempotency_key,created_at) VALUES('medicine','أصل','اصل',$1,'published',1,$2,'2026-10-29 12:01:02.123456+00')", [{ purchasePrice: "123.456789" }, randomUUID()]);
@@ -124,6 +130,37 @@ test("dedicated database preserves data and policies; outages never fall back to
   assert.equal((await market.query<{invoices:null;sessions:null}>("SELECT to_regclass('invoices') invoices, to_regclass('sessions') sessions")).rows[0].invoices, null);
   assert.equal((await call("GET", "/audit", "member")).status, 403);
   assert((await call("GET", "/audit", "owner")).data.total > 0);
+  const title = "Catalog fixture 5 mg Tablets";
+  const newComp = () => call("POST", "/cards", "owner", { kind: "composition", name: title, idempotencyKey: randomUUID() });
+  const original = await newComp();
+  assert.equal(original.status, 201, JSON.stringify(original));
+  const changeArchive = (card: { id: number; revision: number }, archived: boolean) =>
+    call("PATCH", `/cards/${card.id}/archive`, "owner", { archived, revision: card.revision });
+  const guardedArchive = () => call("PATCH", `/cards/${original.data.card.id}/archive`, "owner", {
+    archived: true, revision: original.data.card.revision, requireUnusedComposition: true,
+  });
+  await market.query("UPDATE medicine_market_cards SET data=jsonb_build_object('compositionId',$1::integer) WHERE id=$2", [original.data.card.id, cardId]);
+  const inUse = await guardedArchive();
+  assert.equal(inUse.status, 409);
+  assert.equal(inUse.data.error.code, "market_composition_in_use");
+  await market.query("UPDATE medicine_market_cards SET data=data-'compositionId' WHERE id=$1", [cardId]);
+  const archived = await guardedArchive();
+  assert.equal(archived.status, 200, JSON.stringify(archived));
+  assert.equal(archived.data.card.name, title);
+  const replacement = await newComp();
+  assert.equal(replacement.status, 201, JSON.stringify(replacement));
+  assert.notEqual(replacement.data.card.id, original.data.card.id);
+  assert.equal((await newComp()).status, 409, "two active compositions cannot share a name");
+  const clash = await changeArchive(archived.data.card, false);
+  assert.equal(clash.status, 409);
+  assert.equal(clash.data.error.code, "market_duplicate_name");
+  assert.equal((await call("GET", `/cards/${archived.data.card.id}`, "owner")).data.card.archived, true);
+  assert.equal((await changeArchive(replacement.data.card, true)).status, 200);
+  assert.equal((await changeArchive(archived.data.card, false)).status, 200);
+  const existingMedicine = await call("GET", `/cards/${cardId}`, "owner");
+  assert.equal((await changeArchive(existingMedicine.data.card, true)).status, 200);
+  assert.equal((await call("POST", "/cards", "owner", { ...input, idempotencyKey: randomUUID() })).status, 409,
+    "an archived non-composition still reserves its name");
   await remote.close();
   assert.equal((await call("GET", "/cards")).status, 503);
   assert.equal((await request(publicServer.url, "GET", "/sales-health")).status, 200);
