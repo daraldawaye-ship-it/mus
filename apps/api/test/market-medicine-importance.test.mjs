@@ -43,7 +43,7 @@ test("medicine importance updates, sorts before pagination and never discloses a
     await refresh(); assert.equal(await cached(high),11);
     await query("UPDATE medicine_market_cards SET archived=true WHERE id=$1",[third]);
     await refresh(); assert.equal(await cached(high),10);
-    const app=createMarketApp(db,secret);
+    const app=createMarketApp({query,connect:async()=>({query,release(){}})},secret);
     server=app.listen(0,"127.0.0.1"); await new Promise(resolve=>server.once("listening",resolve));
     const call=async(path,user=null,method="GET",value)=>{
       const body=value===undefined?"":JSON.stringify(value);
@@ -86,6 +86,22 @@ test("medicine importance updates, sorts before pagination and never discloses a
     await refresh();assert.equal(await cached(high),6);
     await query("UPDATE market_medicine_importance SET next_check=now()-interval '1 minute',score=42 WHERE card_id=$1",[lower]);
     await refresh();assert.equal(await cached(lower),0);
+    const freshComp=await card("composition","Generic definition test");
+    const realMaker=await card("manufacturer","Commercial manufacturer");
+    const groupItem=await card("medicine","Generic catalogue item",{compositionId:freshComp,agentId:63344,manufacturerId:63573});
+    const commercial=await card("medicine","Commercial product",{compositionId:freshComp,manufacturerId:realMaker});
+    const other=await card("medicine","Generic item of different composition",{compositionId:comp,agentId:63344,manufacturerId:63573});
+    const define=value=>call("/api/medicine-market/cards/"+freshComp+"/contributions",owner,"POST",
+      {fieldKey:"genericMedicineId",expectedValue:null,value,idempotencyKey:randomUUID(),source:"synthetic fixture"});
+    for(const id of [commercial,other]) {
+      const invalid=await define(id);
+      assert.equal(invalid.status,400);
+      assert.equal(invalid.body.error.code,"invalid_generic_medicine");
+    }
+    assert.equal((await define(groupItem)).status,201);
+    assert.equal((await one("SELECT data->>'genericMedicineId' AS generic FROM medicine_market_cards WHERE id=$1",[freshComp])).generic,String(groupItem));
+    await refresh();
+    assert.equal(await cached(groupItem),4); // linked composition + generic definition, no real agent in this fixture
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));
     await db.close();
