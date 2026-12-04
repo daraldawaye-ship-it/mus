@@ -1,3 +1,4 @@
+import { admin1NoticeRecipient } from "./services/admin1-notice-scope.ts";
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import type { Pool } from "pg";
@@ -147,11 +148,11 @@ export function quickMessagesRoutes(pool: Pool): Router {
       let recipients: {userId:number;employeeId:number|null}[];
       if (input.kind === "system_change" || input.kind === "app_manager") {
         // Deliver system-change requests to the sender too when they are a
-        // platform owner/admin, so their own submitted requests stay visible
+        // platform owner or currently holds the admin1 site trait, so their requests stay visible
         // in the public notification inbox. Other broadcasts still exclude
         // the sender and non-manager employees do not become recipients.
         const rows=(await client.query(
-          "SELECT id FROM users WHERE (owner OR kind='admin') AND NOT archived AND NOT suspended AND (id<>$1 OR $2::boolean) ORDER BY id LIMIT 251",
+          `SELECT u.id FROM users u WHERE ${admin1NoticeRecipient("u")} AND (u.id<>$1 OR $2::boolean) ORDER BY u.id LIMIT 251`,
           [user.id,input.kind === "system_change"],
         )).rows;
         recipients=rows.map(row=>({userId:row.id as number,employeeId:null}));

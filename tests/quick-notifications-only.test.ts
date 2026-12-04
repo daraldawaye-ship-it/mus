@@ -31,7 +31,7 @@ test("recipient targeting and message content live in notifications alone",()=>{
   assert.ok(route.includes("attendance_records ar"));
   assert.ok(route.includes("ar.checked_out_at IS NULL"));
   assert.ok(route.includes("AND e.active AND e.user_id<>$2"));
-  assert.ok(route.includes("owner OR kind='admin'"));
+  assert.ok(route.includes('admin1NoticeRecipient("u")'));
   assert.ok(route.includes("LIMIT 251"));
   assert.ok(route.includes("recipients.length>250"));
   assert.ok(route.includes("user_quick_messages"));
@@ -41,9 +41,9 @@ test("recipient targeting and message content live in notifications alone",()=>{
 });
 test("admin-authored system change requests appear in the sender's own inbox",()=>{
   const route=read("apps/api/src/routes-quick-messages.ts");
-  assert.ok(route.includes("(id<>$1 OR $2::boolean)"));
+  assert.ok(route.includes("(u.id<>$1 OR $2::boolean)"));
   assert.ok(route.includes('[user.id,input.kind === "system_change"]'));
-  assert.ok(route.includes("(owner OR kind='admin')"));
+  assert.ok(route.includes('admin1NoticeRecipient("u")'));
   assert.ok(route.includes('AND e.active AND e.user_id<>$2'));
 });
 test("recipient inbox is visible without chat page permission, company ID scopes preserved",()=>{

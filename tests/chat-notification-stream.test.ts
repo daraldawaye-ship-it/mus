@@ -111,4 +111,40 @@ test("chat notification streams consolidate old and new rows by room, with scope
   `);
   assert.equal(old.rows.length, 2);
   assert(old.rows.every(row => row.completed_at !== null));
+  // A recorded delivery is evidence of past targeting, not permanent access.
+  await db.exec(`
+    INSERT INTO notification_templates(code,scope,implemented,default_importance,default_notify_managers,default_position_keys,default_latest_only) VALUES
+      ('QUICK_SYSTEM_CHANGE','public',true,'high',false,'{}',false),
+      ('QUICK_APP_MANAGER','public',true,'high',false,'{}',false),
+      ('LEGAL_TASK_FOLLOWUP','public',true,'medium',false,'{}',false);
+    INSERT INTO user_site_traits VALUES(1,ARRAY['admin1','legalCasesFollowup']);
+    INSERT INTO notifications(company_id,code,recipient_user_id,subject_key,assigned) VALUES
+      (NULL,'QUICK_SYSTEM_CHANGE',1,'old-admin',true),
+      (NULL,'QUICK_APP_MANAGER',1,'old-manager',true),
+      (NULL,'LEGAL_TASK_FOLLOWUP',1,'legal-keep',true);
+  `);
+  const has = async (key: string, user = 1) => (await list(null,user)).some(r => r.subject_key === key);
+  for (const key of ["old-admin","old-manager","legal-keep"]) assert(await has(key));
+  await db.exec("UPDATE user_site_traits SET traits=ARRAY['legalCasesFollowup'] WHERE user_id=1");
+  assert.equal(await has("old-admin"), false);
+  assert.equal(await has("old-manager"), false);
+  assert(await has("legal-keep"));
+  assert(await has("chat-group:82:message:31"));
+  assert.equal((await db.query("SELECT id FROM notifications WHERE subject_key IN ('old-admin','old-manager')")).rows.length,2);
+  const adminNotice = (recipient: number, key: string) => emitNotification(client, {
+    code:"QUICK_SYSTEM_CHANGE",companyId:null,subjectUserId:recipient,explicitSubjectOnly:true,
+    subjectKey:key,eventKey:key,message:"Fixture admin notice",
+  });
+  await adminNotice(1,"not-sent");
+  assert.equal((await db.query("SELECT id FROM notifications WHERE subject_key='not-sent'")).rows.length,0);
+  await db.exec("UPDATE user_site_traits SET traits=ARRAY['admin1','legalCasesFollowup'] WHERE user_id=1; UPDATE users SET owner=true WHERE id=2");
+  assert(await has("old-admin"));
+  assert(await has("old-manager"));
+  await adminNotice(1,"new-admin");
+  await adminNotice(2,"owner");
+  assert(await has("new-admin"));
+  assert(await has("owner",2));
+  await db.exec("UPDATE users SET suspended=true WHERE id=1");
+  assert.equal(await has("old-admin"),false);
+
 });
