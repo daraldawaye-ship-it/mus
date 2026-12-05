@@ -540,7 +540,8 @@ export function RelationPicker({
   const searchError=data.error?errorMessage(data.error):data.marketStatus?.source!=="network"?data.marketStatus?.error:undefined;
   const compositionResults=kind==="composition";
   const prescriptionResults=prescriptionMedicine&&kind==="medicine";
-  const createAs=kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
+  const createAs=kind==="medicine"?"كصنف جديد":kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
+  const createMissing=onCreate&&verifiedEmpty&&search?()=>{setOpen(false);onCreate(search);}:null;
   const choose=(card:MarketCard)=>{
     onChange(card.id);setQuery("");setSearch("");setOpen(false);
     setPage(1);setActive(0);
@@ -577,6 +578,7 @@ export function RelationPicker({
           if(event.key==="Enter"){
             event.preventDefault();event.stopPropagation();
             if(expanded&&current&&!data.isFetching&&matches[active])choose(matches[active]);
+            else if(expanded&&prescriptionResults)createMissing?.();
           }
         }}
       />
@@ -616,8 +618,8 @@ export function RelationPicker({
           {current&&searchError&&
             <span className="medicine-market-lookup-status text-error">{searchError}</span>}
         </div>
-        {onCreate&&verifiedEmpty&&search&&<button type="button" className="medicine-market-lookup-create"
-          onClick={()=>{setOpen(false);onCreate(search);}}>
+        {createMissing&&<button type="button" className="medicine-market-lookup-create"
+          onMouseDown={event=>event.preventDefault()} onClick={createMissing}>
           <Plus size={16} aria-hidden="true"/> إضافة «<bdi>{search}</bdi>» {createAs}
         </button>}
         {current&&data.data&&data.data.total>20&&<div className="medicine-market-lookup-pages">
@@ -653,6 +655,77 @@ function normalizePrescriptionLine(value:unknown):PrescriptionLine {
 const emptyPrescriptionLine=():PrescriptionLine=>({kind:"medicine",id:null});
 const initialPrescriptionLines=():PrescriptionLine[]=>
   Array.from({length:4},emptyPrescriptionLine);
+
+/** A missing medicine can be proposed without leaving either prescription editor. */
+function PrescriptionLinePicker({kind,value,label,disabled,onChange}:{
+  kind:PrescriptionLine["kind"];value:number|null;label:string;
+  disabled:boolean;onChange:(id:number|null)=>void;
+}){
+  const {user}=useSession(),client=useQueryClient();
+  const guard=useScopeGuard("public:medicine-market:prescription-create-item");
+  const [name,setName]=useState<string|null>(null);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [pickerVersion,setPickerVersion]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const retry=useRef<{name:string;key:string}|null>(null);
+  const canCreate=kind==="medicine"&&!!user&&!user.suspended&&!user.archived;
+  async function submit(event:FormEvent){
+    event.preventDefault();
+    event.stopPropagation();
+    const proposed=name?.trim();
+    if(!proposed||proposed.length>300||!canCreate||disabled||inFlight.current||!guard.isCurrent())return;
+    inFlight.current=true;setBusy(true);setError("");
+    try{
+      const prior=retry.current;
+      if(prior?.name!==proposed){
+        const q=new URLSearchParams({kind:"medicine",q:proposed,page:"1",pageSize:"20"});
+        const matches=await api<Page<MarketCard>>(`${ROOT}/cards?${q}`,{
+          marketRequireNetwork:true,signal:guard.signal,
+        });
+        if(!guard.isCurrent())return;
+        if(matches.total>0){setError("ظهرت نتائج مطابقة. ارجع للبحث واختر الصنف الموجود.");return;}
+      }
+      const key=prior?.name===proposed?prior.key:crypto.randomUUID();
+      retry.current={name:proposed,key};
+      const {card:created}=await api<{card:MarketCard}>(`${ROOT}/cards`,{
+        method:"POST",body:{kind:"medicine",name:proposed,idempotencyKey:key},
+        marketRequireNetwork:true,signal:guard.signal,
+      });
+      if(!guard.isCurrent())return;
+      retry.current=null;setName(null);setPickerVersion(version=>version+1);
+      if(created.kind==="medicine"&&created.status==="published"&&!created.archived)onChange(created.id);
+      else setNotice("أُرسل اسم الصنف للمراجعة. لم يُربط بالوصفة بعد.");
+      void client.invalidateQueries({queryKey:["medicine-market",user.id]});
+    }catch(cause){
+      if(guard.isCurrent())setError(errorMessage(cause));
+    }finally{
+      inFlight.current=false;
+      if(guard.isCurrent())setBusy(false);
+    }
+  }
+  const close=()=>{if(!inFlight.current)setName(null);};
+  return <>
+    <RelationPicker key={pickerVersion} kind={kind} prescriptionMedicine label={label} minChars={1}
+      value={value} disabled={disabled||busy} onChange={id=>{setNotice("");onChange(id);}}
+      onCreate={canCreate&&!disabled?text=>{setError("");setNotice("");setName(text);}:undefined}/>
+    {notice&&<small className="medicine-market-muted" role="status">{notice}</small>}
+    {name!==null&&createPortal(<Dialog open title="إضافة اسم صنف" onClose={close}
+      className="medicine-market-dialog">
+      <form className="stack" onSubmit={event=>void submit(event)}>
+        <Field label="اسم الصنف" value={name} data-dialog-initial-focus autoFocus required maxLength={300}
+          disabled={busy} onChange={event=>setName(event.target.value)}/>
+        <small className="medicine-market-muted">يُربط بالسطر الحالي إذا نُشر مباشرة.</small>
+        {(error||name.trim().length>300)&&<Notice tone="error">{error||"اختصر اسم الصنف إلى 300 حرف أو أقل."}</Notice>}
+        <div className="page-actions">
+          <Button type="submit" disabled={busy||!name.trim()||name.trim().length>300}>{busy?"جارٍ الحفظ…":"إضافة وربط"}</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={close}>إلغاء</Button>
+        </div>
+      </form>
+    </Dialog>,document.body)}
+  </>;
+}
 
 function PrescriptionLinesEditor({
   value,onChange,disabled,
@@ -700,10 +773,10 @@ function PrescriptionLinesEditor({
             onClick={()=>changeMode(index,"composition")}>التركيب</button>
         </div>
       </div>
-      <RelationPicker key={row.kind}
-        kind={row.kind} prescriptionMedicine
+      <PrescriptionLinePicker key={row.kind}
+        kind={row.kind}
         label={(row.kind==="composition"?"تركيب":"صنف")+" السطر "+(index+1)}
-        minChars={1} value={row.id} disabled={disabled}
+        value={row.id} disabled={disabled}
         onChange={id=>onChange(rows.map((v,i)=>i===index?{...v,id}:v))}/>
     </div>)}
   </div>;
@@ -812,9 +885,9 @@ export function PrescriptionLinesInline({card,canEdit,disabled,onOpen}:{
                   aria-pressed={draft[index].kind==="composition"} disabled={busy}
                   onClick={()=>updateRow(index,{kind:"composition",id:null})}>التركيب</button>
               </div>
-              <RelationPicker key={draft[index].kind}
-                kind={draft[index].kind} prescriptionMedicine label={"بحث السطر "+(index+1)}
-                minChars={1} value={draft[index].id} disabled={busy}
+              <PrescriptionLinePicker key={draft[index].kind}
+                kind={draft[index].kind} label={"السطر "+(index+1)}
+                value={draft[index].id} disabled={busy}
                 onChange={id=>updateRow(index,{...draft[index],id},false)}/>
               {error&&<Notice tone="error">{error}</Notice>}
               <div className="medicine-market-inline-actions">
