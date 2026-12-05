@@ -36,7 +36,7 @@ try {
   await server.listen();
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE, args: ["--no-sandbox"] });
   for (const width of [390, 1280]) {
-    for (const scenario of ["publish", "pending", "duplicate"]) {
+    for (const scenario of ["publish", "pending", "duplicate", "offline"]) {
       const page = await browser.newPage({ viewport: { width, height: 820 }, isMobile: width === 390, hasTouch: width === 390 });
       const actions = [], pageErrors = [];
       let attempts = 0;
@@ -54,7 +54,18 @@ try {
             const status = scenario === "pending" ? "pending" : "published";
             return send({ card: { ...medicine, status } });
           }
-          if (url.searchParams.get("kind") === "medicine" && url.searchParams.get("q") === "اسم للاختبار") attempts++;
+          if (url.searchParams.get("kind") === "medicine" && url.searchParams.get("q") === "اسم للاختبار") {
+            assert.equal(url.searchParams.get("lookup"),"prescription");
+            attempts++;
+          }
+          if (url.searchParams.get("kind") === "composition") assert.equal(url.searchParams.get("lookup"),null);
+          if (scenario === "offline" && url.searchParams.get("kind") === "medicine") {
+            assert.equal(url.searchParams.get("lookup"),"prescription");
+            const items=[{ ...medicine, data: { englishName: "Test brand" },
+              medicineListFacts: { agent: "وكيل تجريبي", composition: "Paracetamol",
+                prescriptionRelationTerms: ["Acetaminophen"] } }];
+            return send({ items, total: 1, page: 1, pageSize: 20 });
+          }
           const items = scenario === "duplicate" && url.searchParams.get("kind") === "medicine" && attempts > 1 ? [medicine] : [];
           return send({ items, total: items.length, page: 1, pageSize: 20 });
         }
@@ -71,6 +82,23 @@ try {
       await page.goto(`http://127.0.0.1:${server.httpServer.address().port}${path}`);
       await page.getByRole("button", { name: "تعديل السطر 1" }).press("Enter");
       const search = page.getByRole("combobox");
+      if (scenario === "offline") {
+        await search.fill("وكيل تجريبي");
+        await page.getByRole("option", { name: /Test brand/ }).waitFor();
+        await page.context().setOffline(true);
+        await page.waitForFunction(() => !navigator.onLine);
+        await search.fill("Acetaminophen test");
+        await page.getByRole("option", { name: /Test brand/ }).waitFor();
+        await page.getByText("نتائج من الأصناف المحفوظة على الجهاز").waitFor();
+        await search.fill("unseen missing");
+        await page.getByText("لا توجد مطابقات في البيانات المحفوظة").waitFor();
+        assert.equal(await page.getByRole("button",{name:/كصنف جديد/}).count(),0);
+        assert.deepEqual(actions,[]);
+        assert.deepEqual(pageErrors,[]);
+        await page.close();
+        console.log(width, scenario, "OK");
+        continue;
+      }
       await search.fill("اسم للاختبار");
       await page.getByRole("button", { name: /إضافة.*كصنف جديد/ }).click();
       const dialog = page.getByRole("dialog", { name: "إضافة اسم صنف" });

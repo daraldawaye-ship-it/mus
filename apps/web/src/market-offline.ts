@@ -143,8 +143,10 @@ export function isMarketCachePath(path: string): boolean {
       (!params.has("cursor") || positive(params.get("cursor"))) &&
       (!params.has("view") || isMarketRelatedView(params.get("view")));
   if (pathname !== `${ROOT}/cards`) return false;
-  return keys.every(key => ["kind", "q", "page", "pageSize", "archived", "sort"].includes(key)) &&
+  return keys.every(key => ["kind", "q", "page", "pageSize", "archived", "sort", "lookup"].includes(key)) &&
     (!params.has("kind") || params.get("kind") === "" || (marketKinds as readonly string[]).includes(params.get("kind")!)) &&
+    (!params.has("lookup") || params.get("lookup") === "prescription" &&
+      params.get("kind") === "medicine" && params.get("archived") !== "true") &&
     (params.get("q") ?? "").length <= 200 &&
     (!params.has("page") || positive(params.get("page"), 1000000)) &&
     (!params.has("pageSize") || positive(params.get("pageSize"), 100)) &&
@@ -395,13 +397,27 @@ export function searchSavedMarketCards(cards: readonly MarketCard[], path: strin
   const words = [...new Set(query.split(/\s+/).filter(Boolean))];
   const archived = params.get("archived") === "true";
   const page = Number(params.get("page") ?? 1), pageSize = Number(params.get("pageSize") ?? 20);
+  const prescriptionLookup = params.get("lookup") === "prescription" && kind === "medicine" && !archived;
+  const publishedRelated = prescriptionLookup ? new Map(cards
+    .filter(item => item.status === "published" && !item.archived &&
+      (item.kind === "agent" || item.kind === "composition")).map(item => [item.id, item])) : null;
   const sort = marketCardSortForKind(params.get("sort"), kind);
   const dateField = sort === "created" ? "createdAt" : "updatedAt";
   const matchesQuery = (item: MarketCard) => {
     if (!words.length || String(item.id) === query) return true;
-    const fields = [item.name, item.data.arabicSearchKey, item.data.englishName, item.data.keywords,
-      item.kind === "medicine" ? item.data.productDetails : item.kind === "composition" ? item.data.compositionDescription : null].map(normalizedText);
-    return words.every(word => fields.some(value => value.includes(word)));
+    const fields: unknown[] = [item.name, item.data.arabicSearchKey, item.data.englishName, item.data.keywords,
+      item.kind === "medicine" ? item.data.productDetails : item.kind === "composition" ? item.data.compositionDescription : null];
+    if (publishedRelated) {
+      const facts = item.medicineListFacts;
+      const comp = publishedRelated.get(Number(item.data.compositionId));
+      const agent = publishedRelated.get(Number(item.data.agentId));
+      fields.push(comp?.name ?? facts?.composition, comp?.data.keywords,
+        comp?.data.englishName, comp?.data.arabicSearchKey,
+        agent?.name ?? facts?.agent, agent?.data.englishName, agent?.data.arabicSearchKey,
+        ...(facts?.prescriptionRelationTerms ?? []));
+    }
+    const text = fields.map(normalizedText);
+    return words.every(word => text.some(value => value.includes(word)));
   };
   // A saved page preserves server order. For an offline-only search, match
   // names first without retaining the owner's secret numerical score.

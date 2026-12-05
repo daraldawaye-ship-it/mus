@@ -278,6 +278,8 @@ export interface MarketMedicineListFacts {
   classification: string | null;
   agent: string | null;
   manufacturer?: string | null;
+  /** Public aliases from the related cards, for cached prescription searches. */
+  prescriptionRelationTerms?: string[];
 }
 export interface MarketCard {
   id: number;

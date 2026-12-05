@@ -526,10 +526,12 @@ export function RelationPicker({
       viewport?.removeEventListener("scroll",position);
     };
   },[expanded,search,page,inputId,prescriptionMedicine]);
+  const prescriptionResults=prescriptionMedicine&&kind==="medicine";
   const data=useMarketQuery<Page<MarketCard>>({
-    queryKey:["medicine-market",user?.id,"lookup",kind,search,page],
+    queryKey:["medicine-market",user?.id,"lookup",kind,search,page,prescriptionResults],
     path: `${ROOT}/cards?${new URLSearchParams({
       kind,q:search,page:String(page),pageSize:"20",
+      ...(prescriptionResults?{lookup:"prescription"}:{}),
     })}`,
     enabled:expanded&&current&&search.length>=minChars,
     staleTime:30000,
@@ -539,7 +541,6 @@ export function RelationPicker({
   const verifiedEmpty=noResults&&data.marketStatus?.source==="network"&&!data.marketStatus.refreshing;
   const searchError=data.error?errorMessage(data.error):data.marketStatus?.source!=="network"?data.marketStatus?.error:undefined;
   const compositionResults=kind==="composition";
-  const prescriptionResults=prescriptionMedicine&&kind==="medicine";
   const createAs=kind==="medicine"?"كصنف جديد":kind==="manufacturer"?"كشركة مصنّعة":kind==="composition"?"كتركيب":"كوكيل";
   const createMissing=onCreate&&verifiedEmpty&&search?()=>{setOpen(false);onCreate(search);}:null;
   const choose=(card:MarketCard)=>{
@@ -558,7 +559,7 @@ export function RelationPicker({
         placeholder={minChars===0
           ?"اختر "+label+" أو اكتب للبحث"
           :minChars===1
-          ?"اكتب اسم الصنف لتظهر النتائج مباشرة"
+          ?"ابحث بالاسم أو مفاتيح البحث أو الوكيل أو التركيب"
           :"اكتب ثلاثة أحرف أو أكثر للبحث عن "+label}
         value={query} disabled={disabled}
         onFocus={()=>setOpen(true)}
@@ -614,7 +615,9 @@ export function RelationPicker({
           {(!current||data.isFetching||data.isPending)&&
             <span className="medicine-market-lookup-status">جارٍ البحث…</span>}
           {noResults&&!searchError &&
-            <span className="medicine-market-lookup-status">لا توجد نتائج مطابقة</span>}
+            <span className="medicine-market-lookup-status">{prescriptionResults&&data.marketStatus?.source==="saved" ? "لا توجد مطابقات في البيانات المحفوظة" : "لا توجد نتائج مطابقة"}</span>}
+          {prescriptionResults&&matches.length>0&&data.marketStatus?.source==="saved"&&data.marketStatus.partial&&
+            <span className="medicine-market-lookup-status">نتائج من الأصناف المحفوظة على الجهاز</span>}
           {current&&searchError&&
             <span className="medicine-market-lookup-status text-error">{searchError}</span>}
         </div>
@@ -680,7 +683,7 @@ function PrescriptionLinePicker({kind,value,label,disabled,onChange}:{
     try{
       const prior=retry.current;
       if(prior?.name!==proposed){
-        const q=new URLSearchParams({kind:"medicine",q:proposed,page:"1",pageSize:"20"});
+        const q=new URLSearchParams({kind:"medicine",q:proposed,page:"1",pageSize:"20",lookup:"prescription"});
         const matches=await api<Page<MarketCard>>(`${ROOT}/cards?${q}`,{
           marketRequireNetwork:true,signal:guard.signal,
         });
