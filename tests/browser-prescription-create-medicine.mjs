@@ -55,7 +55,7 @@ try {
             return send({ card: { ...medicine, status } });
           }
           if (url.searchParams.get("kind") === "medicine" && url.searchParams.get("q") === "اسم للاختبار") attempts++;
-          const items = scenario === "duplicate" && attempts > 1 ? [medicine] : [];
+          const items = scenario === "duplicate" && url.searchParams.get("kind") === "medicine" && attempts > 1 ? [medicine] : [];
           return send({ items, total: items.length, page: 1, pageSize: 20 });
         }
         if (url.pathname === "/api/medicine-market/cards/70/contributions") {
