@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import type { Request, Router } from "express";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
@@ -34,7 +36,92 @@ function requirePharmacyOwner(req: Request, user: User, companyId: number) {
     throw new HttpError(403, "forbidden", "ضغط الصورة الخاصة بالصنف متاح لمالك صيدلية دار الدواء");
 }
 
+
+export const itemPhotoCropPath = "/companies/:companyId/items/:itemId/photo-crop";
+export const itemPhotoCropSchema = z.object({
+  expectedImageId: z.uuid(),
+  sourceWidth: z.int().positive(),
+  sourceHeight: z.int().positive(),
+  left: z.int().nonnegative(),
+  top: z.int().nonnegative(),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  clockwise: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+}).strict();
+
+async function eligiblePhoto(db: PoolClient, companyId: number, itemId: number, expectedId?: string, lock = false) {
+  const row = await db.query<{image_id:string; original_bytes:Buffer; tagged:boolean}>(`
+    SELECT i.image_id, m.original_bytes,
+           strpos(coalesce(i.administrative_notes,''),'(تم_للقص)')>0 AS tagged
+    FROM items i JOIN media_assets m ON m.id=i.image_id AND m.company_id=i.company_id AND m.purpose='item'
+    WHERE i.company_id=$1 AND i.id=$2 AND ($3::uuid IS NULL OR i.image_id=$3)
+    ${lock ? "FOR UPDATE OF i,m" : ""}`, [companyId,itemId,expectedId ?? null]);
+  if (!row.rows[0]) throw conflict();
+  if (row.rows[0].tagged) throw new HttpError(409, "already_cropped", "سبق وسم هذا الصنف للقص");
+  return row.rows[0];
+}
+
+const rasterOptions = { limitInputPixels: 30_000_000, pages: 1 };
+
+async function displaySize(bytes: Buffer) {
+  const m = await sharp(bytes, rasterOptions).metadata();
+  const swap = (m.orientation ?? 1) >= 5;
+  return {width: swap ? m.height : m.width, height: swap ? m.width : m.height};
+}
+
+function registerItemPhotoCrop(router: Router, pool: Pool) {
+  router.get(itemPhotoCropPath, handler(async (req,res) => {
+    const itemId = id(req.params.itemId);
+    const photo = await mutateMaster(pool,req,"items.manage",async (db,user,companyId) => {
+      requirePharmacyOwner(req,user,companyId);
+      return eligiblePhoto(db,companyId,itemId);
+    });
+    const bytes = Buffer.from(photo.original_bytes);
+    const size = await displaySize(bytes);
+    const preview = await sharp(bytes,rasterOptions).rotate()
+      .resize(512,512,{fit:"inside",withoutEnlargement:true}).webp({quality:76}).toBuffer();
+    res.set("Cache-Control","private, no-store").json({itemId,imageId:photo.image_id,...size,
+      dataUrl:"data:image/webp;base64,"+preview.toString("base64")});
+  }));
+  router.post(itemPhotoCropPath, handler(async (req,res) => {
+    const itemId = id(req.params.itemId);
+    const input = parse(itemPhotoCropSchema,req.body);
+    const source = await mutateMaster(pool,req,"items.manage",async (db,user,companyId) => {
+      requirePharmacyOwner(req,user,companyId);
+      return eligiblePhoto(db,companyId,itemId,input.expectedImageId);
+    });
+    const bytes = Buffer.from(source.original_bytes);
+    const size = await displaySize(bytes);
+    const {left,top,width,height,clockwise} = input;
+    if (size.width !== input.sourceWidth || size.height !== input.sourceHeight ||
+        left+width>size.width || top+height>size.height)
+      throw new HttpError(409,"crop_bounds","حدود القص لا تطابق الصورة الأصلية");
+    // Crop in the visually upright original coordinate system. Apply manual rotation afterwards.
+    const extracted = await sharp(bytes,rasterOptions).rotate().extract({left,top,width,height})
+      .png().timeout({seconds:5}).toBuffer();
+    const rotated = clockwise ? await sharp(extracted,rasterOptions).rotate(clockwise).png().toBuffer() : extracted;
+    const variants = await buildMarketImageVariants(rotated,{medicine:true});
+    const result = await mutateMaster(pool,req,"items.manage",async (db,user,companyId) => {
+      requirePharmacyOwner(req,user,companyId);
+      const current = await eligiblePhoto(db,companyId,itemId,input.expectedImageId,true);
+      if (!Buffer.from(current.original_bytes).equals(bytes)) throw conflict();
+      const imageId = randomUUID();
+      await db.query(`INSERT INTO media_assets(id,purpose,company_id,uploaded_by,original_mime,thumbnail_mime,original_bytes,thumbnail_bytes)
+        VALUES ($1,'item',$2,$3,'image/webp','image/webp',$4,$5)`,[imageId,companyId,user.id,variants.preview,variants.icon]);
+      await db.query("UPDATE items SET image_id=$1,revision=revision+1,updated_at=clock_timestamp() WHERE company_id=$2 AND id=$3",
+        [imageId,companyId,itemId]);
+      await audit(db,user,"media.upload","media",null,null,{id:imageId,purpose:"item",bytes:variants.preview.length},companyId);
+      await audit(db,user,"item.field.update","item",itemId,{field:"imageId",label:"الصورة",value:input.expectedImageId},
+        {field:"imageId",label:"الصورة",value:imageId,crop:{left,top,width,height,clockwise}},companyId);
+      return {itemId,imageId,originalImageId:input.expectedImageId,width:variants.previewWidth,
+        height:variants.previewHeight,bytes:variants.preview.length};
+    });
+    res.json(result);
+  }));
+}
+
 export function registerItemImageCompression(router: Router, pool: Pool) {
+  registerItemPhotoCrop(router,pool);
   router.post(itemImageCompressPath, handler(async (req,res) => {
     const itemId = id(req.params.itemId);
     const {expectedImageId: imageId} = parse(itemImageCompressSchema,req.body);
