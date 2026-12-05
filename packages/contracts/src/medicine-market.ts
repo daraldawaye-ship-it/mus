@@ -258,7 +258,7 @@ export const marketCardSortKeys = ["updated", "created", "recommended", "classif
   "medicines", "compositions", "scientificNames", "agents", "manufacturers", "alternatives", "prescriptions", "questions"] as const;
 export type MarketCardSort = typeof marketCardSortKeys[number];
 export function marketCardSortForKind(sort: string | null, kind: string | null): MarketCardSort {
-  if ((kind==="medicine" && (!sort || sort==="recommended")) || (!kind && sort==="recommended")) return "recommended";
+  if (sort === "recommended" && (!kind || kind === "medicine")) return "recommended";
   if (sort === "updated" || sort === "created" || (marketCommonStatistics as readonly string[]).includes(sort ?? ""))
     return sort as MarketCardSort;
   if (kind === "drug-classification" && (!sort || sort === "classificationOrder")) return "classificationOrder";
