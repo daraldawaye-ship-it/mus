@@ -1,4 +1,4 @@
-import { marketLocationLabel } from "../../../packages/contracts/src/market-location-labels.ts";
+import { marketCompactLocationLabel } from "../../../packages/contracts/src/market-location-labels.ts";
 import type { MarketReferenceEntry } from "../../../packages/contracts/src/medicine-market.ts";
 import { formatMarketMapPoint, readMarketMapPoint } from "../../../packages/contracts/src/market-address-map.ts";
 import { agentCatalogImagesRoutes } from "./market/agent-catalog-images.ts";
@@ -1545,7 +1545,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         permissions: p,
         references: (await pool.query(
           "SELECT kind,code,name,parent_code AS \"parentCode\" FROM market_reference_entries ORDER BY CASE kind WHEN 'country' THEN 1 WHEN 'governorate' THEN 2 ELSE 3 END,name",
-        )).rows.map((entry:MarketReferenceEntry)=>({...entry,name:marketLocationLabel(entry)})),
+        )).rows.map((entry:MarketReferenceEntry,_index:number,entries:MarketReferenceEntry[])=>({
+          ...entry,name:marketCompactLocationLabel(entry,entries),
+        })),
         userPoints: await points(pool, u?.id ?? null),
       });
     }),
