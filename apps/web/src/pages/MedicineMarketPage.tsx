@@ -274,10 +274,15 @@ function MarketPresentationDetails({label,value}:{label:string;value:unknown}){
   </div>:null;
 }
 
-const MarketAddressMap = lazy(() => import("./MarketAddressMap"));
+const MarketAddressMap = lazy<typeof import("./MarketAddressMap").default>(() => import("./MarketAddressMap").catch(() => ({
+  default: ({onClose}:{onClose:()=>void}) => <Dialog open title="الخريطة" onClose={onClose}>
+    <Notice tone="error">تعذر فتح الخريطة. تحقق من الاتصال وحدّث الصفحة للمحاولة مرة أخرى.</Notice>
+  </Dialog>,
+})));
 function MarketAddressMapControls({card,canEdit}:{card:MarketCard;canEdit:boolean}) {
   const {user}=useSession(),client=useQueryClient();
   const scope=useMarketCacheScope();
+  const offline=useMarketOffline();
   const guard=useScopeGuard(`public:medicine-market:card:${card.id}:address-map`);
   const [mode,setMode]=useState<"view"|"pick"|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
@@ -288,6 +293,7 @@ function MarketAddressMapControls({card,canEdit}:{card:MarketCard;canEdit:boolea
   const searchUrl=address?("https://www.google.com/maps/search/?"+
     new URLSearchParams({api:"1",query:address}).toString()):null;
   function open(next:"view"|"pick"){
+    if(offline||!navigator.onLine){setMessage("عرض الخريطة يحتاج إلى اتصال.");return;}
     baseline.current=card.data.addressMapPoint??null;
     setError("");setMessage("");setMode(next);
   }
@@ -322,7 +328,8 @@ function MarketAddressMapControls({card,canEdit}:{card:MarketCard;canEdit:boolea
   return <>
     <div style={{display:"flex",gap:".5rem",flexWrap:"wrap",marginBlockStart:".25rem"}}>
       {point?<button type="button" className="medicine-market-link" onClick={()=>open("view")}>عرض العنوان على الخريطة</button>:
-        searchUrl&&<a className="medicine-market-link" href={searchUrl} target="_blank" rel="noopener noreferrer">عرض العنوان على الخريطة</a>}
+        searchUrl&&<a className="medicine-market-link" href={searchUrl} target="_blank" rel="noopener noreferrer"
+          onClick={event=>{if(offline||!navigator.onLine){event.preventDefault();setMessage("عرض الخريطة يحتاج إلى اتصال.");}}}>عرض العنوان على الخريطة</a>}
       {canEdit&&<OverviewAddField label={point?"تعديل العنوان على الخريطة":"إضافة العنوان من الخريطة"} onAdd={()=>open("pick")}/>}
     </div>
     {message&&<small role="status">{message}</small>}
