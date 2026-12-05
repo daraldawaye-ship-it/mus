@@ -50,5 +50,26 @@ test("legal statements stay private; follow-up receives statements, task comment
   assert.deepEqual(owner.data.items.map((e:{kind:string})=>e.kind).sort(),["fact","statement","taskComment"]);
   assert.deepEqual(owner.data.items.find((e:{kind:string})=>e.kind==="taskComment").case_ids,[99]);
   assert.deepEqual(owner.data.items.find((e:{kind:string})=>e.kind==="statement").case_ids,[]);
+  const statementId=created.data.item.id;
+  const replacement=await call("/legal/statements",15,{...statement,requestId:"8c6e3a1e-c365-47f7-8d1a-62d2f8230638",body:"التصحيح"});
+  assert.equal(replacement.status,201);
+  const other=await call("/legal/statements",16,{...statement,body:"بيان محرر آخر"});
+  assert.equal(other.status,201);
+
+  await db.query("UPDATE legal_records SET status='مؤرشف', updated_at=now(), updated_by=1 WHERE id=$1",[statementId]);
+  assert.deepEqual((await call("/legal/statements",15)).data.items.map((e:{id:number})=>e.id),[replacement.data.item.id]);
+  assert.deepEqual((await call("/legal/statements",16)).data.items.map((e:{id:number})=>e.id),[other.data.item.id]);
+  assert.deepEqual((await call("/legal/statements",1)).data.items.map((e:{id:number})=>e.id),[other.data.item.id,replacement.data.item.id]);
+  const afterArchive=await call(changes,1);
+  assert.deepEqual(afterArchive.data.items.map((e:{kind:string})=>e.kind).sort(),["fact","statement","statement","taskComment"]);
+  assert.ok(afterArchive.data.items.every((e:{record_id:number})=>e.record_id!==statementId));
+
+  assert.equal((await call("/legal/statements",15,statement)).data.item.id,statementId);
+  assert.equal((await call("/legal/statements",15,{...statement,body:"نص مختلف"})).status,409);
+  const archived=await db.query("SELECT body, source_issuer, document_number, status, created_by FROM legal_records WHERE id=$1",[statementId]);
+  assert.deepEqual(archived.rows,[{body:statement.body,source_issuer:"بيانات متابعة القضايا",document_number:statement.requestId,status:"مؤرشف",created_by:15}]);
+  assert.equal((await call("/legal/statements",15)).data.items.length,1);
+  await db.query("UPDATE legal_records SET status='وارد للمتابعة', updated_at=now() WHERE id=$1",[statementId]);
+  assert.ok((await call(changes,1)).data.items.some((e:{record_id:number})=>e.record_id===statementId));
  }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));await db.close()}
 });
