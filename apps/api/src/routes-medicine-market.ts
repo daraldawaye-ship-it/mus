@@ -1569,7 +1569,9 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         const searchText = (fields: string[]) => {
           const text = `concat_ws(chr(1),${fields.join(",")})`;
           return hasArabic
-            ? `lower(translate(normalize(${text},NFKC),'أإآٱىـًٌٍَُِّْٰٕٖٜٟٓٔٗ٘ٙٚٛٝٞ','ااااي'))`
+            // Titles are already normalized when saved. Fold common Arabic
+            // letter variants in aliases without a full Unicode pass per row.
+            ? `translate(lower(${text}),'أإآٱى','ااااي')`
             : `lower(${text})`;
         };
         const reference = (key: string) => stagingIsolated ? `market_ref(c.data->>'${key}')`
