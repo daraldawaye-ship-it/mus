@@ -97,7 +97,8 @@ try {
         await search.fill("لا يوجد تركيب في الاختبار");
         await page.getByText("لا توجد نتائج مطابقة").waitFor();
         assert.equal(await page.getByRole("button", { name: /إضافة.*كتركيب/ }).count(), 0);
-        assert.deepEqual(actions, []);
+        assert.deepEqual(actions.map(row => row[0]), ["link"], "only the normal line-mode save");
+        assert.deepEqual(actions[0][1].value, [{ kind: "composition", id: null }, original[1]]);
       }
       assert.deepEqual(pageErrors, []);
       await page.close();
