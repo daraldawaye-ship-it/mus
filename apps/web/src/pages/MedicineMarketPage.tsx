@@ -2033,6 +2033,7 @@ export function MedicineMarketPage({
     sort: params.has("sort") ? marketCardSortForKind(params.get("sort"),nextKind) : null,
   });
   const sectionedCatalog = tab === "catalog" && !selected && !kind && !q;
+  const visibleCatalogSort = sectionedCatalog && !params.has("sort") ? "recommended" : sort;
   const write = (values: Record<string, string | null>) =>
     setParams((old) => {
       const p = new URLSearchParams(old);
@@ -2511,7 +2512,7 @@ export function MedicineMarketPage({
                   </option>
                 ))}
               </Select>
-              <Select label="ترتيب النتائج" value={sort}
+              <Select label="ترتيب النتائج" value={visibleCatalogSort}
                 onChange={e => write({ sort: marketCardSortForKind(e.target.value, kind), page: null, card: null })}>
                 {(kind==="medicine"||!kind)&&<option value="recommended">الأصناف الأهم أولًا</option>}
                 {kind==="drug-classification"&&<option value="classificationOrder">الترتيب الافتراضي</option>}
@@ -2854,7 +2855,7 @@ export function MedicineMarketPage({
             </Card>
             </>
           ) : sectionedCatalog ? (
-  <MarketCatalogSections types={visibleTypes} q={q} sort={params.has("sort") ? sort : "recommended"} archived={archived}
+  <MarketCatalogSections types={visibleTypes} q={q} sort={visibleCatalogSort} archived={archived}
     references={references} onOpen={openCard}
     onBrowse={browseKind} />
 ) : (
