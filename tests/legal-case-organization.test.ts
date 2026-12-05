@@ -45,8 +45,9 @@ test("organization preserves source data and case relationships enforce both per
   const server=app.listen(0,"127.0.0.1");await new Promise<void>(resolve=>server.once("listening",resolve));
   t.after(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve()));await db.close();});
   const addr=server.address();assert(addr&&typeof addr!=="string");
+   const port=addr.port;
   async function call(method:string,path:string,body?:unknown,user=1){
-    const response=await fetch(`http://127.0.0.1:${addr.port}${path}`,{method,
+    const response=await fetch(`http://127.0.0.1:${port}${path}`,{method,
       headers:{"content-type":"application/json","x-test-user":String(user)},
       body:body===undefined?undefined:JSON.stringify(body)});
     return {status:response.status,data:await response.json()};

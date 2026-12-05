@@ -19,15 +19,17 @@ const dataUrl=(bytes:Uint8Array,mime="image/png")=>`data:${mime};base64,${Buffer
 test("legal image catalog publishes the registered metadata, replacement and deletion contracts",()=>{
   const router=legalCaseRoutes({} as Pool);
   const get=apiCatalog(router,{operation:"GET /legal/records/:id/images/:imageId/metadata"}).operations[0];
+  assert.ok(get && "pathParams" in get);
   assert.deepEqual(get.pathParams,["id","imageId"]);
   assert.equal(get.tool,"tijara_api_read");
   for(const [method,schema] of [["PUT",mcpBodySchemas.legalRecordImageReplaceSchema],["DELETE",mcpBodySchemas.legalImageMatchSchema]] as const){
     const operation=`${method} /legal/records/:id/images/:imageId`;
     const contract=apiCatalog(router,{operation}).operations[0];
+    assert.ok(contract && "pathParams" in contract && "bodySchema" in contract);
     assert.equal(contract.tool,"tijara_api_write");
     assert.deepEqual(contract.pathParams,["id","imageId"]);
     assert.deepEqual(contract.bodySchema,z.toJSONSchema(schema));
-    assert.ok(contract.bodySchema.required.includes("expectedSha256"));
+    assert.ok(z.object({required:z.array(z.string())}).parse(contract.bodySchema).required.includes("expectedSha256"));
     assert.equal(schema.safeParse({}).success,false);
   }
 });
@@ -94,7 +96,8 @@ test("legal image edits enforce all-case access, byte comparison and metadata-on
   };
   const path="/legal/records/10/images/100";
   const originalRecord=(await db.query("SELECT * FROM legal_records WHERE id=10")).rows[0];
-  const originalImage=(await db.query("SELECT * FROM legal_document_images WHERE id=100")).rows[0];
+  type ImageRow={created_at:Date;uploaded_by:number};
+  const originalImage=(await db.query<ImageRow>("SELECT * FROM legal_document_images WHERE id=100")).rows[0];
   const peers=(await db.query("SELECT * FROM legal_document_images WHERE id<>100 ORDER BY id")).rows;
   const originalLinks=(await db.query("SELECT * FROM legal_record_cases ORDER BY record_id,case_id")).rows;
   const meta=await call("GET",path+"/metadata",undefined,3);
@@ -130,19 +133,19 @@ test("legal image edits enforce all-case access, byte comparison and metadata-on
   await db.query("DELETE FROM page_settings");
   assert.equal((await call("PUT","/legal/records/30/images/300",valid,2)).status,400);
   assert.equal((await call("DELETE","/legal/records/30/images/300",{expectedSha256:sha(png)},2)).status,400);
-  assert.equal(Number((await db.query("SELECT count(*) AS n FROM audit_events")).rows[0].n),0,"rejected requests have no audit or mutation");
+  assert.equal(Number((await db.query<{n:bigint}>("SELECT count(*) AS n FROM audit_events")).rows[0].n),0,"rejected requests have no audit or mutation");
   for(const method of ["UPDATE","DELETE"] as const){
     intervene=method;
     const result=await call(method==="UPDATE"?"PUT":"DELETE",path,method==="UPDATE"?valid:{expectedSha256:sha(png)},2);
     assert.equal(result.status,409,"byte equality must guard changes after the initial hash comparison");
-    assert.equal(sha((await db.query("SELECT image_bytes FROM legal_document_images WHERE id=100")).rows[0].image_bytes),sha(png));
+    assert.equal(sha((await db.query<{image_bytes:Uint8Array}>("SELECT image_bytes FROM legal_document_images WHERE id=100")).rows[0].image_bytes),sha(png));
   }
   const accepted=await call("PUT",path,valid,2);
   assert.equal(accepted.status,200);
   assert.equal(accepted.data.item.id,100);
   assert.equal(accepted.data.item.sha256,sha(replacement));
   assert.equal(accepted.data.item.filename,"original.png","omitted filename preserves the stored filename");
-  const saved=(await db.query("SELECT * FROM legal_document_images WHERE id=100")).rows[0];
+  const saved=(await db.query<ImageRow>("SELECT * FROM legal_document_images WHERE id=100")).rows[0];
   assert.equal(saved.created_at.toISOString(),originalImage.created_at.toISOString());
   assert.equal(saved.uploaded_by,originalImage.uploaded_by);
   assert.equal((await call("PUT",path,valid,2)).status,409,"old expected SHA cannot overwrite newer bytes");
@@ -156,7 +159,9 @@ test("legal image edits enforce all-case access, byte comparison and metadata-on
   assert.deepEqual((await db.query("SELECT * FROM legal_records WHERE id=10")).rows[0],originalRecord);
   assert.deepEqual((await db.query("SELECT * FROM legal_record_cases ORDER BY record_id,case_id")).rows,originalLinks);
   assert.deepEqual((await db.query("SELECT * FROM legal_document_images WHERE id<>100 ORDER BY id")).rows,peers,"all other images and records survive");
-  const audits=(await db.query("SELECT * FROM audit_events ORDER BY id")).rows;
+  type AuditSnapshot={sha256?:string;bytes?:number;deleted?:boolean};
+  type AuditRow={actor_id:number;target_type:string;target_id:number;before_value:AuditSnapshot;after_value:AuditSnapshot};
+  const audits=(await db.query<AuditRow>("SELECT * FROM audit_events ORDER BY id")).rows;
   assert.equal(audits.length,3);
   assert.equal(audits[0].actor_id,2);
   assert.equal(audits[0].before_value.sha256,sha(png));

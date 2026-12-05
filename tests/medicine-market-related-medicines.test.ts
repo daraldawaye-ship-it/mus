@@ -54,7 +54,7 @@ test("related market cards page by exact relation and omit hidden cards and the 
   const agentOnly = await add("medicine", "Agent alone", { agentId: agent });
   const manufacturerOnly = await add("medicine", "Manufacturer alone", { manufacturerId: manufacturer });
   const anotherForm = await add("medicine", "Other form", { compositionId: otherComposition });
-  const related = [];
+  const related: number[] = [];
   const image = "https://example.test/item.webp";
   for (let i = 0; i < 41; i++) {
     related.unshift(await add("medicine", `Item ${i}`, {
