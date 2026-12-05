@@ -45,9 +45,10 @@ test("prescription medicine search matches linked public fields and sorts by imp
   await new Promise<void>(resolve=>server.once("listening",resolve));
   t.after(()=>{server.closeAllConnections();server.close();});
   const address=server.address(); assert(address&&typeof address!=="string");
+  const origin = `http://127.0.0.1:${address.port}`;
   async function search(q:string, args:Record<string,string> = {}, scoped=true) {
     const params = new URLSearchParams({ kind:"medicine",q,...(scoped?{lookup:"prescription"}:{}),...args });
-    const result = await fetch(`http://127.0.0.1:${address.port}/medicine-market/cards?${params}`);
+    const result = await fetch(`${origin}/medicine-market/cards?${params}`);
     const body = await result.json() as {items:MarketCard[];total:number};
     assert.equal(result.status,200,JSON.stringify(body));
     return body;
