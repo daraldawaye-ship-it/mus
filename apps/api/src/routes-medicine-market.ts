@@ -481,15 +481,19 @@ function cardOutput(row: QueryResultRow, p: MarketPermissions): MarketCard {
 }
 /** Hydrate only the displayed page. Indexed public lookups per item in
  * one read, with no change to catalog count, sorting or pagination. */
-async function medicineListFacts(db: Database, cards: MarketCard[]): Promise<MarketCard[]> {
+async function medicineListFacts(db: Database, cards: MarketCard[], prescriptionLookup = false): Promise<MarketCard[]> {
   const medicines = cards.filter(card => card.kind === "medicine" && !card.archived && card.status === "published");
   if (!medicines.length) return cards;
   const ref = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 2147483647 ? v : null;
   const {rows} = await db.query<{
     id: number; composition: string | null; "dosageForm": string | null;
     classification: string | null; agent: string | null; manufacturer: string | null;
+    prescriptionRelationTerms?: string[];
   }>(`
-    SELECT i.id, comp.name composition, form.name "dosageForm", cls.name classification, agent.name agent, maker.name manufacturer
+    SELECT i.id, comp.name composition, form.name "dosageForm", cls.name classification, agent.name agent, maker.name manufacturer${prescriptionLookup ? `,
+      array_remove(ARRAY[comp.data->>'keywords',comp.data->>'arabicSearchKey',
+        comp.data->>'englishName',agent.data->>'englishName',agent.data->>'arabicSearchKey'],NULL)
+        AS "prescriptionRelationTerms"` : ""}
     FROM unnest($1::int[], $2::int[], $3::int[], $4::int[]) i(id, composition_id, agent_id, manufacturer_id)
     LEFT JOIN medicine_market_cards comp ON comp.id=i.composition_id AND comp.kind='composition'
       AND comp.status='published' AND NOT comp.archived
@@ -1551,7 +1555,8 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           : parse(z.enum(marketKinds), req.query.kind);
       const archived = req.query.archived === "true";
       if (archived && !p.canModerate) deny();
-      const sort = marketCardSortForKind(req.query.sort === undefined
+      const prescriptionLookup = req.query.lookup === "prescription" && kind === "medicine" && !archived;
+      const sort = prescriptionLookup ? "recommended" : marketCardSortForKind(req.query.sort === undefined
         ? (kind === "medicine" ? "updated" : null)
         : parse(z.enum(marketCardSortKeys), req.query.sort), kind);
       const words = [...new Set(norm(v.q).split(/\s+/).filter(Boolean))];
@@ -1561,8 +1566,28 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const referenceFilter = kind === null
         ? " AND c.kind <> 'dosage-form'"
         : "";
+      // Only the prescription item picker searches across published related cards.
+      const withRelations = prescriptionLookup && patterns.length > 0;
+      const relatedJoin = withRelations ? ([
+        ["rx_comp","composition","compositionId"],["rx_agent","agent","agentId"],
+      ] as const).map(([alias, relationKind, key]) => ` LEFT JOIN medicine_market_cards ${alias}
+        ON ${alias}.id = CASE WHEN c.data->>'${key}' ~ '^[0-9]{1,10}$'
+          THEN (c.data->>'${key}')::bigint END
+        AND ${alias}.kind = '${relationKind}' AND ${alias}.status='published' AND NOT ${alias}.archived`).join("") : "";
       const wordMatches = patterns.map((_, index) => {
         const parameter = `$${index + 5}`;
+        if (withRelations) {
+          const fields = ["c.normalized_name", "c.data->>'arabicSearchKey'", "c.data->>'englishName'",
+            "c.data->>'keywords'", "c.data->>'productDetails'", "rx_agent.normalized_name",
+            "rx_agent.data->>'arabicSearchKey'", "rx_agent.data->>'englishName'", "rx_comp.normalized_name",
+            "rx_comp.data->>'arabicSearchKey'", "rx_comp.data->>'englishName'", "rx_comp.data->>'keywords'"];
+          // Separate fields so a substring never straddles two attributes.
+          const normalized = /[\u0600-\u06ff]/.test(words[index]!)
+            ? (field: string) => `lower(translate(normalize(${field}, NFKC),
+              'أإآٱىـًٌٍَُِّْٰٕٖٜٟٓٔٗ٘ٙٚٛٝٞ','ااااي'))`
+            : (field: string) => `lower(${field})`;
+          return "(" + fields.map(field => `(${normalized(field)}) LIKE ${parameter} ESCAPE '\\'`).join(" OR ") + ")";
+        }
         return `(c.normalized_name LIKE ${parameter} ESCAPE '\\' OR COALESCE(c.data->>'arabicSearchKey','') LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'englishName','')) LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(CASE c.kind WHEN 'medicine' THEN c.data->>'productDetails' WHEN 'composition' THEN c.data->>'compositionDescription' END,'')) LIKE ${parameter} ESCAPE '\\' OR lower(COALESCE(c.data->>'keywords','')) LIKE ${parameter} ESCAPE '\\')`;
       });
       const searchFilter = wordMatches.length ? ` AND (c.id::text=$4 OR (${wordMatches.join(" AND ")}))` : "";
@@ -1571,7 +1596,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
       const args = [u?.id ?? null, archived, kind, ...(patterns.length ? [v.q, ...patterns] : [])];
       if (stagingIsolated && sort === "recommended") {
         const names = ["c.normalized_name","COALESCE(c.data->>'arabicSearchKey','')","lower(COALESCE(c.data->>'englishName',''))"];
-        const rank = patterns.length ? (() => {
+        const rank = patterns.length && !prescriptionLookup ? (() => {
           const i = args.push(norm(v.q));
           const exact=names.map(name=>`${name}=$${i}`).join(" OR ");
           const starts=names.map(name=>`starts_with(${name}, $${i})`).join(" OR ");
@@ -1579,7 +1604,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
           return `CASE WHEN c.id::text=$4 THEN 0 WHEN (${exact}) THEN 1 WHEN (${starts}) THEN 2
             WHEN (${all}) THEN 3 ELSE 4 END,`;
         })() : "";
-        const ordered = `SELECT c.id FROM medicine_market_cards c LEFT JOIN market_medicine_importance mi ON mi.card_id=c.id
+        const ordered = `SELECT c.id FROM medicine_market_cards c LEFT JOIN market_medicine_importance mi ON mi.card_id=c.id${relatedJoin}
           WHERE ($1::int IS NULL OR $1::int IS NOT NULL) AND ${condition}
           ORDER BY ${rank}COALESCE(mi.score,0) DESC,c.updated_at DESC,c.id DESC`;
         if (navigationRequested(req)) {
@@ -1595,10 +1620,10 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         const {rows} = orderedIds.length ? await pool.query(
           `${cardSelect} WHERE c.id=ANY($2::integer[]) AND c.status='published' AND c.archived=$3 ORDER BY array_position($2::int[],c.id)`,[u?.id??null,orderedIds,archived])
           : {rows:[]};
-        const countArgs = patterns.length ? args.slice(0,-1) : args;
+        const countArgs = patterns.length && !prescriptionLookup ? args.slice(0,-1) : args;
         const count = await pool.query(
-          `SELECT count(*)::int total FROM medicine_market_cards c WHERE ($1::int IS NULL OR $1::int IS NOT NULL) AND ${condition}`,countArgs);
-        sendMarketRead(req,res,{items:await medicineListFacts(pool,rows.map(row=>cardOutput(row,p))),
+          `SELECT count(*)::int total FROM medicine_market_cards c${relatedJoin} WHERE ($1::int IS NULL OR $1::int IS NOT NULL) AND ${condition}`,countArgs);
+        sendMarketRead(req,res,{items:await medicineListFacts(pool,rows.map(row=>cardOutput(row,p)),prescriptionLookup),
           total:count.rows[0].total,page:v.page,pageSize:v.pageSize});
         return;
       }
@@ -1609,7 +1634,7 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         : "";
       if (navigationRequested(req)) {
         const { rows } = await pool.query<{ id: number }>(
-          `${marketNavigationSelect(sort, stagingIsolated)}
+          `${marketNavigationSelect(sort, stagingIsolated)}${relatedJoin}
             WHERE ($1::integer IS NULL OR $1::integer IS NOT NULL) AND ${condition}
             ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)}`,
           args,
@@ -1618,15 +1643,15 @@ export function medicineMarketRoutes(pool: Pool, access?: MarketAccess, stagingI
         return;
       }
       const rows = await pool.query(
-        `${cardSelect} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
+        `${cardSelect}${relatedJoin} WHERE ${condition} ORDER BY ${responseOrder}${marketCardOrder(sort, stagingIsolated)} LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
         [...args, v.pageSize, v.offset],
       );
       const count = await pool.query(
-        `SELECT count(*)::int total FROM medicine_market_cards c WHERE ($1::integer IS NULL OR $1::integer IS NOT NULL) AND ${condition}`,
+        `SELECT count(*)::int total FROM medicine_market_cards c${relatedJoin} WHERE ($1::integer IS NULL OR $1::integer IS NOT NULL) AND ${condition}`,
         [...args],
       );
       sendMarketRead(req, res, {
-        items: await medicineListFacts(pool, rows.rows.map((r) => cardOutput(r, p))),
+        items: await medicineListFacts(pool, rows.rows.map((r) => cardOutput(r, p)), prescriptionLookup),
         total: count.rows[0].total,
         page: v.page,
         pageSize: v.pageSize,
