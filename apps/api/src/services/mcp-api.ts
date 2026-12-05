@@ -22,7 +22,7 @@ import contracts from "../mcp-contracts.json" with { type: "json" };
 import { administrativeCustodyTransferSchema } from "../../../../packages/contracts/src/administrative-custody.ts";
 import { permissionRequest } from "./permission-rules.ts";
 import { centralPermissionAssignmentSchema } from "../routes-central-access.ts";
-import { itemImageCompressPath, itemImageCompressSchema } from "../routes-item-image-compress.ts";
+import { itemImageCompressPath, itemImageCompressSchema, itemPhotoCropPath, itemPhotoCropSchema } from "../routes-item-image-compress.ts";
 import type { User } from "../../../../packages/contracts/src/index.ts";
 import {ownerSqlMcpPreviewSchema,ownerSqlMcpExecuteSchema} from "./owner-sql-mcp.ts";
 import {productLinkBatchSchema} from "../market/product-market-link.ts";
@@ -38,6 +38,15 @@ import {
 // Both audit routes delegate to auditPage and use inclusive Asia/Aden dates.
 const auditQueryFields = ["page", "pageSize", "q", "sort", "action", "dateFrom", "dateTo"];
 const operationContracts: Record<string, unknown> = { ...contracts, ...supplyPieceContracts,
+  ["GET "+itemPhotoCropPath]: {
+    source:"routes-item-image-compress.ts",pathParams:["companyId","itemId"],queryFields:[],
+    description:"معاينة صورة صنف دار الدواء الخاص غير الموسوم للقص، مع أبعاد الأصل وهوية الصورة. للمالك فقط.",
+  },
+  ["POST "+itemPhotoCropPath]: {
+    source:"routes-item-image-compress.ts",pathParams:["companyId","itemId"],queryFields:[],
+    description:"قص مستطيل من الأصل بالإحداثيات بالبكسل ثم التدوير مع عقارب الساعة. يحفظ نسخة خاصة جديدة على الصنف بعد التحقق من الأصل والوسم. لا يمنح نقاطًا.",
+    bodyContract:"itemPhotoCropSchema",bodySchema:z.toJSONSchema(itemPhotoCropSchema,{io:"input"}),
+  },
   ["POST "+itemImageCompressPath]: {
     source:"routes-item-image-compress.ts",pathParams:["companyId","itemId"],queryFields:[],
     description:"لمالك صيدلية دار الدواء. اضغط صورة الصنف الخاصة من أصلها الحالي بتمرير expectedImageId. يعيد أحجام النسختين قبل الضغط وبعده.",
