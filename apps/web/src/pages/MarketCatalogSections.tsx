@@ -1,3 +1,4 @@
+import { marketCompactLocationLabel } from "../../../../packages/contracts/src/market-location-labels";
 import type { MarketCardSort } from "../../../../packages/contracts/src/medicine-market";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, RefreshCw } from "lucide-react";
@@ -156,8 +157,9 @@ export function MarketCompactCard({ item, type, references, onOpen }: {
       <span className="market-compact-card-summary">
         {preview.map(field => {
           const value = item.data[field.key];
+          const reference = field.type === "reference" ? references.find(entry=>entry.code===value) : undefined;
           const plain = field.type === "reference"
-            ? references.find(entry => entry.code === value)?.name ?? String(value)
+            ? reference ? marketCompactLocationLabel(reference,references) : String(value)
             : field.type === "ingredients" && Array.isArray(value) ? `${value.length} مكونات`
             : field.type === "prescription-lines" && Array.isArray(value) ? `${value.length} أسطر`
             : String(value);
