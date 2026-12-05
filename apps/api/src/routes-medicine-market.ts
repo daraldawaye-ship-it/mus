@@ -1,3 +1,4 @@
+import { formatMarketMapPoint, readMarketMapPoint } from "../../../packages/contracts/src/market-address-map.ts";
 import { agentCatalogImagesRoutes } from "./market/agent-catalog-images.ts";
 import { ownerMarketCardNotesRoutes } from "./market/owner-card-notes.ts";
 import { readPublicDiscovery } from "./market/public-discovery.ts";
@@ -194,6 +195,11 @@ const contact = z
   })
   .strict();
 function normalizeValue(field: MarketField, value: unknown): unknown {
+  if (field.key === "addressMapPoint" && value !== null && value !== "") {
+    const point = readMarketMapPoint(value);
+    if (!point) throw new HttpError(400, "validation", "أدخل إحداثيات موقع صحيحة");
+    return formatMarketMapPoint(point);
+  }
   if (value === null || value === "") {
     if (field.key === "name")
       throw new HttpError(400, "validation", "الاسم مطلوب");

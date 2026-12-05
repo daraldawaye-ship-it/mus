@@ -1,10 +1,11 @@
+import { readMarketMapPoint, supportsMarketAddressMap } from "../../../../packages/contracts/src/market-address-map";
 import { finishMarketEntry } from "../app-install";
 import { MarketGuestPhone } from "../MarketGuestPhone";
 import { MarketEntryLoading } from "../MarketEntryLoading";
 import { InlineDisclosure } from "../InlineDisclosure";
 import { MarketAgentCatalog } from "../MarketAgentCatalog";
 import { MarketAdministrativeNotes } from "../MarketAdministrativeNotes";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -273,6 +274,65 @@ function MarketPresentationDetails({label,value}:{label:string;value:unknown}){
   </div>:null;
 }
 
+const MarketAddressMap = lazy(() => import("./MarketAddressMap"));
+function MarketAddressMapControls({card,canEdit}:{card:MarketCard;canEdit:boolean}) {
+  const {user}=useSession(),client=useQueryClient();
+  const scope=useMarketCacheScope();
+  const guard=useScopeGuard(`public:medicine-market:card:${card.id}:address-map`);
+  const [mode,setMode]=useState<"view"|"pick"|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+  const started=useRef(false), baseline=useRef<unknown>(null);
+  const retry=useRef<{value:string;key:string}|null>(null);
+  const point=readMarketMapPoint(card.data.addressMapPoint);
+  const address=typeof card.data.address==="string"?card.data.address.trim():"";
+  const searchUrl=address?("https://www.google.com/maps/search/?"+
+    new URLSearchParams({api:"1",query:address}).toString()):null;
+  function open(next:"view"|"pick"){
+    baseline.current=card.data.addressMapPoint??null;
+    setError("");setMessage("");setMode(next);
+  }
+  async function save(value:string){
+    if(started.current||!canEdit||!guard.isCurrent()||!readMarketMapPoint(value))return;
+    started.current=true;setBusy(true);setError("");
+    const key=retry.current?.value===value?retry.current.key:crypto.randomUUID();retry.current={value,key};
+    const detailKey=["medicine-market",user?.id,"card",card.id,"market-scope",scope] as const;
+    const cacheContext=captureMarketCacheContext(),requestedAt=Date.now();
+    try{
+      const r=await api<{card:MarketCard;contribution?:{status:string;published:boolean}}>(`${ROOT}/cards/${card.id}/contributions`,{
+        method:"POST",marketRequireNetwork:true,
+        body:{fieldKey:"addressMapPoint",value,expectedValue:baseline.current,idempotencyKey:key}});
+      if(!guard.isCurrent())return;
+      if(r.card&&r.contribution?.published){
+        client.setQueryData<Detail>(detailKey,previous=>previous&&r.card.revision>=previous.card.revision?{...previous,card:r.card}:previous);
+        const updated=client.getQueryData<Detail>(detailKey);
+        if(updated?.card.revision===r.card.revision)
+          await saveMarketRead(cacheContext,`${ROOT}/cards/${card.id}`,updated,null,requestedAt).catch(()=>false);
+        if(!guard.isCurrent())return;
+      }
+      retry.current=null;setMode(null);
+      setMessage(r.contribution?.published?"حُفظ موقع العنوان.":"أُرسل الموقع للمراجعة.");
+      void client.invalidateQueries({queryKey:["medicine-market",user?.id]});
+    }catch(cause){
+      if(guard.isCurrent())setError(cause instanceof ApiFailure&&cause.code==="market_field_changed"?
+        "تغيّر الموقع أثناء التعديل. أغلق الخريطة وحدّث الكرت ثم حاول من جديد.":errorMessage(cause));
+    }finally{
+      started.current=false;if(guard.isCurrent())setBusy(false);
+    }
+  }
+  return <>
+    <div style={{display:"flex",gap:".5rem",flexWrap:"wrap",marginBlockStart:".25rem"}}>
+      {point?<button type="button" className="medicine-market-link" onClick={()=>open("view")}>عرض العنوان على الخريطة</button>:
+        searchUrl&&<a className="medicine-market-link" href={searchUrl} target="_blank" rel="noopener noreferrer">عرض العنوان على الخريطة</a>}
+      {canEdit&&<OverviewAddField label={point?"تعديل العنوان على الخريطة":"إضافة العنوان من الخريطة"} onAdd={()=>open("pick")}/>}
+    </div>
+    {message&&<small role="status">{message}</small>}
+    {mode&&<Suspense fallback={<Dialog open title="الخريطة" onClose={()=>setMode(null)}><p role="status">جارٍ فتح الخريطة…</p></Dialog>}>
+      <MarketAddressMap mode={mode} point={point} address={address} busy={busy} error={error}
+        onSave={value=>void save(value)} onClose={()=>{if(!started.current)setMode(null);}}/>
+    </Suspense>}
+  </>;
+}
+
 function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,canAdd,addPhoto}:{
   card:MarketCard;fields:FieldDefinition[];linkedManufacturers?:Detail["linkedManufacturers"];
   onOpen:(id:number,source?:MarketNavigationSource)=>void;onAdd:(id:number,field:OverviewField)=>void;canAdd:(field:OverviewField)=>boolean;addPhoto?:ReactNode;
@@ -302,7 +362,11 @@ function MarketOverviewDetails({card,fields,linkedManufacturers,onOpen,onAdd,can
           <DirectoryPhone value={value}/>:<FieldValue field={field} value={value} onOpen={onOpen}/>):
           canAdd(key)?<OverviewAddField label={
             key==="phone"&&field.type==="mobile-phone"?"إضافة رقم موبايل":overviewMissingLabels[key]
-          } onAdd={()=>onAdd(card.id,key)}/>:<span className="medicine-market-unset">—</span>}</dd>
+          } onAdd={()=>onAdd(card.id,key)}/>:<span className="medicine-market-unset">—</span>}
+          {key==="address"&&supportsMarketAddressMap(card.kind)&&card.status==="published"&&!card.archived&&
+            <MarketAddressMapControls key={card.id} card={card} canEdit={canAdd("address")&&
+              fields.some(f=>f.key==="addressMapPoint"&&f.visibility==="public")}/>}
+        </dd>
       </div>)}
       {agent&&linkedManufacturers!==undefined&&<div>
         <dt>الشركات المصنّعة المرتبطة</dt>
@@ -2647,7 +2711,7 @@ export function MedicineMarketPage({
                       <MarketOfflineStatus path={detail.marketPath} detail display="checked"/>
                     </div>
                     <div className={`medicine-market-fields${card.kind==="prescription"?" medicine-market-fields-prescription":""}`}>
-                      {detailFields.filter(field=>!storageFields.includes(field)).map(field=><MarketInlineField
+                      {detailFields.filter(field=>!storageFields.includes(field)&&field.key!=="addressMapPoint").map(field=><MarketInlineField
                         key={`${user?.id??"guest"}:${card.id}:${field.key}`}
                         card={card} field={field} references={references}
                         canEdit={canEditField(card,field.key)}

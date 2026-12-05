@@ -1,3 +1,5 @@
+import { supportsMarketAddressMap } from "./market-address-map.ts";
+
 export const marketKinds = [
   "medicine",
   "prescription",
@@ -220,6 +222,10 @@ export const marketTypes: MarketType[] = [
   { key: "clinic", label: "العيادات", fields: directory },
   { key: "college", label: "الكليات", fields: directory },
 ];
+// The address text is independent from the map point.
+for (const type of marketTypes) {
+  if (supportsMarketAddressMap(type.key)) type.fields = [...type.fields, f("addressMapPoint", "الموقع على الخريطة")];
+}
 export interface MarketPermissions {
   canContribute: boolean;
   canModerate: boolean;
