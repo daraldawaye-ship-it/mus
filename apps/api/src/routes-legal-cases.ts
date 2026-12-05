@@ -304,6 +304,7 @@ const getRecord=async(db:Database,recordId:number)=>{
   return row;
 };
 const followupStatementSource="بيانات متابعة القضايا";
+const followupStatementArchivedStatus="مؤرشف";
 export const legalFollowupStatementSchema=z.object({
   type:z.enum(["update","request"]),body:z.string().trim().min(1).max(4000),
   requestId:z.string().uuid(),
@@ -331,7 +332,8 @@ export function legalCaseRoutes(pool:Pool):Router {
       `SELECT r.id,r.title,r.body,r.created_at,u.display_name AS author_name
         FROM legal_records r JOIN users u ON u.id=r.created_by
         WHERE r.kind='report' AND r.source_issuer=$1 AND ($2::boolean OR r.created_by=$3)
-        ORDER BY r.id DESC LIMIT 15`,[followupStatementSource,await canManageAllLegalCases(pool,user),user.id]);
+          AND r.status IS DISTINCT FROM $4
+        ORDER BY r.id DESC LIMIT 15`,[followupStatementSource,await canManageAllLegalCases(pool,user),user.id,followupStatementArchivedStatus]);
     res.set("Cache-Control","private, no-store").json({items:result.rows});
   }));
   router.post("/legal/statements",handler(async(req,res)=>{
@@ -340,6 +342,7 @@ export function legalCaseRoutes(pool:Pool):Router {
       const user=await currentActor(db,actor(req));await forbidIfDisabled(db);
       if(!await statementEditor(db,user))throw new HttpError(403,"legal_forbidden","إضافة البيانات لمحرري القضايا فقط");
       await db.query("SELECT pg_advisory_xact_lock(1124022,$1)",[user.id]);
+      // Include archived rows in the retry lookup so an old request cannot recreate one.
       const prior=(await db.query(
         `SELECT id,title,body,created_at FROM legal_records WHERE kind='report' AND source_issuer=$1 AND created_by=$2 AND document_number=$3`,
         [followupStatementSource,user.id,input.requestId])).rows[0];
@@ -370,7 +373,8 @@ export function legalCaseRoutes(pool:Pool):Router {
       `WITH changes AS (
         SELECT CASE WHEN r.kind='fact' THEN 'fact' ELSE 'statement' END AS kind,r.id::text AS id,
           r.id AS record_id,r.title,r.body,r.updated_at AS occurred_at,r.updated_by AS user_id
-          FROM legal_records r WHERE (r.kind='fact' OR (r.kind='report' AND r.source_issuer=$1))
+          FROM legal_records r WHERE (r.kind='fact' OR
+            (r.kind='report' AND r.source_issuer=$1 AND r.status IS DISTINCT FROM $5))
            AND r.updated_at>$2::timestamptz AND r.updated_at<=$3::timestamptz
         UNION ALL
         SELECT 'taskComment',c.id::text,t.id,t.title,c.body,c.created_at,c.user_id
@@ -381,7 +385,7 @@ export function legalCaseRoutes(pool:Pool):Router {
         ARRAY(SELECT c.case_id FROM legal_record_cases c WHERE c.record_id=x.record_id ORDER BY c.case_id) AS case_ids
         FROM changes x JOIN users u ON u.id=x.user_id
         ORDER BY x.occurred_at,x.kind,x.id LIMIT 51 OFFSET $4`,
-      [followupStatementSource,q.since,q.until,(q.page-1)*50],
+      [followupStatementSource,q.since,q.until,(q.page-1)*50,followupStatementArchivedStatus],
     );
     res.set("Cache-Control","private, no-store").json({items:rows.slice(0,50),nextPage:rows.length>50?q.page+1:null});
   }));
