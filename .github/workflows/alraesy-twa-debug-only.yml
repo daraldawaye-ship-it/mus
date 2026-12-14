@@ -29,6 +29,12 @@ jobs:
           "$SDKMANAGER" 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
       - name: Install official Bubblewrap
         run: npm install --global @bubblewrap/cli
+      - name: Configure Bubblewrap for non-interactive hosted JDK and Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.bubblewrap"
+          node -e 'const fs=require("fs");const path=require("path");fs.writeFileSync(path.join(process.env.HOME,".bubblewrap","config.json"),JSON.stringify({jdkPath:process.env.JAVA_HOME,androidSdkPath:process.env.ANDROID_HOME})+"\\n")'
       - name: Generate standalone TWA project
         shell: bash
         run: |
