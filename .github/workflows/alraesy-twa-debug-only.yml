@@ -1,0 +1,89 @@
+name: Alraesy Android Debug Build (no release)
+on:
+  push:
+    branches:
+      - build-only/alraesy-android-debug-20261214
+permissions:
+  contents: read
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android command-line tools
+        uses: android-actions/setup-android@v3
+      - name: Install Android API 36
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Install official Bubblewrap
+        run: npm install --global @bubblewrap/cli
+      - name: Generate standalone TWA project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p twa
+          cat > twa/twa-manifest.json <<'JSON'
+          {
+            "packageId": "com.alraesy.app",
+            "host": "alraesy.com",
+            "name": "الرئيسي",
+            "launcherName": "الرئيسي",
+            "display": "standalone",
+            "themeColor": "#111a22",
+            "themeColorDark": "#111a22",
+            "navigationColor": "#111a22",
+            "navigationColorDark": "#111a22",
+            "backgroundColor": "#111a22",
+            "enableNotifications": true,
+            "enableSiteSettingsShortcut": true,
+            "startUrl": "/",
+            "fullScopeUrl": "https://alraesy.com/",
+            "webManifestUrl": "https://alraesy.com/site.webmanifest",
+            "iconUrl": "https://alraesy.com/site-icon-512.png",
+            "splashScreenFadeOutDuration": 300,
+            "signingKey": {
+              "path": "./NOT_FOR_RELEASE_LOCAL_KEY.jks",
+              "alias": "local-debug"
+            },
+            "appVersion": "0.1.0",
+            "appVersionCode": 1,
+            "shortcuts": [],
+            "fallbackType": "customtabs",
+            "features": {
+              "locationDelegation": {
+                "enabled": true
+              }
+            },
+            "additionalTrustedOrigins": [],
+            "launchHandlerClientMode": "navigate-existing",
+            "minSdkVersion": 24,
+            "orientation": "default"
+          }
+          JSON
+          bubblewrap update --skipVersionUpgrade --manifest="$(pwd)/twa/twa-manifest.json" --directory="$(pwd)/twa"
+          grep -q 'targetSdkVersion 36' twa/app/build.gradle
+          grep -q 'android:autoVerify="true"' twa/app/src/main/AndroidManifest.xml
+      - name: Build locally signed debug APK
+        shell: bash
+        working-directory: twa
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload test APK only (not Google Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: alraesy-debug-apk
+          path: twa/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
