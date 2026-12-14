@@ -1,0 +1,1190 @@
+{
+  "source": "https://egateway-ysbda.com/drugs/",
+  "date": "2026-12-15",
+  "pageCount": 10,
+  "expectedCount": 197,
+  "entries": [
+    {
+      "index": 1,
+      "page": 1,
+      "company": "شركة التلال لتجارة الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التلال1.pdf"
+    },
+    {
+      "index": 2,
+      "page": 1,
+      "company": "مؤسسة الحارث للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-الحارث.pdf"
+    },
+    {
+      "index": 3,
+      "page": 1,
+      "company": "شركة كزن للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-كزن1.pdf"
+    },
+    {
+      "index": 4,
+      "page": 1,
+      "company": "الشركة العالمية لصناعة الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الشركة-العالمية-لصناعة-الأدوية.pdf"
+    },
+    {
+      "index": 5,
+      "page": 1,
+      "company": "شركة ماركيرل للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مركيرل.pdf"
+    },
+    {
+      "index": 6,
+      "page": 1,
+      "company": "شركة اسوشيتد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-اسوشيتد.pdf"
+    },
+    {
+      "index": 7,
+      "page": 1,
+      "company": "شركة الشرق للتجارة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-الشرق.pdf"
+    },
+    {
+      "index": 8,
+      "page": 1,
+      "company": "سبأ فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-سبأ-فارما-1.pdf"
+    },
+    {
+      "index": 9,
+      "page": 1,
+      "company": "مؤسسة الفا للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مؤسسة-الفا-للأدوية.pdf"
+    },
+    {
+      "index": 10,
+      "page": 1,
+      "company": "شركة العقاب فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/العقاب1.pdf"
+    },
+    {
+      "index": 11,
+      "page": 1,
+      "company": "شركة عدينة فارما للأدوية والمستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-عدينة-فارما.pdf"
+    },
+    {
+      "index": 12,
+      "page": 1,
+      "company": "شركة إنماء فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-النهائية-إنماء-فارما.pdf"
+    },
+    {
+      "index": 13,
+      "page": 1,
+      "company": "شركة المفضل فارما للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-المفضل.pdf"
+    },
+    {
+      "index": 14,
+      "page": 1,
+      "company": "شركة الجبل للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-الجبل.pdf"
+    },
+    {
+      "index": 15,
+      "page": 1,
+      "company": "شفاكو للصناعات الدوائية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المتحدة-شفاكو.pdf"
+    },
+    {
+      "index": 16,
+      "page": 1,
+      "company": "الطويلة سيئون فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الطويلة.pdf"
+    },
+    {
+      "index": 17,
+      "page": 1,
+      "company": "الشركة اليمنية المصرية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الشركة-اليمنية-المصرية.pdf"
+    },
+    {
+      "index": 18,
+      "page": 1,
+      "company": "شركة إصرار فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-اصرار-فارما.pdf"
+    },
+    {
+      "index": 19,
+      "page": 1,
+      "company": "شركة النهدي الحديثة الطبية المحدودة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-النهدي-الحديثة-الطبية.pdf"
+    },
+    {
+      "index": 20,
+      "page": 1,
+      "company": "شركة النهدي الطبية الدولية المحدودة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-النهدي-الطبية-الدولية.pdf"
+    },
+    {
+      "index": 21,
+      "page": 2,
+      "company": "شركة الدواء للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-الدواء.pdf"
+    },
+    {
+      "index": 22,
+      "page": 2,
+      "company": "هيلثي فارما للإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-هيلثي-فارما.pdf"
+    },
+    {
+      "index": 23,
+      "page": 2,
+      "company": "شركة فاست برهيلث للأدوية و المستلزمات الطبية المحدودة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-فاست-برهيلث.pdf"
+    },
+    {
+      "index": 24,
+      "page": 2,
+      "company": "شركة مسايا فارما للإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مسايا-فارما.pdf"
+    },
+    {
+      "index": 25,
+      "page": 2,
+      "company": "شركة عين سبأ للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-عين-سبأ-للأدوية.pdf"
+    },
+    {
+      "index": 26,
+      "page": 2,
+      "company": "شركة الهلال للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-صيدلية-الهلال.pdf"
+    },
+    {
+      "index": 27,
+      "page": 2,
+      "company": "شركة رويال فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-رويال-فارما.pdf"
+    },
+    {
+      "index": 28,
+      "page": 2,
+      "company": "شركة اليمامة للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-اليمامة.pdf"
+    },
+    {
+      "index": 29,
+      "page": 2,
+      "company": "شركة منير علي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-منير-علي.pdf"
+    },
+    {
+      "index": 30,
+      "page": 2,
+      "company": "شركة مروان الصلاحي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مروان-الصلاحي-للأدوية.pdf"
+    },
+    {
+      "index": 31,
+      "page": 2,
+      "company": "شركة لايت ناس",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-لايت-ناس.pdf"
+    },
+    {
+      "index": 32,
+      "page": 2,
+      "company": "شركة فواصل",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-فواصل.pdf"
+    },
+    {
+      "index": 33,
+      "page": 2,
+      "company": "شركة هيكسا فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-هيكسا-فارما.pdf"
+    },
+    {
+      "index": 34,
+      "page": 2,
+      "company": "شركة همم حضرموت",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-همم-حضرموت.pdf"
+    },
+    {
+      "index": 35,
+      "page": 2,
+      "company": "مؤسسة محمد عبدالفتاح الهادي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مؤسسة-محمد-عبدالفتاح-الهادي.pdf"
+    },
+    {
+      "index": 36,
+      "page": 2,
+      "company": "مؤسسة بن معمر للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مؤسسة-بن-معمر.pdf"
+    },
+    {
+      "index": 37,
+      "page": 2,
+      "company": "شركة الأنوار للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الأنوار.pdf"
+    },
+    {
+      "index": 38,
+      "page": 2,
+      "company": "شركة أعجوبة للإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-اعجوبة-للأستيراد.pdf"
+    },
+    {
+      "index": 39,
+      "page": 2,
+      "company": "شركة الخالد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الخالد-للأدوية.pdf"
+    },
+    {
+      "index": 40,
+      "page": 2,
+      "company": "شركة السريحي للتجارة والإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-السريحي.pdf"
+    },
+    {
+      "index": 41,
+      "page": 3,
+      "company": "شركة الجيش للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الجيش.pdf"
+    },
+    {
+      "index": 42,
+      "page": 3,
+      "company": "شركة الثقة فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الثقة-فارما.pdf"
+    },
+    {
+      "index": 43,
+      "page": 3,
+      "company": "شركة الصدر فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الصدر-فارما.pdf"
+    },
+    {
+      "index": 44,
+      "page": 3,
+      "company": "مخازن الزبيدي للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مخازن-الزبيدي.pdf"
+    },
+    {
+      "index": 45,
+      "page": 3,
+      "company": "شركة الرباط فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الرباط-فارما.pdf"
+    },
+    {
+      "index": 46,
+      "page": 3,
+      "company": "شركة جافكو للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-جافكو.pdf"
+    },
+    {
+      "index": 47,
+      "page": 3,
+      "company": "شركة جاردينيا للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-جاردينيا.pdf"
+    },
+    {
+      "index": 48,
+      "page": 3,
+      "company": "شركة ثمار الوفاء للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ثمار-الوفاء.pdf"
+    },
+    {
+      "index": 49,
+      "page": 3,
+      "company": "محلات ابو جرير للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ابو-جرير.pdf"
+    },
+    {
+      "index": 50,
+      "page": 3,
+      "company": "شركة الأفاق جيت لإستيراد الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الآفاق-جيت.pdf"
+    },
+    {
+      "index": 51,
+      "page": 3,
+      "company": "شركة العبير فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-العبير-فارما.pdf"
+    },
+    {
+      "index": 52,
+      "page": 3,
+      "company": "الشركة الدوائية الحديثة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الشركة-الدوائية-الحديثة.pdf"
+    },
+    {
+      "index": 53,
+      "page": 3,
+      "company": "مؤسسة الميتمي للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مؤسسة-الميتمي.pdf"
+    },
+    {
+      "index": 54,
+      "page": 3,
+      "company": "مؤسسة المدينة الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مؤسسة-المدينة-الطبية.pdf"
+    },
+    {
+      "index": 55,
+      "page": 3,
+      "company": "شركة ابن حيان و المحضار للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-بن-حيان-والمحضار.pdf"
+    },
+    {
+      "index": 56,
+      "page": 3,
+      "company": "شركة قلب السعيدة للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-قلب-السعيدة.pdf"
+    },
+    {
+      "index": 57,
+      "page": 3,
+      "company": "نانو فارما العالمية للإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-نانو-فارما.pdf"
+    },
+    {
+      "index": 58,
+      "page": 3,
+      "company": "محلات الدهبلي لإستيراد الأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الدهبلي.pdf"
+    },
+    {
+      "index": 59,
+      "page": 3,
+      "company": "شركة مآثر فارما للأدوية والمستلزمات الطبية و مواد التجميل",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-مآثر-فارما.pdf"
+    },
+    {
+      "index": 60,
+      "page": 3,
+      "company": "شركة كونسيبت فارما لإستيراد الأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-كونسبت-فارما.pdf"
+    },
+    {
+      "index": 61,
+      "page": 4,
+      "company": "شركة الرشيد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-شركة-الرشيد-.pdf"
+    },
+    {
+      "index": 62,
+      "page": 4,
+      "company": "شركة ضفاف النيل",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-ضفاف-النل.pdf"
+    },
+    {
+      "index": 63,
+      "page": 4,
+      "company": "شركة ياقوتة للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ياقوته.pdf"
+    },
+    {
+      "index": 64,
+      "page": 4,
+      "company": "شركة زاهر جوبان فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-زاهر-جوبان.pdf"
+    },
+    {
+      "index": 65,
+      "page": 4,
+      "company": "شركة دوائي فارما للأدوية والمستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-دوائي-فارما.pdf"
+    },
+    {
+      "index": 66,
+      "page": 4,
+      "company": "ريمان فارما للأدوية والمستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-ريمان-فارما.pdf"
+    },
+    {
+      "index": 67,
+      "page": 4,
+      "company": "شركة الفرقان التجارية المحدودة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-الفرقان.pdf"
+    },
+    {
+      "index": 68,
+      "page": 4,
+      "company": "شركة العافية للأدوية والمستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-العافية.pdf"
+    },
+    {
+      "index": 69,
+      "page": 4,
+      "company": "شركة أدفانس كير للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-ادفانس-كير.pdf"
+    },
+    {
+      "index": 70,
+      "page": 4,
+      "company": "شركة أحمد فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-احمد-فارما.pdf"
+    },
+    {
+      "index": 71,
+      "page": 4,
+      "company": "الورافي للتجارة العامة و التوريدات",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-الورافي-المعتمدة-.pdf"
+    },
+    {
+      "index": 72,
+      "page": 4,
+      "company": "شركة أرض الجنتين للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-ارض-الجنتين.pdf"
+    },
+    {
+      "index": 73,
+      "page": 4,
+      "company": "شركة ناتكو للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ناتكو.pdf"
+    },
+    {
+      "index": 74,
+      "page": 4,
+      "company": "شركة الفتح الأوروبي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الفتح-الأوربي.pdf"
+    },
+    {
+      "index": 75,
+      "page": 4,
+      "company": "شركة الغزالي للتجارة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-الغزالي-للتجارة.pdf"
+    },
+    {
+      "index": 76,
+      "page": 4,
+      "company": "الدواء ميديكال الغزالي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الدواء-ميديكال-الغزالي.pdf"
+    },
+    {
+      "index": 77,
+      "page": 4,
+      "company": "شركة العابد للتوريدات",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-العابد-للتوريدات-الطبية.pdf"
+    },
+    {
+      "index": 78,
+      "page": 4,
+      "company": "يمكو للصناعات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-يمكو-فارم.pdf"
+    },
+    {
+      "index": 79,
+      "page": 4,
+      "company": "توكيلات علوي المحضار للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/توكيلات-علوي-المحضار-الملف-المحدث.pdf"
+    },
+    {
+      "index": 80,
+      "page": 4,
+      "company": "مخازن بلقيس للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-مخازن-بلقيس-.pdf"
+    },
+    {
+      "index": 81,
+      "page": 5,
+      "company": "شركة المحضار اخوان",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-شركة-المحضار-اخوان.pdf"
+    },
+    {
+      "index": 82,
+      "page": 5,
+      "company": "شركة ستار فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ستار-فارما.pdf"
+    },
+    {
+      "index": 83,
+      "page": 5,
+      "company": "الشركة الدولية لصناعة الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الشركة-الدولية-لصناعة-الأدوية.pdf"
+    },
+    {
+      "index": 84,
+      "page": 5,
+      "company": "شركة أرض الريادة للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ارض-الريادة.pdf"
+    },
+    {
+      "index": 85,
+      "page": 5,
+      "company": "شركة القاهرة للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-القاهرة-للأدوية.pdf"
+    },
+    {
+      "index": 86,
+      "page": 5,
+      "company": "شركة الملك فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الملك-فارما.pdf"
+    },
+    {
+      "index": 87,
+      "page": 5,
+      "company": "شركة الميدان للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-الميدان-للأدوية.pdf"
+    },
+    {
+      "index": 88,
+      "page": 5,
+      "company": "شركة أميال فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-اميال-فارما.pdf"
+    },
+    {
+      "index": 89,
+      "page": 5,
+      "company": "شركة ايات فرست للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-ايات-فرست.pdf"
+    },
+    {
+      "index": 90,
+      "page": 5,
+      "company": "شركة بريميم كيرللأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-بريميم-كير.pdf"
+    },
+    {
+      "index": 91,
+      "page": 5,
+      "company": "شركة بصمة شرف للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-بصمة-شرف.pdf"
+    },
+    {
+      "index": 92,
+      "page": 5,
+      "company": "شركة بيور لايف للتجارة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/بيورلايف-1.pdf"
+    },
+    {
+      "index": 93,
+      "page": 5,
+      "company": "شركة تداوي فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-تداوي-فارما.pdf"
+    },
+    {
+      "index": 94,
+      "page": 5,
+      "company": "شركة المعالي ميديكال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-المعالي-ميديكال.pdf"
+    },
+    {
+      "index": 95,
+      "page": 5,
+      "company": "شركة مياس فارما للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/مياس-فارما.pdf"
+    },
+    {
+      "index": 96,
+      "page": 5,
+      "company": "محلات مياس للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محلات-مياس.pdf"
+    },
+    {
+      "index": 97,
+      "page": 5,
+      "company": "شركة غرناطة للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/غرناطة.pdf"
+    },
+    {
+      "index": 98,
+      "page": 5,
+      "company": "شركة تيبيكال للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تبيكال-مديكال.pdf"
+    },
+    {
+      "index": 99,
+      "page": 5,
+      "company": "شركة الحرمين للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الحرمين-1.pdf"
+    },
+    {
+      "index": 100,
+      "page": 5,
+      "company": "شركة محدب ميديكال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محدب-مديكال.pdf"
+    },
+    {
+      "index": 101,
+      "page": 6,
+      "company": "شركة سمائي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركه-سمائي.pdf"
+    },
+    {
+      "index": 102,
+      "page": 6,
+      "company": "مؤسسة أمجد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-امجد.pdf"
+    },
+    {
+      "index": 103,
+      "page": 6,
+      "company": "محلات محمد جميل",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محلات-محمد-جميل_merged.pdf"
+    },
+    {
+      "index": 104,
+      "page": 6,
+      "company": "شركة ماف فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ماف-فارما.pdf"
+    },
+    {
+      "index": 105,
+      "page": 6,
+      "company": "شركة أمانجا كير",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/امانجا.pdf"
+    },
+    {
+      "index": 106,
+      "page": 6,
+      "company": "شركة الخطر فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الخطر-فارما.pdf"
+    },
+    {
+      "index": 107,
+      "page": 6,
+      "company": "مؤسسة الصراري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-الصراري.pdf"
+    },
+    {
+      "index": 108,
+      "page": 6,
+      "company": "مؤسسة المداني للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-المداني.pdf"
+    },
+    {
+      "index": 109,
+      "page": 6,
+      "company": "شركة برولايف للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/برولايف.pdf"
+    },
+    {
+      "index": 110,
+      "page": 6,
+      "company": "محلات ريدان للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محلات-ريدان.pdf"
+    },
+    {
+      "index": 111,
+      "page": 6,
+      "company": "شركة رفا فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/رفا-فارما.pdf"
+    },
+    {
+      "index": 112,
+      "page": 6,
+      "company": "شركة خميس للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-خميس.pdf"
+    },
+    {
+      "index": 113,
+      "page": 6,
+      "company": "شركة الوطنية الحديثة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الوطنية-الحديثة.pdf"
+    },
+    {
+      "index": 114,
+      "page": 6,
+      "company": "شركة أبو فارع للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ابو-قارع.pdf"
+    },
+    {
+      "index": 115,
+      "page": 6,
+      "company": "شركة الجزيرة و الخليج للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الجزيرة-و-الخليج.pdf"
+    },
+    {
+      "index": 116,
+      "page": 6,
+      "company": "شركة هيل ميديكال للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/هيل-مديكال.pdf"
+    },
+    {
+      "index": 117,
+      "page": 6,
+      "company": "شركة النور للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/النور.pdf"
+    },
+    {
+      "index": 118,
+      "page": 6,
+      "company": "شركة أرام الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ارام-الطبية.pdf"
+    },
+    {
+      "index": 119,
+      "page": 6,
+      "company": "مؤسسة الرباحي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-الرباحي.pdf"
+    },
+    {
+      "index": 120,
+      "page": 6,
+      "company": "شركة النظاري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/النظاري.pdf"
+    },
+    {
+      "index": 121,
+      "page": 7,
+      "company": "شركة العيفري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/العيفري.pdf"
+    },
+    {
+      "index": 122,
+      "page": 7,
+      "company": "شركة أميكول للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/اميكول.pdf"
+    },
+    {
+      "index": 123,
+      "page": 7,
+      "company": "شركة أبو راغب للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ابو-راغب.pdf"
+    },
+    {
+      "index": 124,
+      "page": 7,
+      "company": "شركة وادي بن علي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/وادي-بن-علي1.pdf"
+    },
+    {
+      "index": 125,
+      "page": 7,
+      "company": "شركة ميرا للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-ميرا.pdf"
+    },
+    {
+      "index": 126,
+      "page": 7,
+      "company": "اليمان فارما للأدوية والمستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/اليمان-فارما-الملف-المحدث.pdf"
+    },
+    {
+      "index": 127,
+      "page": 7,
+      "company": "محلات المنصوب التجارية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/المنصوب.pdf"
+    },
+    {
+      "index": 128,
+      "page": 7,
+      "company": "شركة الديس ميديكال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الديس-مديكال.pdf"
+    },
+    {
+      "index": 129,
+      "page": 7,
+      "company": "شركة المري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-المري.pdf"
+    },
+    {
+      "index": 130,
+      "page": 7,
+      "company": "شركة الأمل الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-الامل.pdf"
+    },
+    {
+      "index": 131,
+      "page": 7,
+      "company": "شركة طب فارما للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/طب-فارما.pdf"
+    },
+    {
+      "index": 132,
+      "page": 7,
+      "company": "فلهوم للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/فلهوم.pdf"
+    },
+    {
+      "index": 133,
+      "page": 7,
+      "company": "الربيعي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الربيعي.pdf"
+    },
+    {
+      "index": 134,
+      "page": 7,
+      "company": "الجاوي فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الجاوي-فارما.pdf"
+    },
+    {
+      "index": 135,
+      "page": 7,
+      "company": "ادفانس سليوشن للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ادفانس-سليوشن.pdf"
+    },
+    {
+      "index": 136,
+      "page": 7,
+      "company": "شركة الجعفري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-الجعفري-1.pdf"
+    },
+    {
+      "index": 137,
+      "page": 7,
+      "company": "شركة العربية للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الشركة-العربية-للأدوية-الملف-المحدث.pdf"
+    },
+    {
+      "index": 138,
+      "page": 7,
+      "company": "شركة القرنين للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/القرنين.pdf"
+    },
+    {
+      "index": 139,
+      "page": 7,
+      "company": "شركة نبيل فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/نبيل-فارما.pdf"
+    },
+    {
+      "index": 140,
+      "page": 7,
+      "company": "محلات الجبر التجارية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محلات-الجبر.pdf"
+    },
+    {
+      "index": 141,
+      "page": 8,
+      "company": "مؤسسة أبا قاسم فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ابا-قاسم-فارما.pdf"
+    },
+    {
+      "index": 142,
+      "page": 8,
+      "company": "شركة جلال الحذيفي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/جلال-الحذيفي.pdf"
+    },
+    {
+      "index": 143,
+      "page": 8,
+      "company": "شركة أوبتمم هيلث",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/اوبتمم-هيلث.pdf"
+    },
+    {
+      "index": 144,
+      "page": 8,
+      "company": "شركة آي في فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-اي-في-فارما.pdf"
+    },
+    {
+      "index": 145,
+      "page": 8,
+      "company": "مؤسسة محمد مهدي الشاعر",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محمدمهدي-الشاعر_merged.pdf"
+    },
+    {
+      "index": 146,
+      "page": 8,
+      "company": "مؤسسة فؤاد فيجا",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/فواد-فيجا.pdf"
+    },
+    {
+      "index": 147,
+      "page": 8,
+      "company": "محلات العزاني للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/محلات-العزاني-1.pdf"
+    },
+    {
+      "index": 148,
+      "page": 8,
+      "company": "مؤسسة محمد العواضي",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-محمد-العواضي.pdf"
+    },
+    {
+      "index": 149,
+      "page": 8,
+      "company": "شركة ترست يونيفرسال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ترست-ينفرسال.pdf"
+    },
+    {
+      "index": 150,
+      "page": 8,
+      "company": "شركة السعادة للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/السعادة.pdf"
+    },
+    {
+      "index": 151,
+      "page": 8,
+      "company": "مؤسسة الجلال(عبد الفناح باجمال)",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-الجلالعبد-الفناح-باجمال.pdf"
+    },
+    {
+      "index": 152,
+      "page": 8,
+      "company": "مؤسسة ابن القادري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-ابن-القادري.pdf"
+    },
+    {
+      "index": 153,
+      "page": 8,
+      "company": "مؤسسة طه القادري الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-طه-القادري-الطبية.pdf"
+    },
+    {
+      "index": 154,
+      "page": 8,
+      "company": "شركة هيلث جيت للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/هيلث-جت.pdf"
+    },
+    {
+      "index": 155,
+      "page": 8,
+      "company": "شركة جلف كير للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/جلف-كير.pdf"
+    },
+    {
+      "index": 156,
+      "page": 8,
+      "company": "شركة دواء فملي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-المعتمدة-دواء-فملي-1.pdf"
+    },
+    {
+      "index": 157,
+      "page": 8,
+      "company": "شركة الوليد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الوليد-1.pdf"
+    },
+    {
+      "index": 158,
+      "page": 8,
+      "company": "شركة سر الدواء",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/سر-الدواء.pdf"
+    },
+    {
+      "index": 159,
+      "page": 8,
+      "company": "مؤسسة العزاني للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-العزاني.pdf"
+    },
+    {
+      "index": 160,
+      "page": 8,
+      "company": "مؤسسة العنتري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-العنتري.pdf"
+    },
+    {
+      "index": 161,
+      "page": 9,
+      "company": "شركة العيوق فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/العيوق.pdf"
+    },
+    {
+      "index": 162,
+      "page": 9,
+      "company": "شركة شام فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شام-فارما.pdf"
+    },
+    {
+      "index": 163,
+      "page": 9,
+      "company": "شركة نماء فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/نماء-جبتو.pdf"
+    },
+    {
+      "index": 164,
+      "page": 9,
+      "company": "شركة الرمال للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-الرمال-المعتمدة-_260217_121718.pdf"
+    },
+    {
+      "index": 165,
+      "page": 9,
+      "company": "شركة العابر للإستيراد",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/العابر.pdf"
+    },
+    {
+      "index": 166,
+      "page": 9,
+      "company": "شركة لانتانا فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/لانتانا.pdf"
+    },
+    {
+      "index": 167,
+      "page": 9,
+      "company": "شركة وكالات شهاب",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-الشهاب.pdf"
+    },
+    {
+      "index": 168,
+      "page": 9,
+      "company": "شركة مدينة سام للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/مدينة-سام-تسعيرة.pdf"
+    },
+    {
+      "index": 169,
+      "page": 9,
+      "company": "شركة الفهد فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الفهد.pdf"
+    },
+    {
+      "index": 170,
+      "page": 9,
+      "company": "مؤسسة عين شمس للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-عين-شمس.pdf"
+    },
+    {
+      "index": 171,
+      "page": 9,
+      "company": "مؤسسة الصلاحي للتجارة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-الصلاحي-1.pdf"
+    },
+    {
+      "index": 172,
+      "page": 9,
+      "company": "شركة الزغير فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الزغير.pdf"
+    },
+    {
+      "index": 173,
+      "page": 9,
+      "company": "شركة أمير الدين للتجارة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-امير-الدين.pdf"
+    },
+    {
+      "index": 174,
+      "page": 9,
+      "company": "مؤسسة الرأفة للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التسعيرة-الجديدة-.-الرأفة-.pdf"
+    },
+    {
+      "index": 175,
+      "page": 9,
+      "company": "شركة ذبست كير للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ذا-بست-1.pdf"
+    },
+    {
+      "index": 176,
+      "page": 9,
+      "company": "شركة القفيلي للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/القفيلي.pdf"
+    },
+    {
+      "index": 177,
+      "page": 9,
+      "company": "شركة عروس البحر لإستيراد الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/عروس-البحر.pdf"
+    },
+    {
+      "index": 178,
+      "page": 9,
+      "company": "مجموعة المحضار التجارية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/مجموعة-المحظار-التجارية.pdf"
+    },
+    {
+      "index": 179,
+      "page": 9,
+      "company": "مؤسسة أجمل للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-اجمل.pdf"
+    },
+    {
+      "index": 180,
+      "page": 9,
+      "company": "شركة التخصصية فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/التخصصية-فارما.pdf"
+    },
+    {
+      "index": 181,
+      "page": 10,
+      "company": "شركة المعنمد للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/المعتمد.pdf"
+    },
+    {
+      "index": 182,
+      "page": 10,
+      "company": "شركة جولدن فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/جولدن-فارما.pdf"
+    },
+    {
+      "index": 183,
+      "page": 10,
+      "company": "شركة الشروق للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الشروق-للادوية.pdf"
+    },
+    {
+      "index": 184,
+      "page": 10,
+      "company": "شركة سنترال فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/سنترال-فارما.pdf"
+    },
+    {
+      "index": 185,
+      "page": 10,
+      "company": "شركة أبو مؤمن للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/ابو-مومن.pdf"
+    },
+    {
+      "index": 186,
+      "page": 10,
+      "company": "المؤسسة المتحدة للأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الموسسة-المتحدة-للادوية.pdf"
+    },
+    {
+      "index": 187,
+      "page": 10,
+      "company": "مؤسسة بن لحسن",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-بن-لحسن.pdf"
+    },
+    {
+      "index": 188,
+      "page": 10,
+      "company": "شركة حضرموت الوادي للتجارة المحدودة",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-حضرموت-الوادي.pdf"
+    },
+    {
+      "index": 189,
+      "page": 10,
+      "company": "شركة أخوان بعوم للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/شركة-اخوان-بعوم.pdf"
+    },
+    {
+      "index": 190,
+      "page": 10,
+      "company": "شركة الجزيرة لإستيراد الأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/الجزيرة-للاستيراد.pdf"
+    },
+    {
+      "index": 191,
+      "page": 10,
+      "company": "مؤسسة نجم كنعان",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/موسسة-نجم-كنعان.pdf"
+    },
+    {
+      "index": 192,
+      "page": 10,
+      "company": "شركة محمد الجوهري للأدوية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-محمد-الجوهري.pdf"
+    },
+    {
+      "index": 193,
+      "page": 10,
+      "company": "شركة شوركير للتوريدات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-شوركير-للتوريدات-الطبية.pdf"
+    },
+    {
+      "index": 194,
+      "page": 10,
+      "company": "شركة تبيكال ميديكال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تبيكال-مديكال-1.pdf"
+    },
+    {
+      "index": 195,
+      "page": 10,
+      "company": "شركة بن الأبيض لإستيراد الأدوية و المستلزمات الطبية",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-بن-الأبيض.pdf"
+    },
+    {
+      "index": 196,
+      "page": 10,
+      "company": "شركة بايو إنترناشيونال",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-بايو-انترناشونال.pdf"
+    },
+    {
+      "index": 197,
+      "page": 10,
+      "company": "شركة يمن لايت فارما",
+      "url": "https://egateway-ysbda.com/wp-content/uploads/تسعيرة-شركة-يمن-لايت-فارما.pdf"
+    }
+  ]
+}
