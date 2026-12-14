@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.bubblewrap"
-          node -e 'const fs=require("fs");const path=require("path");fs.writeFileSync(path.join(process.env.HOME,".bubblewrap","config.json"),JSON.stringify({jdkPath:process.env.JAVA_HOME,androidSdkPath:process.env.ANDROID_HOME})+"\\n")'
+          node -e 'const fs=require("fs");const path=require("path");fs.writeFileSync(path.join(process.env.HOME,".bubblewrap","config.json"),JSON.stringify({jdkPath:process.env.JAVA_HOME,androidSdkPath:process.env.ANDROID_HOME}))'
       - name: Generate standalone TWA project
         shell: bash
         run: |
